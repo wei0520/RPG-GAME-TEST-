@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7acu84rgrnk0"
-path="res://.godot/imported/background.jpg-3c1ee7bbff6a1283595ccc69bb1d6acd.ctex"
+uid="uid://t6wejjy470e0"
+path="res://.godot/imported/啟程按鈕.png-2761b2101c962577a88deca0da94b43b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/background.jpg"
-dest_files=["res://.godot/imported/background.jpg-3c1ee7bbff6a1283595ccc69bb1d6acd.ctex"]
+source_file="res://素材/啟程按鈕.png"
+dest_files=["res://.godot/imported/啟程按鈕.png-2761b2101c962577a88deca0da94b43b.ctex"]
 
 [params]
 

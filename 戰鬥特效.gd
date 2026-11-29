@@ -1,7 +1,7 @@
 extends RefCounted
 
-const Arena = preload("res://arena.gd")
-const Encounter = preload("res://encounter.gd")
+const Arena = preload("res://戰場座標與路徑.gd")
+const Encounter = preload("res://戰鬥與讀條.gd")
 const AMBER := Color("#efb874")
 const BRASS := Color("#ba713e")
 const GOLD := Color("#ffce78")

@@ -2,9 +2,9 @@ extends Control
 
 signal terrain_clicked(point: Vector2)
 
-const Arena = preload("res://arena.gd")
-const Encounter = preload("res://encounter.gd")
-const CombatFx = preload("res://combat_fx.gd")
+const Arena = preload("res://戰場座標與路徑.gd")
+const Encounter = preload("res://戰鬥與讀條.gd")
+const CombatFx = preload("res://戰鬥特效.gd")
 const INK := Color("#12191a")
 const GROUND := Color("#172323")
 const MUTED := Color("#9aada6")

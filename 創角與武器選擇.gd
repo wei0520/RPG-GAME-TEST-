@@ -3,7 +3,7 @@ extends Control
 signal submitted(character_name: String, weapon: int)
 signal back_requested
 
-const Candle = preload("res://candle.gdshader")
+const Candle = preload("res://燭光.gdshader")
 const PAPER := Color("#f2e2c5")
 const GOLD := Color("#e3b776")
 const MUTED := Color("#b9a48b")

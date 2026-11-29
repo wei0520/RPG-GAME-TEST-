@@ -3,7 +3,7 @@ extends RefCounted
 signal feedback(message: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
-const Arena = preload("res://arena.gd")
+const Arena = preload("res://戰場座標與路徑.gd")
 const PLAYER_MAX_HP := 100.0
 const WOLF_MAX_HP := 75.0
 const PLAYER_MOVE_SPEED := 2.5 * Arena.UNIT

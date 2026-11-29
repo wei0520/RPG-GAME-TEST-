@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://t6wejjy470e0"
-path="res://.godot/imported/start-button.png-2100236280d11ab1ae0c2df894f69ec1.ctex"
+uid="uid://bpqgc5jwrxhdk"
+path="res://.godot/imported/魏碑遊戲標題.png-43008e02b2cfc2ce2a1c00311ec4e288.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/start-button.png"
-dest_files=["res://.godot/imported/start-button.png-2100236280d11ab1ae0c2df894f69ec1.ctex"]
+source_file="res://素材/魏碑遊戲標題.png"
+dest_files=["res://.godot/imported/魏碑遊戲標題.png-43008e02b2cfc2ce2a1c00311ec4e288.ctex"]
 
 [params]
 

@@ -3,12 +3,12 @@
 importer="font_data_dynamic"
 type="FontFile"
 uid="uid://dxdmcq468vepu"
-path="res://.godot/imported/Iansui-Regular.ttf-7e97667d33323bdfdac1f7459fd53101.fontdata"
+path="res://.godot/imported/芫荽.ttf-0a5a7c907b4ef0fac9a955a5884d4e3d.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Iansui-Regular.ttf"
-dest_files=["res://.godot/imported/Iansui-Regular.ttf-7e97667d33323bdfdac1f7459fd53101.fontdata"]
+source_file="res://素材/字型/芫荽.ttf"
+dest_files=["res://.godot/imported/芫荽.ttf-0a5a7c907b4ef0fac9a955a5884d4e3d.fontdata"]
 
 [params]
 

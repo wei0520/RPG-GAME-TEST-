@@ -3,9 +3,9 @@ extends Control
 signal completed
 signal back_requested
 
-const Arena = preload("res://arena.gd")
-const Encounter = preload("res://encounter.gd")
-const CombatFx = preload("res://combat_fx.gd")
+const Arena = preload("res://戰場座標與路徑.gd")
+const Encounter = preload("res://戰鬥與讀條.gd")
+const CombatFx = preload("res://戰鬥特效.gd")
 const FIELD := Rect2(38, 111, 1204, 461)
 const WALK_LIMITS := Rect2(105, 210, 1070, 283)
 const SPAWN := Vector2(382, 388)

@@ -2,12 +2,12 @@ extends Control
 
 signal started
 
-const Land = preload("res://assets/background.jpg")
-const Wordmark = preload("res://assets/wordmark-weibei.png")
-const StartArt = preload("res://assets/start-button.png")
-const Wind = preload("res://title_wind.gdshader")
-const Ink = preload("res://title_ink.gdshader")
-const Wildlife = preload("res://title_wildlife.gd")
+const Land = preload("res://素材/主畫面風景.jpg")
+const Wordmark = preload("res://素材/魏碑遊戲標題.png")
+const StartArt = preload("res://素材/啟程按鈕.png")
+const Wind = preload("res://主畫面風景動態.gdshader")
+const Ink = preload("res://主畫面墨色.gdshader")
+const Wildlife = preload("res://主畫面飛鳥與蝴蝶.gd")
 const DESIGN_SIZE := Vector2(1280, 720)
 
 var elapsed := 0.0
