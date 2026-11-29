@@ -1,0 +1,883 @@
+extends RefCounted
+
+signal feedback(message: String)
+signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
+
+const Arena = preload("res://arena.gd")
+const PLAYER_MAX_HP := 100.0
+const WOLF_MAX_HP := 75.0
+const PLAYER_MOVE_SPEED := 2.5 * Arena.UNIT
+const WOLF_MOVE_SPEED := 3.0 * Arena.UNIT
+const WOLF_CLEARANCE := 0.72 * Arena.UNIT
+const WOLF_SENSE_RANGE := 7.0
+const SWORD_RANGE := 1.5
+const BOW_RANGE := 4.0
+const SNIPE_RANGE := 5.0
+const MAGIC_RANGE := 4.5
+const SNIPE_COOLDOWN := 9.0
+const MAGIC_BOLT_COST := 5.0
+const WARD_COST := 3.0
+const BLOCK_DURATION := 2.0
+const DODGE_DURATION := 0.8
+const WARD_DURATION := 1.5
+const MOVE_COST := 30.0
+const WOLF_MOVE_COST := 22.0
+const MIN_FOLLOW_CHARGE := 60.0
+const MAX_CHARGE := 100.0
+const CHOICE_SECONDS := 5.0
+const CHOICE_RATE := 0.25
+const DISENGAGE_SECONDS := 1.5
+const EPS := 0.001
+
+enum Phase { IDLE, PLACE, WALK, FOLLOW, AIM }
+enum Wolf { ROAM, WATCH, ALERT, HOSTILE, RETREAT, DOWN }
+enum Parts { BODY, HEAD, LEGS }
+enum Weapon { GREATSWORD, BOW, STAFF }
+enum Defense { BLOCK, DODGE, WARD }
+
+var weapon: Weapon
+var max_mana := 0.0
+var mana := 0.0
+var snipe_cooldown := 0.0
+var player := Arena.PLAYER_START
+var wolf := Arena.WOLF_START
+var health := PLAYER_MAX_HP
+var wolf_health := WOLF_MAX_HP
+var charge := MAX_CHARGE
+var wolf_charge := 0.0
+var durability := 50
+var in_battle := false
+var defeated := false
+var quest_ready := false
+var phase := Phase.IDLE
+var wolf_state := Wolf.ROAM
+var remaining := 0.0
+var guard_left := 0.0
+var guard_mode := Defense.BLOCK
+var dodge_unbalanced := false
+var counter_left := 0.0
+var heavy := false
+var part := -1
+var wolf_attack := ""
+var windup := 0.0
+var pounce_hold := 0.0
+var recovery := 0.0
+var bleed_stacks := 0
+var lost_target := 0.0
+var last_move_distance := 0.0
+var last_move_cost := 0.0
+
+var _rng := RandomNumberGenerator.new()
+var _recharge := 4.0
+var _guard_hit := false
+var _mana_recovery_time := 0.0
+var _battle_exit := -1.0
+var _player_route := PackedVector2Array()
+var _wolf_route := PackedVector2Array()
+var _pursuit_origin := Vector2.INF
+var _sense_left := 0.0
+var _clock := 0.0
+var _bleed_end := 0.0
+var _bleed_tick := 0.0
+var _reentry_delay := 0.0
+var _awaiting_reapproach := false
+var _ambushed := false
+
+
+func _init(equipped: Weapon = Weapon.GREATSWORD) -> void:
+	weapon = equipped
+	if weapon == Weapon.STAFF:
+		max_mana = 40.0
+		mana = max_mana
+	_rng.randomize()
+
+
+func weapon_name() -> String:
+	return ["大劍", "弓", "法杖"][weapon]
+
+
+func has_attack(use_heavy: bool) -> bool:
+	return weapon != Weapon.STAFF or use_heavy
+
+
+func attack_name(use_heavy: bool) -> String:
+	match weapon:
+		Weapon.BOW:
+			return "狙擊" if use_heavy else "普通射擊"
+		Weapon.STAFF:
+			return "魔力彈" if use_heavy else ""
+		_:
+			return "重擊" if use_heavy else "普通攻擊"
+
+
+func _uses_special(requested: Variant) -> bool:
+	if requested != null:
+		return bool(requested)
+	return heavy if phase == Phase.AIM else weapon == Weapon.STAFF
+
+
+func attack_range(use_heavy: Variant = null) -> float:
+	match weapon:
+		Weapon.BOW:
+			return SNIPE_RANGE if _uses_special(use_heavy) else BOW_RANGE
+		Weapon.STAFF:
+			return MAGIC_RANGE
+		_:
+			return SWORD_RANGE
+
+
+func find_distance() -> float:
+	return player.distance_to(wolf) / Arena.UNIT
+
+
+func visible_wolf() -> bool:
+	return Arena.segment_clear(player, wolf, Arena.WALL)
+
+
+func choosing() -> bool:
+	return phase in [Phase.PLACE, Phase.FOLLOW, Phase.AIM]
+
+
+func ready() -> bool:
+	return in_battle and phase == Phase.IDLE and guard_left <= EPS and counter_left <= EPS \
+		and charge >= MAX_CHARGE - EPS and not _ambushed and _battle_exit < 0.0 and not defeated
+
+
+func can_sheath() -> bool:
+	return in_battle and wolf_state in [Wolf.WATCH, Wolf.ALERT, Wolf.RETREAT] \
+		and phase == Phase.IDLE and guard_left <= EPS
+
+
+func disengage_time_left() -> float:
+	return maxf(0.0, _battle_exit)
+
+
+func wolf_is_withdrawn() -> bool:
+	return wolf_state == Wolf.RETREAT or _awaiting_reapproach
+
+
+func can_draw_weapon() -> bool:
+	return not in_battle and not defeated and wolf_state != Wolf.DOWN \
+		and find_distance() <= WOLF_SENSE_RANGE and visible_wolf()
+
+
+func draw_weapon() -> bool:
+	if not can_draw_weapon():
+		return false
+	_awaiting_reapproach = false
+	_enter_battle(false)
+	if wolf_state in [Wolf.ROAM, Wolf.WATCH]:
+		wolf_state = Wolf.ALERT
+	feedback.emit("已備好%s。野狼沿用當前讀條。" % weapon_name())
+	return true
+
+
+func sheath() -> void:
+	if can_sheath():
+		_leave_battle()
+		feedback.emit("已收起%s，可以自由移動。" % weapon_name())
+
+
+func _enter_battle(ambush: bool) -> void:
+	if in_battle or defeated:
+		return
+	in_battle = true
+	charge = 0.0 if ambush else MAX_CHARGE
+	_recharge = 4.0
+	_ambushed = ambush
+	_player_route.clear()
+
+
+func _leave_battle() -> void:
+	in_battle = false
+	_battle_exit = -1.0
+	phase = Phase.IDLE
+	close_choice()
+	_ambushed = false
+	_player_route.clear()
+	guard_left = 0.0
+	dodge_unbalanced = false
+	end_counter()
+
+
+func walk_free(direction: Vector2, delta: float) -> void:
+	if in_battle or defeated:
+		return
+	_player_route.clear()
+	var goal := player + direction.normalized() * PLAYER_MOVE_SPEED * delta
+	var next := Arena.forward_limit(player, goal)
+	if _wolf_blocks_step(player, next):
+		return
+	player = next
+
+
+func set_free_destination(goal: Vector2) -> void:
+	if not in_battle and not defeated:
+		_player_route = plan_path(goal)
+
+
+func plan_path(goal: Vector2) -> PackedVector2Array:
+	var route := Arena.path(player, goal)
+	var from := player
+	for waypoint in route:
+		if _wolf_blocks_step(from, waypoint):
+			return PackedVector2Array()
+		from = waypoint
+	return route
+
+
+func _wolf_blocks_step(from: Vector2, to: Vector2) -> bool:
+	var movement := to - from
+	if wolf_state == Wolf.DOWN or movement.length_squared() <= EPS * EPS:
+		return false
+	var clearance_squared := WOLF_CLEARANCE * WOLF_CLEARANCE
+	var offset := from - wolf
+	if offset.length_squared() < clearance_squared:
+		# If the wolf moves too close, the player can still move out of contact.
+		return offset.dot(movement) < 0.0
+	var nearest := Geometry2D.get_closest_point_to_segment(wolf, from, to)
+	return nearest.distance_squared_to(wolf) < clearance_squared
+
+
+func current_route() -> PackedVector2Array:
+	return _player_route.duplicate()
+
+
+func move_distance_left() -> float:
+	return Arena.length(_player_route, player) / Arena.UNIT if phase == Phase.WALK else 0.0
+
+
+func cost_of(route: PackedVector2Array) -> float:
+	return Arena.length(route, player) / Arena.UNIT * MOVE_COST
+
+
+func can_commit_path(route: PackedVector2Array, cost: float) -> bool:
+	return not defeated and not route.is_empty() and cost > EPS and cost <= charge + EPS
+
+
+func choose_move() -> void:
+	if ready():
+		phase = Phase.PLACE
+		remaining = CHOICE_SECONDS
+
+
+func commit_move(goal: Vector2) -> bool:
+	if phase != Phase.PLACE:
+		return false
+	var route := plan_path(goal)
+	var cost := cost_of(route)
+	if not can_commit_path(route, cost):
+		return false
+	_player_route = route
+	last_move_distance = cost / MOVE_COST
+	last_move_cost = cost
+	charge = maxf(0.0, charge - cost)
+	phase = Phase.WALK
+	return true
+
+
+func can_attack(use_heavy: Variant = null) -> bool:
+	return attack_block_reason(use_heavy).is_empty()
+
+
+func attack_block_reason(use_heavy: Variant = null) -> String:
+	return attack_block_reason_at(player, charge, use_heavy)
+
+
+func attack_block_reason_at(origin: Vector2, available_charge: float, use_heavy: Variant = null) -> String:
+	if defeated:
+		return "玩家已倒下"
+	if _battle_exit >= 0.0:
+		return "正在脫戰"
+	if wolf_health <= 0.0:
+		return "野狼已倒下"
+	if durability <= 0:
+		return "%s耐久不足" % weapon_name()
+	var special := _uses_special(use_heavy)
+	if not has_attack(special):
+		return "法杖無普通攻擊"
+	if weapon == Weapon.STAFF and mana < MAGIC_BOLT_COST:
+		return "魔力彈需要 5 MP"
+	if weapon == Weapon.BOW and special:
+		if phase in [Phase.PLACE, Phase.WALK, Phase.FOLLOW] or available_charge < MAX_CHARGE - EPS:
+			return "狙擊需站定且滿條"
+		if snipe_cooldown > EPS:
+			return "狙擊冷卻 %.1f 秒" % snipe_cooldown
+	if available_charge < MIN_FOLLOW_CHARGE - EPS:
+		return "接招還差 %s 點讀條" % _fmt_shortfall(MIN_FOLLOW_CHARGE - available_charge)
+	if not Arena.segment_clear(origin, wolf, Arena.WALL):
+		return "矮牆擋住出手路線"
+	var distance := origin.distance_to(wolf) / Arena.UNIT
+	var reach := attack_range(special)
+	if distance > reach + EPS:
+		return "離野狼還差 %s 身位" % _fmt_shortfall(distance - reach)
+	return ""
+
+
+func wolf_is_approaching() -> bool:
+	return wolf_state == Wolf.HOSTILE and not _wolf_route.is_empty()
+
+
+func choose_attack(use_heavy: bool) -> bool:
+	if (not ready() and phase != Phase.FOLLOW) or not can_attack(use_heavy):
+		return false
+	if phase == Phase.IDLE:
+		remaining = CHOICE_SECONDS
+	phase = Phase.AIM
+	heavy = use_heavy
+	part = -1
+	return true
+
+
+func choose_part(selected: int) -> void:
+	if phase == Phase.AIM and selected in [Parts.BODY, Parts.HEAD, Parts.LEGS]:
+		part = selected
+
+
+func finish_attack() -> bool:
+	if phase != Phase.AIM or part == -1 or not can_attack(heavy):
+		return false
+	var selected := part
+	var hit := _hit_part(selected, heavy)
+	var action := attack_name(heavy)
+	var effect := _attack_effect(heavy)
+	var damage := _attack_damage(heavy)
+	var knockback := weapon == Weapon.GREATSWORD and heavy
+	_recharge = 6.0 if knockback else 4.0
+	if weapon == Weapon.BOW and heavy:
+		_recharge = 5.0
+		snipe_cooldown = SNIPE_COOLDOWN
+	if weapon == Weapon.STAFF:
+		mana -= MAGIC_BOLT_COST
+	charge = 0.0
+	durability -= 1
+	close_choice()
+	wolf_state = Wolf.HOSTILE
+	if hit < 0:
+		feedback.emit("%s偏離，落空。" % action)
+		var miss := "magic_miss" if weapon == Weapon.STAFF else ("snipe_miss" if heavy else "bow_miss")
+		impact.emit(miss, player, wolf, 0.0)
+		return true
+	_damage_wolf(damage, effect, action, part_name(hit), part_name(selected) if hit != selected else "")
+	if knockback and wolf_state != Wolf.DOWN:
+		var push := (wolf - player).normalized() * Arena.UNIT
+		wolf = Arena.forward_limit(wolf, wolf + push)
+		_wolf_route.clear()
+	return true
+
+
+func _attack_effect(use_heavy: bool) -> String:
+	match weapon:
+		Weapon.BOW:
+			return "snipe" if use_heavy else "bow_shot"
+		Weapon.STAFF:
+			return "magic_bolt"
+		_:
+			return "heavy" if use_heavy else "attack"
+
+
+func _attack_damage(use_heavy: bool) -> float:
+	var distance := find_distance()
+	var charge_multiplier := 0.5 + charge / 200.0
+	match weapon:
+		Weapon.BOW:
+			if use_heavy:
+				return 13.0 * (0.95 if distance > 4.5 + EPS else 1.0)
+			return 9.0 * (0.85 if distance > 3.0 + EPS else 1.0)
+		Weapon.STAFF:
+			return 12.0 * charge_multiplier * (0.9 if distance > 3.5 + EPS else 1.0)
+		_:
+			var damage := 16.0 * charge_multiplier if use_heavy else 12.0
+			return damage * (0.9 if distance <= 1.1 + EPS else 1.0)
+
+
+func _hit_part(selected: int, use_heavy: bool) -> int:
+	if weapon == Weapon.GREATSWORD:
+		return selected
+	var exact_chance := 0.95 if use_heavy else 0.85
+	var hit_chance := 0.99 if use_heavy else 0.95
+	if weapon == Weapon.STAFF:
+		exact_chance = 0.80
+		# The part of a bolt's deviation aimed at another enemy misses in a one-enemy fight.
+		hit_chance = 0.90
+	var roll := _rng.randf()
+	if roll < exact_chance:
+		return selected
+	if roll < hit_chance:
+		return (selected + _rng.randi_range(1, 2)) % 3
+	return -1
+
+
+func close_choice() -> void:
+	if phase != Phase.WALK:
+		phase = Phase.IDLE
+		remaining = 0.0
+		part = -1
+
+
+func _defense_for(use_dodge: bool) -> Defense:
+	if weapon == Weapon.GREATSWORD:
+		return Defense.BLOCK
+	if weapon == Weapon.STAFF and not use_dodge:
+		return Defense.WARD
+	return Defense.DODGE
+
+
+func defense_name(use_dodge: bool = false) -> String:
+	return ["格擋", "閃避", "魔力防禦"][_defense_for(use_dodge)]
+
+
+func can_guard(use_dodge: bool = false) -> bool:
+	return ready() and durability > 0 and (_defense_for(use_dodge) != Defense.WARD or mana >= WARD_COST)
+
+
+func begin_guard(use_dodge: bool = false) -> bool:
+	if not can_guard(use_dodge):
+		return false
+	guard_mode = _defense_for(use_dodge)
+	_guard_hit = false
+	dodge_unbalanced = false
+	match guard_mode:
+		Defense.DODGE:
+			guard_left = DODGE_DURATION
+			feedback.emit("準備閃避，判定期間 0.8 秒。")
+			impact.emit("dodge_ready", player, player, 0.0)
+		Defense.WARD:
+			mana -= WARD_COST
+			guard_left = WARD_DURATION
+			feedback.emit("消耗 3 MP，魔力防禦維持 1.5 秒。")
+			impact.emit("ward", player, player, 0.0)
+		_:
+			guard_left = BLOCK_DURATION
+			feedback.emit("架起大劍，格擋有效 2 秒。")
+			impact.emit("guard", player, player, 0.0)
+	return true
+
+
+func end_counter() -> void:
+	counter_left = 0.0
+
+
+func counterattack() -> bool:
+	if counter_left <= EPS or durability <= 0 or not can_counter_reach():
+		return false
+	end_counter()
+	guard_left = 0.0
+	dodge_unbalanced = false
+	_recharge = 4.0
+	durability -= 1
+	var location := part_name(_rng.randi_range(0, 2))
+	match weapon:
+		Weapon.BOW:
+			_damage_wolf(6.3, "bow_shot", "反擊射擊", location)
+		Weapon.STAFF:
+			mana -= MAGIC_BOLT_COST
+			_damage_wolf(8.4, "magic_bolt", "反擊魔力彈", location)
+		_:
+			_damage_wolf(8.4, "counter", "反擊", location)
+	return true
+
+
+func can_counter_reach() -> bool:
+	return not defeated and wolf_health > 0.0 and find_distance() <= attack_range(weapon == Weapon.STAFF) + EPS \
+		and (weapon != Weapon.STAFF or mana >= MAGIC_BOLT_COST) and visible_wolf()
+
+
+func step(delta: float) -> void:
+	if defeated:
+		return
+	var unspent := delta
+	while unspent > 0.00001:
+		var slice := unspent
+		if phase == Phase.WALK:
+			slice = minf(slice, Arena.length(_player_route, player) / PLAYER_MOVE_SPEED)
+		elif choosing():
+			slice = minf(slice, remaining)
+		var rate := CHOICE_RATE if choosing() else 1.0
+		var dt := slice * rate
+		var walking := phase == Phase.WALK
+		var window_open := choosing()
+		var was_in_battle := in_battle
+		if walking or not in_battle:
+			player = _advance_route(player, _player_route, PLAYER_MOVE_SPEED * dt, true)
+		if window_open:
+			remaining -= slice
+		_update_status(slice, dt)
+		if defeated:
+			return
+		if wolf_state != Wolf.DOWN:
+			_step_wolf(dt)
+			if defeated:
+				return
+		if walking and _player_route.is_empty() and in_battle:
+			if _battle_exit >= 0.0:
+				phase = Phase.IDLE
+				close_choice()
+			else:
+				phase = Phase.FOLLOW
+				feedback.emit("走了 %.1f 身位，剩 %s 讀條。%s" % [
+					last_move_distance, fmt_charge(charge), "可以接招或收手。" if can_attack() else "收手開始續蓄。"
+				])
+		elif window_open and choosing() and remaining <= 0.00001:
+			if not finish_attack():
+				close_choice()
+		if was_in_battle and in_battle and _battle_exit >= 0.0:
+			_battle_exit -= dt
+			if _battle_exit <= 0.0:
+				_leave_battle()
+				quest_ready = wolf_state == Wolf.DOWN
+				if quest_ready:
+					feedback.emit("取得狼牙。回營地交付委託。")
+				else:
+					feedback.emit("已脫戰，可以自由移動。")
+		if slice <= 0.00001 and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
+			break
+		unspent -= slice
+
+
+func _update_status(real: float, dt: float) -> void:
+	_clock += dt
+	snipe_cooldown = maxf(0.0, snipe_cooldown - dt)
+	_reentry_delay = maxf(0.0, _reentry_delay - dt)
+	if in_battle and mana < max_mana:
+		_mana_recovery_time += dt
+		var restored := floorf((_mana_recovery_time + EPS) / 2.0)
+		if restored > 0.0:
+			mana = minf(max_mana, mana + restored)
+			_mana_recovery_time = maxf(0.0, _mana_recovery_time - restored * 2.0) if mana < max_mana else 0.0
+	if in_battle and phase == Phase.IDLE and counter_left <= EPS \
+		and (guard_left <= EPS or _guard_hit):
+		charge = minf(MAX_CHARGE, charge + dt * MAX_CHARGE / _recharge)
+	if counter_left > 0.0:
+		counter_left = maxf(0.0, counter_left - real)
+	if guard_left > 0.0:
+		guard_left = maxf(0.0, guard_left - dt)
+		if guard_left <= 0.0:
+			dodge_unbalanced = false
+			if not _guard_hit:
+				charge = 70.0
+				_recharge = 4.0
+				feedback.emit("%s到期。這次沒接到攻擊，剩 70 讀條。" % defense_name(guard_mode == Defense.DODGE))
+	if bleed_stacks > 0:
+		while _bleed_tick <= _clock + EPS and _bleed_tick < _bleed_end - EPS:
+			_hurt_player(PLAYER_MAX_HP * 0.02 * bleed_stacks, "bleed")
+			if defeated:
+				return
+			_bleed_tick += 1.0
+		if _clock >= _bleed_end - EPS:
+			bleed_stacks = 0
+
+
+func _step_wolf(dt: float) -> void:
+	var distance := find_distance()
+	if wolf_state == Wolf.ROAM:
+		_sense_wolf(dt, distance)
+		return
+	if wolf_state == Wolf.RETREAT:
+		wolf = _advance_route(wolf, _wolf_route, WOLF_MOVE_SPEED * dt)
+		if _wolf_route.is_empty() or find_distance() > 9.0:
+			_retreat_from_combat("野狼已退開。")
+		return
+	if wolf_state in [Wolf.WATCH, Wolf.ALERT]:
+		lost_target = lost_target + dt if distance >= 9.0 else 0.0
+		if lost_target >= 2.0:
+			_retreat_from_combat()
+			return
+		if distance <= 2.0 and visible_wolf():
+			wolf_state = Wolf.HOSTILE
+		elif wolf_state == Wolf.WATCH:
+			return
+		else:
+			_wolf_charge(dt)
+			return
+	lost_target = lost_target + dt if distance >= 12.0 else 0.0
+	if lost_target >= 3.0:
+		_retreat_from_combat()
+		return
+	if not _wolf_route.is_empty():
+		wolf = _advance_route(wolf, _wolf_route, WOLF_MOVE_SPEED * dt)
+		_check_pursuit_limit()
+		return
+	if windup > 0.0:
+		windup = maxf(0.0, windup - dt)
+		if windup <= 0.0:
+			_resolve_wolf_attack()
+		return
+	_wolf_charge(dt)
+	if recovery > 0.0:
+		recovery = maxf(0.0, recovery - dt)
+		if recovery <= EPS and weapon != Weapon.GREATSWORD:
+			end_counter()
+		return
+	if wolf_charge < MAX_CHARGE - EPS:
+		return
+	if wolf_attack == "撲咬":
+		if distance > 2.0 or not visible_wolf():
+			_start_pursuit()
+		else:
+			pounce_hold += dt
+			if pounce_hold >= 1.0:
+				_start_windup(true)
+		return
+	if not visible_wolf() or distance > 2.0:
+		_start_pursuit()
+	elif distance <= 1.1 and _rng.randf() < 0.7:
+		_start_windup(false)
+	elif distance <= 1.1 or _rng.randf() < 0.7:
+		wolf_attack = "撲咬"
+		pounce_hold = 0.0
+	else:
+		_start_pursuit()
+
+
+func _sense_wolf(dt: float, distance: float) -> void:
+	if distance > WOLF_SENSE_RANGE:
+		_awaiting_reapproach = false
+	if _battle_exit >= 0.0 or _awaiting_reapproach or _reentry_delay > 0.0 \
+			or distance > WOLF_SENSE_RANGE or not visible_wolf():
+		_sense_left = 0.0
+		return
+	_sense_left -= dt
+	if distance > 2.0 and _sense_left > 0.0:
+		return
+	_sense_left = 1.0
+	if distance > 2.0 and _rng.randf() >= 0.1 + (WOLF_SENSE_RANGE - distance) * 0.18:
+		return
+	var reaction := _rng.randf()
+	if reaction < 0.3:
+		wolf_state = Wolf.WATCH
+		feedback.emit("野狼注意到你，正觀察你的動向。")
+	elif reaction < 0.75:
+		wolf_state = Wolf.ALERT
+		feedback.emit("野狼壓低身體。可以備好%s接戰。" % weapon_name())
+	elif reaction < 0.95:
+		wolf_state = Wolf.HOSTILE
+		feedback.emit("野狼低吼，開始準備攻擊。")
+	else:
+		wolf_state = Wolf.RETREAT
+		var away := (wolf - player).normalized() * 2.5 * Arena.UNIT
+		_wolf_route = Arena.path(wolf, Arena.within(wolf + away))
+		feedback.emit("野狼暫時退開了。")
+
+
+func _wolf_charge(dt: float) -> void:
+	wolf_charge = minf(MAX_CHARGE, wolf_charge + dt * MAX_CHARGE / 4.2)
+
+
+func _start_pursuit() -> void:
+	wolf_attack = ""
+	pounce_hold = 0.0
+	var destination := player.move_toward(wolf, 0.96 * Arena.UNIT)
+	var route := Arena.path(wolf, destination)
+	if route.is_empty():
+		route = Arena.path(wolf, player)
+	if route.is_empty() or Arena.length(route, wolf) < 0.1:
+		return
+	if _pursuit_origin == Vector2.INF:
+		_pursuit_origin = wolf
+	_wolf_route.clear()
+	var budget := wolf_charge / WOLF_MOVE_COST * Arena.UNIT
+	var current := wolf
+	var travelled := 0.0
+	for point in route:
+		var step_to := current.move_toward(point, budget - travelled)
+		travelled += current.distance_to(step_to)
+		_wolf_route.append(step_to)
+		current = step_to
+		if travelled >= budget - EPS:
+			break
+	wolf_charge = maxf(0.0, wolf_charge - travelled / Arena.UNIT * WOLF_MOVE_COST)
+
+
+func _start_windup(pounce: bool) -> void:
+	wolf_attack = "撲咬" if pounce else "快咬"
+	windup = 1.05 if pounce else 0.57
+	_enter_battle(not visible_wolf())
+	feedback.emit("野狼準備%s。" % wolf_attack)
+
+
+func _resolve_wolf_attack() -> void:
+	var pounce := wolf_attack == "撲咬"
+	var hit := find_distance() <= (2.0 if pounce else 1.1) + EPS and visible_wolf()
+	var damage := 14.0 if pounce else 8.0
+	wolf_attack = ""
+	pounce_hold = 0.0
+	wolf_charge = 0.0
+	recovery = 1.0 if pounce else 0.38
+	_ambushed = false
+	if hit:
+		var damage_kind := "bite"
+		if guard_left > EPS and durability > 0:
+			durability -= 1
+			charge = 0.0
+			_recharge = 4.0
+			_guard_hit = true
+			match guard_mode:
+				Defense.DODGE:
+					end_counter()
+					if _rng.randf() < (0.4 if dodge_unbalanced else 0.45):
+						dodge_unbalanced = false
+						damage = 0.0
+						if _rng.randf() < (0.6 if pounce else 0.2) and can_counter_reach():
+							counter_left = 1.0
+						feedback.emit("閃避成功。")
+						impact.emit("dodge", wolf, player, 0.0)
+					else:
+						dodge_unbalanced = true
+						damage_kind = "dodge_fail"
+				Defense.WARD:
+					damage *= 0.7
+					damage_kind = "ward_hit"
+				_:
+					damage *= 0.6
+					damage_kind = "blocked"
+					if can_counter_reach():
+						counter_left = 1.0
+		if damage > 0.0:
+			_hurt_player(damage, damage_kind)
+			if defeated:
+				return
+			if _rng.randf() < 0.1:
+				if bleed_stacks == 0:
+					_bleed_tick = _clock + 1.0
+				bleed_stacks += 1
+				_bleed_end = _clock + 3.0
+				feedback.emit("狼牙造成流血，%d 層。" % bleed_stacks)
+	else:
+		feedback.emit("野狼的%s落空。" % ("撲咬" if pounce else "快咬"))
+		impact.emit("miss", wolf, player, 0.0)
+	if pounce:
+		var approach := maxf(0.0, wolf.distance_to(player) - .72 * Arena.UNIT)
+		var goal := wolf.move_toward(player, minf(Arena.UNIT, approach))
+		wolf = Arena.forward_limit(wolf, goal)
+		_check_pursuit_limit()
+
+
+func _check_pursuit_limit() -> void:
+	if _pursuit_origin != Vector2.INF and _pursuit_origin.distance_to(wolf) >= 15.0 * Arena.UNIT:
+		wolf = _pursuit_origin.move_toward(wolf, 15.0 * Arena.UNIT)
+		_retreat_from_combat()
+
+
+func _retreat_from_combat(message: String = "野狼停止追擊。") -> void:
+	_reset_wolf()
+	_reentry_delay = 2.5
+	_awaiting_reapproach = find_distance() <= WOLF_SENSE_RANGE
+	if in_battle:
+		_battle_exit = DISENGAGE_SECONDS
+		close_choice()
+		guard_left = 0.0
+		dodge_unbalanced = false
+		end_counter()
+	feedback.emit(message)
+
+
+func _reset_wolf() -> void:
+	wolf_state = Wolf.ROAM
+	wolf_charge = 0.0
+	wolf_attack = ""
+	windup = 0.0
+	pounce_hold = 0.0
+	recovery = 0.0
+	lost_target = 0.0
+	_pursuit_origin = Vector2.INF
+	_wolf_route.clear()
+
+
+func _damage_wolf(amount: float, kind: String, action: String, location: String, aimed_location: String = "") -> void:
+	wolf_health = maxf(0.0, wolf_health - amount)
+	lost_target = 0.0
+	var result := "%s命中%s，傷害 %s。" % [action, location, fmt(amount)]
+	if not aimed_location.is_empty():
+		result = "%s偏離%s，命中%s，傷害 %s。" % [action, aimed_location, location, fmt(amount)]
+	feedback.emit(result)
+	impact.emit(kind, player, wolf, amount)
+	if wolf_health <= 0.0:
+		wolf_state = Wolf.DOWN
+		wolf_charge = 0.0
+		windup = 0.0
+		wolf_attack = ""
+		_wolf_route.clear()
+		_player_route.clear()
+		_battle_exit = DISENGAGE_SECONDS
+		end_counter()
+		feedback.emit("野狼倒下。")
+
+
+func _hurt_player(amount: float, kind: String) -> void:
+	if defeated:
+		return
+	health = maxf(0.0, health - amount)
+	if health <= 0.0:
+		_defeat_player()
+	var action := "承受 %s 點傷害。" % fmt(amount)
+	if kind == "blocked":
+		action = "格擋成功，承受 %s 點傷害。" % fmt(amount)
+	elif kind == "ward_hit":
+		action = "魔力防禦減輕傷害，承受 %s 點傷害。" % fmt(amount)
+	elif kind == "dodge_fail":
+		action = "閃避失敗，承受 %s 點傷害。" % fmt(amount)
+	elif kind == "bleed":
+		action = "流血扣除 %s 點生命。" % fmt(amount)
+	feedback.emit(action)
+	impact.emit(kind, wolf, player, amount)
+
+
+func _defeat_player() -> void:
+	defeated = true
+	_leave_battle()
+	heavy = false
+	bleed_stacks = 0
+	_bleed_tick = 0.0
+	_bleed_end = 0.0
+	windup = 0.0
+	pounce_hold = 0.0
+	wolf_attack = ""
+	_wolf_route.clear()
+
+
+func _advance_route(from: Vector2, route: PackedVector2Array, budget: float, stops_at_wolf := false) -> Vector2:
+	while not route.is_empty():
+		var next := route[0]
+		var distance := from.distance_to(next)
+		# A snapped position can equal its waypoint before float arithmetic spends the full budget.
+		# Consume that waypoint even at zero budget so walking cannot hold the combat clock.
+		var reaches_waypoint := distance <= budget + EPS
+		var end := next if reaches_waypoint else from.move_toward(next, budget)
+		if stops_at_wolf and _wolf_blocks_step(from, end):
+			_stop_player_route(from)
+			return from
+		if not reaches_waypoint:
+			return end
+		from = next
+		budget = maxf(0.0, budget - distance)
+		route.remove_at(0)
+	return from
+
+
+func _stop_player_route(from: Vector2) -> void:
+	if phase == Phase.WALK:
+		var remaining_cost := minf(last_move_cost, Arena.length(_player_route, from) / Arena.UNIT * MOVE_COST)
+		charge = minf(MAX_CHARGE, charge + remaining_cost)
+		last_move_cost -= remaining_cost
+		last_move_distance = last_move_cost / MOVE_COST
+	_player_route.clear()
+	feedback.emit("野狼擋住去路，已停下。")
+
+
+static func fmt(value: float) -> String:
+	return "%.1f" % value if absf(value - roundf(value)) > 0.049 else "%.0f" % value
+
+
+static func fmt_charge(value: float) -> String:
+	return fmt(floorf((clampf(value, 0.0, MAX_CHARGE) + EPS) * 10.0) / 10.0)
+
+
+static func _fmt_shortfall(value: float) -> String:
+	if value < 0.1:
+		return "不到 0.1"
+	return fmt(ceilf((value - 0.000001) * 10.0) / 10.0)
+
+
+static func part_name(index: int) -> String:
+	return ["身體", "頭部", "腿部"][index]
