@@ -2,17 +2,17 @@ extends RefCounted
 
 const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
-const AMBER := Color("#efb874")
-const BRASS := Color("#ba713e")
-const GOLD := Color("#ffce78")
-const PALE := Color("#fff0cc")
-const MOSS := Color("#cee8c6")
-const MOSS_EDGE := Color("#82b49c")
-const CORAL := Color("#ff9f8b")
-const EMBER := Color("#ba554f")
-const DUST := Color("#b4c4b8")
-const MAGIC := Color("#9cadff")
-const INK := Color("#171a18")
+const AMBER := Color("#eeeeee")
+const BRASS := Color("#878787")
+const GOLD := Color("#fafafa")
+const PALE := Color("#ffffff")
+const MOSS := Color("#e6e6e6")
+const MOSS_EDGE := Color("#a0a0a0")
+const CORAL := Color("#e1e1e1")
+const EMBER := Color("#969696")
+const DUST := Color("#b6b6b6")
+const MAGIC := Color("#d5d5d5")
+const INK := Color("#151515")
 const MAX_AGE := 0.85
 
 
@@ -86,7 +86,7 @@ static func _ranged(canvas: CanvasItem, from: Vector2, to: Vector2, age: float, 
 		_segment(canvas, tail.lerp(at, .22), at, _tint(tint, weight), 3.3 if sniper else 1.55, bounds)
 		if magic:
 			_dot(canvas, at, 6.0, _tint(MAGIC, weight * .68), bounds)
-			_dot(canvas, at, 3.5, _tint(Color("#f2edff"), weight), bounds)
+			_dot(canvas, at, 3.5, _tint(Color("#f5f5f5"), weight), bounds)
 			for side: float in [-1.0, 1.0]:
 				var mote := tail.lerp(at, .68) + direction.orthogonal() * side * (6.0 + sin(age * 35.0) * 2.8)
 				_segment(canvas, tail, mote, _tint(MAGIC, weight * .63), 1.1, bounds)

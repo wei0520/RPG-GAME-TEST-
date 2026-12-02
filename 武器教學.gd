@@ -6,19 +6,20 @@ signal back_requested
 const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const CombatFx = preload("res://戰鬥特效.gd")
+const LineArt = preload("res://角色白描.gd")
 const FIELD := Rect2(38, 111, 1204, 461)
 const WALK_LIMITS := Rect2(105, 210, 1070, 283)
 const SPAWN := Vector2(382, 388)
 const GUARD_WINDUP := 1.45
-const INK := Color("#101823")
-const GROUND := Color("#182834")
-const RULE := Color("#394b57")
-const MOSS := Color("#accead")
-const GOLD := Color("#edc98c")
-const MANA_TINT := Color("#a5bfed")
-const RUST := Color("#ef9d87")
-const PAPER := Color("#f3ebd9")
-const QUIET := Color("#b4bec5")
+const INK := Color("#080808")
+const GROUND := Color("#0c0c0c")
+const RULE := Color("#343434")
+const MOSS := Color("#d9d9d9")
+const GOLD := Color("#f8f8f8")
+const MANA_TINT := Color("#cccccc")
+const RUST := Color("#c5c5c5")
+const PAPER := Color("#eeeeee")
+const QUIET := Color("#a4a4a4")
 
 enum Phase {
 	FREE, MOVE_READY, MOVE_PICK, MOVE_WALK, MOVE_RESULT,
@@ -83,7 +84,7 @@ func _ready() -> void:
 	_meter.position = Vector2(59, 652)
 	_meter.show_percentage = false
 	_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_meter.add_theme_stylebox_override("background", _bar_style(Color("#25323d")))
+	_meter.add_theme_stylebox_override("background", _bar_style(Color("#303030")))
 	_meter.add_theme_stylebox_override("fill", _bar_style(MOSS))
 	add_child(_meter)
 	_meter.size = Vector2(192, 7)
@@ -95,14 +96,14 @@ func _ready() -> void:
 	_subtext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var back := _button("LessonBack", "‹　返回創角", Vector2(1123, 25), Vector2(119, 40),
 		func(): back_requested.emit())
-	back.theme_type_variation = &"MenuBack"
+	back.theme_type_variation = &"DockButton"
 	back.focus_mode = Control.FOCUS_NONE
 	_primary = _button("LessonMove", "", Vector2(914, 632), Vector2(313, 44), _activate)
-	_primary.theme_type_variation = "Primary"
+	_primary.theme_type_variation = &"DockPrimary"
 	_retry = _button("LessonRetry", "重來 [Esc]", Vector2(1036, 592), Vector2(191, 32), _try_again)
-	_retry.theme_type_variation = &"MenuBack"
+	_retry.theme_type_variation = &"DockButton"
 	_alternate = _button("LessonAlternate", "", Vector2(915, 590), Vector2(312, 35), _activate_alternate)
-	_alternate.theme_type_variation = &"MenuBack"
+	_alternate.theme_type_variation = &"DockButton"
 	for i in range(3):
 		var keys := ["Z", "X", "C"]
 		_parts.append(_button("LessonPart%d" % i, "%s [%s]" % [Encounter.part_name(i), keys[i]],
@@ -418,7 +419,7 @@ func _refresh() -> void:
 	for part_button in _parts:
 		part_button.visible = phase in [Phase.AIM_PICK, Phase.AIM_CONFIRM]
 	for i in range(_parts.size()):
-		_parts[i].theme_type_variation = "Primary" if selected_part == i else "JourneyCommand"
+		_parts[i].theme_type_variation = &"DockPrimary" if selected_part == i else &"DockButton"
 	var minimum := Encounter.fmt(Encounter.MIN_FOLLOW_CHARGE)
 	var opening_attack := _practice.attack_name(weapon != Encounter.Weapon.BOW)
 	match phase:
@@ -589,17 +590,17 @@ func _draw() -> void:
 	var frame := get_theme_stylebox("journey_frame", "Panel")
 	draw_style_box(frame, FIELD)
 	draw_rect(FIELD.grow(-5.0), GROUND)
-	draw_rect(FIELD.grow(-10.0), Color("#55758245"), false, 1.0)
+	draw_rect(FIELD.grow(-10.0), Color("#73737345"), false, 1.0)
 	draw_style_box(frame, Rect2(38, 583, 1204, 111))
 	draw_line(Vector2(271, 602), Vector2(271, 675), RULE)
-	draw_line(Vector2(51, 590), Vector2(196, 590), Color("#edc98c58"), 1.0)
+	draw_line(Vector2(51, 590), Vector2(196, 590), Color("#c7c7c758"), 1.0)
 	_caption(Vector2(1028, 146), "一身位", QUIET, 15)
 	var scale_start := Vector2(1107, 140)
 	var scale_end := scale_start + Vector2(Arena.UNIT, 0)
 	draw_line(scale_start, scale_end, MOSS, 1.4, true)
 	draw_line(scale_start - Vector2(0, 4), scale_start + Vector2(0, 4), MOSS, 1.4, true)
 	draw_line(scale_end - Vector2(0, 4), scale_end + Vector2(0, 4), MOSS, 1.4, true)
-	var grid_tint := Color("#7492a443") if phase in [Phase.MOVE_PICK, Phase.MOVE_READY] else Color("#7492a427")
+	var grid_tint := Color("#68686843") if phase in [Phase.MOVE_PICK, Phase.MOVE_READY] else Color("#62626227")
 	for x in range(83, 1220, 58):
 		draw_line(Vector2(x, 167), Vector2(x, 548), grid_tint)
 	for y in range(167, 556, 58):
@@ -638,9 +639,10 @@ func _draw() -> void:
 		_caption(_dummy + Vector2(-47, -83), "即將攻擊", RUST, 17)
 	if _practice != null and phase == Phase.GUARD_TELL and _practice.guard_left > 0.0:
 		draw_arc(player, 28.0, 0.0, TAU, 55, GOLD, 2.0, true)
-	draw_circle(player, 19.0, Color("#22332e"))
-	draw_circle(player, 19.0, MOSS, false, 1.3, true)
-	draw_circle(player, 6.0, PAPER, true, -1.0, true)
+	draw_circle(player, 23.0, INK)
+	draw_circle(player, 23.0, Color("#666666"), false, 1.2, true)
+	var toward := walk_marker if phase == Phase.FREE else move_marker if phase <= Phase.MOVE_RESULT else _dummy
+	LineArt.traveler(self, player, weapon, PAPER, -1.0 if toward.x < player.x else 1.0)
 	_caption(player + Vector2(-26, 37), display_name, PAPER, 16)
 	for effect in _effects:
 		CombatFx.draw_effect(self, effect, FIELD.grow(-15))

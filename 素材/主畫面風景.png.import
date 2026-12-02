@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7acu84rgrnk0"
-path="res://.godot/imported/主畫面風景.jpg-64adced35836ffc3fbcfc63d4347f7f6.ctex"
+uid="uid://djepijfy74wee"
+path="res://.godot/imported/主畫面風景.png-63c61e0dbbb80dcd1b8296fbceb1c1e0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://素材/主畫面風景.jpg"
-dest_files=["res://.godot/imported/主畫面風景.jpg-64adced35836ffc3fbcfc63d4347f7f6.ctex"]
+source_file="res://素材/主畫面風景.png"
+dest_files=["res://.godot/imported/主畫面風景.png-63c61e0dbbb80dcd1b8296fbceb1c1e0.ctex"]
 
 [params]
 

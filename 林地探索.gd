@@ -5,13 +5,14 @@ signal terrain_clicked(point: Vector2)
 const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const CombatFx = preload("res://戰鬥特效.gd")
-const INK := Color("#12191a")
-const GROUND := Color("#172323")
-const MUTED := Color("#9aada6")
-const PAPER := Color("#ecede7")
-const MINT := Color("#accead")
-const GOLD := Color("#e7bf83")
-const RED := Color("#ef9d87")
+const LineArt = preload("res://角色白描.gd")
+const INK := Color("#080808")
+const GROUND := Color("#0b0b0b")
+const MUTED := Color("#a2a2a2")
+const PAPER := Color("#eeeeee")
+const MINT := Color("#ededed")
+const GOLD := Color("#fafafa")
+const RED := Color("#c8c8c8")
 const CAMERA_ZOOM := 1.5
 const CAMERA_TOP := 51.0
 const CAMERA_ANCHOR := Vector2(.46, .56)
@@ -50,8 +51,7 @@ var display_name := "旅人"
 var keyboard_destination := Vector2.INF
 var _mouse_screen := Vector2.INF
 var _effects: Array[Dictionary] = []
-var _main_trail := PackedVector2Array()
-var _lower_trail := PackedVector2Array()
+var _trail_edges: Array[PackedVector2Array] = []
 var _camera_origin := Vector2.ZERO
 var _view := Control.new()
 var _world := Node2D.new()
@@ -69,15 +69,15 @@ func _ready() -> void:
 	resized.connect(_layout_camera)
 	_layout_camera()
 	snap_camera()
-	_main_trail = _bake_trail(PackedVector2Array([
+	_bake_trail_edges(PackedVector2Array([
 		Vector2(-288, 499), Vector2(-151, 428), Vector2(14, 393), Arena.CAMP + Vector2(15, -4),
 		Vector2(252, 306), Vector2(309, 145), Vector2(458, 146), Vector2(594, 206),
 		Vector2(815, 235), Vector2(1100, 159), Vector2(1436, 180), Vector2(1844, 258),
-	]))
-	_lower_trail = _bake_trail(PackedVector2Array([
+	]), 40.0)
+	_bake_trail_edges(PackedVector2Array([
 		Vector2(594, 206), Vector2(551, 388), Vector2(727, 540), Vector2(1017, 570),
 		Vector2(1338, 498), Vector2(1533, 609), Vector2(1844, 590),
-	]))
+	]), 27.0)
 	if model != null:
 		model.impact.connect(_add_effect)
 
@@ -195,22 +195,16 @@ func _draw() -> void:
 	draw_line(Vector2(scale_start, 26), Vector2(scale_end, 26), MUTED, 1.0, true)
 	for x in [scale_start, scale_end]:
 		draw_line(Vector2(x, 22), Vector2(x, 30), MUTED, 1.0, true)
-	draw_line(Vector2(23, 49), Vector2(scale_end, 49), Color("#2e4140"), 1.0, true)
+	draw_line(Vector2(23, 49), Vector2(scale_end, 49), Color("#333333"), 1.0, true)
 
 
 func _draw_landscape() -> void:
-	_world.draw_rect(Arena.BOUNDS.grow(CAMERA_PADDING), Color("#13201e"))
+	_world.draw_rect(Arena.BOUNDS.grow(CAMERA_PADDING), Color("#080808"))
 	_world.draw_rect(Arena.BOUNDS, GROUND)
-	_world.draw_rect(Arena.BOUNDS, Color("#334940"), false, 1.0)
+	_world.draw_rect(Arena.BOUNDS, Color("#292929"), false, 1.0)
 
-	_draw_copse(PackedVector2Array([Vector2(.011, .12), Vector2(.06, .049), Vector2(.126, .099),
-		Vector2(.184, .086), Vector2(.216, .223), Vector2(.119, .258), Vector2(.049, .223)]))
-	_draw_copse(PackedVector2Array([Vector2(.733, .114), Vector2(.809, .062), Vector2(.902, .07),
-		Vector2(.984, .15), Vector2(.991, .328), Vector2(.946, .362), Vector2(.876, .224)]))
-	_draw_copse(PackedVector2Array([Vector2(.565, .92), Vector2(.644, .805), Vector2(.728, .87),
-		Vector2(.827, .831), Vector2(.936, .87), Vector2(.969, .967), Vector2(.822, .995), Vector2(.634, .971)]))
-	_draw_trail(_main_trail, 40.0)
-	_draw_trail(_lower_trail, 27.0)
+	for edge in _trail_edges:
+		_world.draw_polyline(edge, Color("#393939"), 1.1, true)
 	for pine: Vector3 in PINES:
 		_draw_pine(_world_point(Vector2(pine.x, pine.y)), pine.z)
 	for pine: Vector3 in ROAD_TREES:
@@ -228,7 +222,7 @@ func _world_point(fraction: Vector2) -> Vector2:
 	return Arena.BOUNDS.position + Arena.BOUNDS.size * fraction
 
 
-func _bake_trail(points: PackedVector2Array) -> PackedVector2Array:
+func _bake_trail_edges(points: PackedVector2Array, width: float) -> void:
 	var curve := Curve2D.new()
 	curve.bake_interval = 10.0
 	for index in range(points.size()):
@@ -236,24 +230,16 @@ func _bake_trail(points: PackedVector2Array) -> PackedVector2Array:
 		var after := points[mini(points.size() - 1, index + 1)]
 		var tangent := (after - before) / 6.0
 		curve.add_point(points[index], -tangent, tangent)
-	return curve.get_baked_points()
-
-
-func _draw_trail(path: PackedVector2Array, width: float) -> void:
-	if path.size() < 2:
-		return
-	_world.draw_polyline(path, Color(0.32, 0.34, 0.23, .14), width, true)
-	_world.draw_polyline(path, Color(0.45, 0.41, 0.28, .09), width - 10.0, true)
-	_world.draw_polyline(path, Color(0.44, 0.43, 0.32, .18), 1.3, true)
-
-
-func _draw_copse(outline: PackedVector2Array) -> void:
-	var fill := PackedVector2Array()
-	for point in outline:
-		fill.append(_world_point(point))
-	_world.draw_colored_polygon(fill, Color(0.094, 0.19, 0.16, .54))
-	fill.append(fill[0])
-	_world.draw_polyline(fill, Color(0.27, 0.37, 0.29, .26), 1.15, true)
+	var path := curve.get_baked_points()
+	for side: float in [-1.0, 1.0]:
+		var edge := PackedVector2Array()
+		for index in range(path.size()):
+			var previous := path[maxi(index - 1, 0)]
+			var following := path[mini(index + 1, path.size() - 1)]
+			var normal := previous.direction_to(following).orthogonal()
+			var drift := sin(float(index) * .31) * 1.5 + cos(float(index) * .12) * 2.2
+			edge.append(path[index] + normal * (side * width * .5 + drift))
+		_trail_edges.append(edge)
 
 
 func _draw_pine(point: Vector2, scale: float) -> void:
@@ -264,18 +250,17 @@ func _draw_pine(point: Vector2, scale: float) -> void:
 	])
 	for index in range(shape.size()):
 		shape[index] = point + shape[index] * scale
-	_world.draw_colored_polygon(shape, Color("#253c33"))
 	shape.append(shape[0])
-	_world.draw_polyline(shape, Color("#496052"), 1.15, true)
-	_world.draw_line(point + Vector2(0, 3.0) * scale, point + Vector2(0, 17.0) * scale, Color("#526152"), 1.0, true)
+	_world.draw_polyline(shape, Color("#545454"), 1.15, true)
+	_world.draw_line(point + Vector2(0, 3.0) * scale, point + Vector2(0, 17.0) * scale, Color("#4b4b4b"), 1.0, true)
 
 
 func _draw_grass(point: Vector2) -> void:
 	_world.draw_polyline(PackedVector2Array([
 		point + Vector2(-10, -3), point + Vector2(-3, 3), point + Vector2(0, -7),
 		point + Vector2(3, 3), point + Vector2(10, -2)
-	]), Color("#3d5148"), 1.05, true)
-	_world.draw_line(point + Vector2(-12, 6), point + Vector2(10, 6), Color("#2c3e38"), 1.0, true)
+	]), Color("#464646"), 1.05, true)
+	_world.draw_line(point + Vector2(-12, 6), point + Vector2(10, 6), Color("#373737"), 1.0, true)
 
 
 func _draw_stones(point: Vector2) -> void:
@@ -285,9 +270,8 @@ func _draw_stones(point: Vector2) -> void:
 			Vector2(10, -3), Vector2(11, 3), Vector2(4, 7)])
 		for index in range(rock.size()):
 			rock[index] = center + rock[index] * offset.z
-		_world.draw_colored_polygon(rock, Color("#30403b"))
 		rock.append(rock[0])
-		_world.draw_polyline(rock, Color("#566451"), 1.0, true)
+		_world.draw_polyline(rock, Color("#515151"), 1.0, true)
 
 
 func preview_destination() -> Vector2:
@@ -308,30 +292,30 @@ func clamp_preview_destination(point: Vector2) -> Vector2:
 func _draw_wall() -> void:
 	var wall := Arena.WALL
 	var footprint := Arena.WALK_WALL
-	_world.draw_rect(footprint, Color(0.035, 0.06, 0.065, 0.38))
+	_world.draw_rect(footprint, Color(0.05, 0.05, 0.05, 0.38))
 	var outline := Arena.corners_of(footprint)
 	for index in range(outline.size()):
-		_world.draw_dashed_line(outline[index], outline[(index + 1) % outline.size()], Color("#536260"), 1.0, 4.0, true, true)
-	_world.draw_rect(Rect2(wall.position + Vector2(4, 5), wall.size), Color("#101819"))
-	_world.draw_rect(wall, Color("#3a4544"))
-	_world.draw_rect(wall, Color("#87938b"), false, 1.2)
+		_world.draw_dashed_line(outline[index], outline[(index + 1) % outline.size()], Color("#555555"), 1.0, 4.0, true, true)
+	_world.draw_rect(Rect2(wall.position + Vector2(4, 5), wall.size), Color("#0d0d0d"))
+	_world.draw_rect(wall, Color("#111111"))
+	_world.draw_rect(wall, Color("#777777"), false, 1.2)
 	var left := wall.position.x
 	var top := wall.position.y
 	for row in range(1, 6):
 		var y := top + row * 19.5
-		_world.draw_line(Vector2(left + 1.0, y), Vector2(wall.end.x - 1.0, y), Color("#232f30"), 1.0, true)
+		_world.draw_line(Vector2(left + 1.0, y), Vector2(wall.end.x - 1.0, y), Color("#3b3b3b"), 1.0, true)
 		var join := left + (15.0 if row % 2 == 0 else 27.0)
-		_world.draw_line(Vector2(join, y - 18.0), Vector2(join, y), Color("#293435"), 1.0, true)
-	_world.draw_line(wall.position + Vector2(2, 1), Vector2(wall.end.x - 2.0, top + 1.0), Color("#9ba49b"), 1.0, true)
+		_world.draw_line(Vector2(join, y - 18.0), Vector2(join, y), Color("#3e3e3e"), 1.0, true)
+	_world.draw_line(wall.position + Vector2(2, 1), Vector2(wall.end.x - 2.0, top + 1.0), Color("#6f6f6f"), 1.0, true)
 	_world_label(Vector2(wall.get_center().x, footprint.position.y - 11.0), "矮牆", MUTED, 13)
 
 
 func _draw_camp() -> void:
 	var camp := Arena.CAMP
-	var tint := GOLD if model.quest_ready else Color("#bb9d72")
+	var tint := GOLD if model.quest_ready else Color("#a4a4a4")
 	if model.quest_ready:
 		_range_ring(camp, Arena.UNIT * .95, _alpha(tint, .55), 1.2, true)
-	_world.draw_circle(camp, 17.0, Color("#282620"), true, -1.0, true)
+	_world.draw_circle(camp, 17.0, Color("#141414"), true, -1.0, true)
 	_world.draw_arc(camp, 17.0, 0, TAU, 40, _alpha(tint, .7), 1.15, true)
 	_world.draw_polyline(PackedVector2Array([
 		camp + Vector2(-9, 6), camp + Vector2(0, -8), camp + Vector2(10, 6),
@@ -414,7 +398,7 @@ func _draw_landing_aim(goal: Vector2, tint: Color, special: bool) -> void:
 				_alpha(tint, .57), 1.2, 5.0, true, true)
 	_world.draw_circle(goal, 17.0, _alpha(INK, .46), true, -1.0, true)
 	_world.draw_arc(goal, 17.0, 0, TAU, 40, _alpha(tint, .60), 1.15, true)
-	_draw_traveler(goal, tint, .64)
+	LineArt.traveler(_world, goal, model.weapon, _alpha(tint, .64), -1.0 if model.wolf.x < goal.x else 1.0)
 
 
 func _draw_move_readout(wolf_info: Rect2) -> void:
@@ -462,7 +446,7 @@ func _draw_route(route: PackedVector2Array, tint: Color, preview: bool) -> void:
 	for point in route:
 		var start := previous.move_toward(point, 24.0) if preview and previous == model.player else previous
 		if start.distance_squared_to(point) > 1.0:
-			_world.draw_line(start, point, Color(0.04, 0.08, 0.08, .7), 4.0 if preview else 3.0, true)
+			_world.draw_line(start, point, Color(0.035, 0.035, 0.035, .7), 4.0 if preview else 3.0, true)
 			_world.draw_dashed_line(start, point, tint, 1.9 if preview else 1.5, 6.0, true, true)
 		_world.draw_circle(point, 2.0, tint, true, -1.0, true)
 		previous = point
@@ -490,33 +474,34 @@ func _draw_combatants() -> Rect2:
 	var wolf_effect := _actor_effect(false)
 	var marker := hero + _impact_offset(hero_effect)
 	var hero_glint := _impact_strength(hero_effect)
-	var hero_tint := GOLD if hero_effect.get("kind", "") in ["guard", "blocked"] else RED
+	var hero_tint := Color.WHITE
+	var hero_facing := -1.0 if animal.x < hero.x else 1.0
 	if model.defeated:
-		_world.draw_circle(hero, 20.0, Color("#282429"), true, -1.0, true)
-		_world.draw_set_transform(hero, -PI / 2.0)
-		_draw_traveler(Vector2.ZERO, Color("#c2a7a7"), .78)
-		_world.draw_set_transform(Vector2.ZERO)
+		LineArt.traveler(_world, hero, model.weapon, Color("#929292"), hero_facing, true)
 	else:
-		_world.draw_circle(marker, 20.0, Color("#223530").lerp(hero_tint, hero_glint * .23), true, -1.0, true)
-		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#6f897c").lerp(hero_tint, hero_glint * .64), 1.05, true)
-		_draw_traveler(marker, PAPER.lerp(hero_tint, hero_glint * .47))
+		_world.draw_circle(marker, 23.0, GROUND, true, -1.0, true)
+		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
+		LineArt.traveler(_world, marker, model.weapon, PAPER.lerp(hero_tint, hero_glint * .47), hero_facing)
 	if model.in_battle and model.charge > Encounter.EPS:
 		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / 100.0, 64, MINT, 2.3, true)
 	if model.guard_left > 0.0:
 		var defense_tint := GOLD
 		if model.guard_mode == Encounter.Defense.WARD:
-			defense_tint = Color("#adbcff")
+			defense_tint = Color("#ededed")
 		elif model.guard_mode == Encounter.Defense.DODGE:
 			defense_tint = MINT
 		_world.draw_arc(marker, 30.0, 0, TAU, 56, _alpha(defense_tint, .80), 1.8, true)
 
 	var wolf_marker := animal + _impact_offset(wolf_effect)
 	if model.wolf_state == Encounter.Wolf.DOWN:
-		_world.draw_circle(wolf_marker, 13.0, Color("#253130"), true, -1.0, true)
+		_world.draw_circle(wolf_marker, 13.0, Color("#191919"), true, -1.0, true)
 		_world.draw_line(wolf_marker - Vector2(6, 6), wolf_marker + Vector2(6, 6), MUTED, 1.6, true)
 		_world.draw_line(wolf_marker + Vector2(-6, 6), wolf_marker + Vector2(6, -6), MUTED, 1.6, true)
 	else:
-		_draw_wolf_marker(wolf_marker, _impact_strength(wolf_effect))
+		var aim := model.part if model.phase == Encounter.Phase.AIM else -1
+		var facing := -1.0 if hero.x < animal.x else 1.0
+		var outline := Color("#dddddd").lerp(Color.WHITE, _impact_strength(wolf_effect))
+		LineArt.wolf(_world, wolf_marker, facing, aim, outline)
 
 	var wolf_info := _draw_wolf_overhead(animal)
 	var visible := _visible_world()
@@ -540,44 +525,6 @@ func _draw_combatants() -> Rect2:
 	return wolf_info
 
 
-func _draw_traveler(at: Vector2, tint: Color, opacity: float = 1.0) -> void:
-	var silhouette := PackedVector2Array([
-		at + Vector2(-9, 10), at + Vector2(-6, 1), at + Vector2(-6, -5),
-		at + Vector2(-3, -10), at + Vector2(2, -11), at + Vector2(6, -7),
-		at + Vector2(5, 1), at + Vector2(9, 9), at + Vector2(3, 8), at + Vector2(-2, 11)
-	])
-	_world.draw_colored_polygon(silhouette, _alpha(Color("#49695e"), opacity))
-	silhouette.append(silhouette[0])
-	_world.draw_polyline(silhouette, _alpha(tint, opacity), 1.4, true)
-	_world.draw_circle(at + Vector2(1, -4), 3.05, _alpha(tint, opacity), true, -1.0, true)
-	match model.weapon:
-		Encounter.Weapon.BOW:
-			var bow_tint := _alpha(GOLD, opacity)
-			var grip := at + Vector2(9, 2)
-			_world.draw_arc(grip, 8, -1.22, 1.22, 16, bow_tint, 1.45, true)
-			_world.draw_line(grip + Vector2(2.75, -7.5), grip + Vector2(2.75, 7.5), bow_tint, 0.85, true)
-		Encounter.Weapon.STAFF:
-			_world.draw_line(at + Vector2(8, 11), at + Vector2(14, -10), _alpha(GOLD, opacity), 1.6, true)
-			_world.draw_circle(at + Vector2(14, -10), 2.75, _alpha(Color("#afbcff"), opacity), true, -1.0, true)
-		_:
-			_world.draw_line(at + Vector2(6, 7), at + Vector2(15, -2), _alpha(GOLD, opacity), 1.4, true)
-			_world.draw_line(at + Vector2(6, 3), at + Vector2(10, 7), _alpha(GOLD, opacity), 1.1, true)
-
-
-func _draw_wolf_marker(at: Vector2, glint: float) -> void:
-	var line := RED.lerp(PAPER, glint * .74)
-	_world.draw_circle(at, 20.0, Color("#392b29").lerp(GOLD, glint * .27), true, -1.0, true)
-	_world.draw_arc(at, 23.0, 0, TAU, 56, Color("#a16d60").lerp(line, glint), 1.1, true)
-	var wolf_mark := PackedVector2Array([
-		at + Vector2(-10, -4), at + Vector2(-10, -12), at + Vector2(-3, -7),
-		at + Vector2(3, -7), at + Vector2(10, -12), at + Vector2(10, -4),
-		at + Vector2(6, 3), at + Vector2(0, 10), at + Vector2(-6, 3), at + Vector2(-10, -4)
-	])
-	_world.draw_polyline(wolf_mark, line, 1.75, true)
-	_world.draw_line(at + Vector2(-4, -1), at + Vector2(-2, 0), line, 1.25, true)
-	_world.draw_line(at + Vector2(2, 0), at + Vector2(4, -1), line, 1.25, true)
-
-
 func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 	var visible := _visible_world()
 	if not visible.grow(8.0).has_point(animal):
@@ -590,6 +537,7 @@ func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 	var top := animal.y - 29.0 - height
 	if top < visible.position.y + 3.0:
 		top = animal.y + 29.0
+	_world.draw_rect(Rect2(center - 72.0, top - 3.0, 144.0, height + 1.0), Color(GROUND, .94))
 	var tint := MUTED
 	if model.wolf_state in [Encounter.Wolf.WATCH, Encounter.Wolf.ALERT]:
 		tint = GOLD
@@ -599,7 +547,7 @@ func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 	var next_line := top + 25.0
 	if show_health:
 		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_health / Encounter.WOLF_MAX_HP,
-			"生命 " + Encounter.fmt(model.wolf_health), Color("#daa89d"))
+			"生命 " + Encounter.fmt(model.wolf_health), Color("#dddddd"))
 		next_line += 14.0
 	if active:
 		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_charge / Encounter.MAX_CHARGE,
@@ -613,7 +561,7 @@ func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 
 func _draw_wolf_meter(at: Vector2, fraction: float, label: String, tint: Color) -> void:
 	_world.draw_line(at + Vector2(0, 1), at + Vector2(59, 1), _alpha(INK, .82), 4.4, true)
-	_world.draw_line(at, at + Vector2(59, 0), Color("#485a53"), 2.8, true)
+	_world.draw_line(at, at + Vector2(59, 0), Color("#4a4a4a"), 2.8, true)
 	if fraction > 0.0:
 		_world.draw_line(at, at + Vector2(59.0 * clampf(fraction, 0.0, 1.0), 0), tint, 2.8, true)
 	_caption(at + Vector2(67, 4), label, tint, 12)
@@ -697,7 +645,7 @@ func _world_label(center: Vector2, value: String, tint: Color, height: int) -> v
 	var y := clampf(center.y + height * .31, visible.position.y + height,
 		visible.end.y - 7.0)
 	var at := Vector2(x, y)
-	_caption(at + Vector2(1.0, 1.5), value, Color("#081011"), height)
+	_caption(at + Vector2(1.0, 1.5), value, Color("#070707"), height)
 	_caption(at, value, tint, height)
 
 

@@ -2,13 +2,17 @@ extends Control
 
 signal started
 
-const Land = preload("res://素材/主畫面風景.jpg")
+const Land = preload("res://素材/主畫面風景.png")
 const Wordmark = preload("res://素材/魏碑遊戲標題.png")
-const StartArt = preload("res://素材/啟程按鈕.png")
 const Wind = preload("res://主畫面風景動態.gdshader")
 const Ink = preload("res://主畫面墨色.gdshader")
 const Wildlife = preload("res://主畫面飛鳥與蝴蝶.gd")
 const DESIGN_SIZE := Vector2(1280, 720)
+const MENU_ORIGIN := Vector2(110, 258)
+const TITLE_SIZE := Vector2(350, 86)
+const TITLE_INK_BOUNDS := Rect2(97, 88, 2008, 561)
+const TITLE_MENU_GAP := 22.0
+const START_HEIGHT := 56.0
 
 var elapsed := 0.0
 var _wind := ShaderMaterial.new()
@@ -40,7 +44,11 @@ func _ready() -> void:
 	_menu.size = DESIGN_SIZE
 	_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_menu)
-	var wordmark := _make_picture(_menu, Wordmark, Vector2(100, 250), Vector2(370, 102))
+	# Use the visible strokes as the alignment edge, including when the image has transparent margins.
+	var image_scale := TITLE_SIZE / TITLE_INK_BOUNDS.size
+	var wordmark := _make_picture(_menu, Wordmark, MENU_ORIGIN - TITLE_INK_BOUNDS.position * image_scale,
+		Wordmark.get_size() * image_scale)
+	wordmark.name = "GameWordmark"
 	var ink := ShaderMaterial.new()
 	ink.shader = Ink
 	wordmark.material = ink
@@ -52,16 +60,27 @@ func _ready() -> void:
 
 	_start_button = Button.new()
 	_start_button.name = "Start"
-	_start_button.position = Vector2(100, 373)
-	_start_button.size = Vector2(300, 56)
+	_start_button.text = "開始試玩"
+	_start_button.theme_type_variation = &"JourneyCommand"
+	_start_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_start_button.position = MENU_ORIGIN + Vector2(0, TITLE_SIZE.y + TITLE_MENU_GAP)
+	_start_button.size = Vector2(TITLE_SIZE.x, START_HEIGHT)
 	_start_button.pivot_offset = _start_button.size * 0.5
-	_start_button.tooltip_text = "開始試玩"
-	for style in ["normal", "pressed", "hover", "disabled"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.06, 0.12, 0.15, 0.37 if style == "normal" else 0.75)
-		box.border_width_bottom = 1
-		box.border_color = Color("#b5a785")
-		_start_button.add_theme_stylebox_override(style, box)
+	_start_button.add_theme_font_size_override("font_size", 27)
+	_start_button.add_theme_color_override("font_color", Color("#efe4cc"))
+	_start_button.add_theme_color_override("font_hover_color", Color("#fff4d9"))
+	_start_button.add_theme_color_override("font_pressed_color", Color("#fff4d9"))
+	_start_button.add_theme_color_override("font_focus_color", Color("#efe4cc"))
+	_start_button.add_theme_color_override("font_disabled_color", Color("#dfd4bb"))
+	_start_button.add_theme_stylebox_override("normal", _start_surface(Color("#132325bb"), Color("#b8a783")))
+	_start_button.add_theme_stylebox_override("hover", _start_surface(Color("#203638e6"), Color("#e6c995")))
+	_start_button.add_theme_stylebox_override("pressed", _start_surface(Color("#122223ef"), Color("#f1d3a0")))
+	_start_button.add_theme_stylebox_override("disabled", _start_surface(Color("#172827de"), Color("#b39d74")))
+	var focus := _start_surface(Color.TRANSPARENT, Color("#e8d3a780"))
+	focus.set_expand_margin_all(2)
+	focus.draw_center = false
+	_start_button.add_theme_stylebox_override("focus", focus)
 	_menu.add_child(_start_button)
 	_start_button.pressed.connect(_confirm_start)
 	_start_flash = Panel.new()
@@ -75,20 +94,42 @@ func _ready() -> void:
 	_start_flash.add_theme_stylebox_override("panel", flash_style)
 	_start_button.add_child(_start_flash)
 	_start_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_make_picture(_start_button, StartArt, Vector2.ZERO, Vector2(247, 56))
-	_start_button.grab_focus()
+	var arrow := Node2D.new()
+	arrow.position = Vector2(TITLE_SIZE.x - 25.0, START_HEIGHT * .5)
+	_start_button.add_child(arrow)
+	arrow.draw.connect(func():
+		arrow.draw_polyline(PackedVector2Array([Vector2(-4, -6), Vector2(2, 0), Vector2(-4, 6)]),
+			Color("#ddc99e"), 1.6, true)
+	)
 
 	_motion_toggle = Button.new()
+	_motion_toggle.name = "MotionToggle"
 	_motion_toggle.text = "暫停動態"
-	_motion_toggle.position = Vector2(1130, 654)
-	_motion_toggle.custom_minimum_size.x = 102
+	_motion_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	add_child(_motion_toggle)
+	_motion_toggle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_motion_toggle.offset_left = -133.0
+	_motion_toggle.offset_right = -22.0
+	_motion_toggle.offset_top = -52.0
+	_motion_toggle.offset_bottom = -20.0
 	_motion_toggle.pressed.connect(func():
 		_animation_enabled = not _animation_enabled
 		_motion_toggle.text = "暫停動態" if _animation_enabled else "播放動態"
 	)
-	_menu.add_child(_motion_toggle)
+	_start_button.grab_focus()
 	resized.connect(_layout_layers)
 	_layout_layers()
+
+
+func _start_surface(fill: Color, edge: Color) -> StyleBoxFlat:
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = fill
+	surface.border_color = edge
+	surface.set_border_width_all(1)
+	surface.set_corner_radius_all(3)
+	surface.content_margin_left = 22.0
+	surface.content_margin_right = 51.0
+	return surface
 
 
 func _layout_layers() -> void:
