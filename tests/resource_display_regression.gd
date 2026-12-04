@@ -71,11 +71,55 @@ func _run() -> void:
 	lesson._practice.mana = 4.99
 	lesson._refresh()
 	_expect(lesson._mana_label.text == "魔力  4.9／105 MP", "Tutorial shows available MP and its maximum")
+	lesson._prepare_aim_lesson(true)
+	_expect(lesson._subtext.text.contains("12 點魔法傷害"), "Tutorial shows the magic bolt description")
+	_test_magic_bolt_skill_hud(game)
 
 	for failure in failures:
 		push_error(failure)
 	print("Resource display regression: %d failed" % failures.size())
 	quit(0 if failures.is_empty() else 1)
+
+
+func _test_magic_bolt_skill_hud(game: Game) -> void:
+	game.start_forest()
+	var player := game.encounter
+	player.wolf = player.player + Vector2(2.8 * Arena.UNIT, 0.0)
+	game._draw_weapon()
+	game._try_engage_wolf()
+	player.intelligence_points = 58
+	game._sync_field()
+	var tooltip := game.action_buttons[2].tooltip_text
+	_expect(tooltip.contains("23.04 點魔法傷害") and tooltip.contains("5 MP") and tooltip.contains("4.5 身位"),
+		"Magic bolt tooltip shows current panel damage, cost, and reach")
+
+	player.intelligence_points = 0
+	player.choose_move()
+	_expect(player.commit_move(player.player - Vector2(1.2 * Arena.UNIT, 0.0)), "Staff can step back before aiming")
+	player.step(0.48)
+	game._sync_field()
+	game._trigger_shortcut("heavy")
+	game._trigger_shortcut("part0")
+	_expect(game.guide.text.contains("命中預估・防禦前　9.18 點魔法傷害"), "Aim shows charge and range adjusted damage")
+	_expect(not game.guide.text.contains("讀條倍率"), "Details start collapsed")
+	game._trigger_shortcut("magic_bolt_details")
+	_expect(game.guide.text.contains("讀條倍率（0.5 ＋ 70 ÷ 200）→ 85%") and game.guide.text.contains("距離 4 身位　×90%"),
+		"Expanded details show the charge and distance multipliers")
+	game._trigger_shortcut("magic_bolt_details")
+	_expect(not game.guide.text.contains("讀條倍率"), "Damage details can be closed")
+
+	var wolf_position := player.wolf
+	player.wolf = player.player + Vector2(4.6 * Arena.UNIT, 0.0)
+	game._sync_field()
+	_expect(game.guide.text.begins_with("離野狼還差") and game.action_buttons[3].disabled,
+		"Leaving range replaces the estimate and blocks casting")
+	player.wolf = wolf_position
+	player._rng.seed = 51
+	var wolf_health_before := player.wolf_health
+	game._sync_field()
+	game._trigger_shortcut("strike")
+	_expect(is_equal_approx(wolf_health_before - player.wolf_health, 9.18),
+		"The aim preview matches a landed bolt")
 
 
 func _has_label(view: Control, text: String) -> bool:

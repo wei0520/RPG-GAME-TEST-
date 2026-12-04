@@ -20,6 +20,8 @@ func _initialize() -> void:
 	_test_guard_at_pounce_distance()
 	_test_guard_impact_timing()
 	_test_shared_defense_expiry()
+	_test_magic_bolt_uses_current_panel()
+	_test_counter_uses_current_panel()
 	_test_timeout_kill_and_disengage()
 	for failure in failures:
 		push_error(failure)
@@ -245,6 +247,71 @@ func _test_shared_defense_expiry() -> void:
 		if weapon == Encounter.Weapon.STAFF:
 			_expect_near(game.health, 94.4, "Ward reduces bite damage at expiry")
 			_expect_near(game.mana, 37.0, "Ward spends three MP at activation")
+
+
+func _test_magic_bolt_uses_current_panel() -> void:
+	var starter := _encounter(3.5, Encounter.Weapon.STAFF)
+	_expect_magic_bolt_damage(starter, 12.0, "Starter bolt at full charge and full distance multiplier")
+
+	var veteran := _encounter(3.5, Encounter.Weapon.STAFF)
+	veteran.intelligence_points = 58
+	_expect_magic_bolt_damage(veteran, 23.036111, "Bolt after investing 58 points in intelligence")
+
+	var moving_staff := _encounter(2.8, Encounter.Weapon.STAFF)
+	moving_staff.intelligence_points = 58
+	moving_staff.equipment_intelligence_bonus = 3.0
+	moving_staff.equipment_magic_attack += 2.0
+	moving_staff.choose_move()
+	_expect(moving_staff.commit_move(moving_staff.player - Vector2(1.2 * Arena.UNIT, 0.0)),
+		"Staff can step back 1.2 units")
+	moving_staff.step(0.48)
+	_expect_near(moving_staff.charge, 70.0, "Staff retains 70 charge after stepping")
+	_expect_near(moving_staff.find_distance(), 4.0, "Staff finishes four units away")
+	_expect_magic_bolt_damage(moving_staff, 19.496875, "Equipment, charge and distance affect the same bolt")
+
+
+func _expect_magic_bolt_damage(game: Encounter, expected: float, label: String) -> void:
+	game._rng.seed = 51
+	var health_before := game.wolf_health
+	var mana_before := game.mana
+	_expect(game.choose_attack(true), "%s: can aim" % label)
+	game.choose_part(Encounter.Parts.BODY)
+	_expect(game.finish_attack(), "%s: can fire" % label)
+	_expect_near(health_before - game.wolf_health, expected, "%s: damage" % label)
+	_expect_near(mana_before - game.mana, Encounter.MAGIC_BOLT_COST, "%s: MP spent" % label)
+	_expect_near(game.charge, 0.0, "%s: charge cleared" % label)
+
+
+func _test_counter_uses_current_panel() -> void:
+	var starting_damage: Array[float] = [8.4, 7.0, 8.4]
+	var level_twenty_damage: Array[float] = [14.580222, 13.180222, 16.125278]
+	for weapon: Encounter.Weapon in [Encounter.Weapon.GREATSWORD, Encounter.Weapon.BOW, Encounter.Weapon.STAFF]:
+		for points: int in [0, 58]:
+			var game := _encounter(1.0, weapon)
+			if weapon == Encounter.Weapon.STAFF:
+				game.intelligence_points = points
+			else:
+				game.strength_points = points
+			game.charge = 0.0
+			game.counter_left = 1.0
+			var mana_before := game.mana
+			var label := "%s counter with %d attack points" % [game.weapon_name(), points]
+			_expect(game.counterattack(), "%s can fire at zero charge" % label)
+			var expected := starting_damage[weapon] if points == 0 else level_twenty_damage[weapon]
+			_expect_near(Encounter.WOLF_MAX_HP - game.wolf_health, expected, label)
+			_expect(game.durability == 49, "%s spends one durability" % label)
+			if weapon == Encounter.Weapon.STAFF:
+				_expect_near(mana_before - game.mana, Encounter.MAGIC_BOLT_COST, "%s spends MP" % label)
+
+	var staff := _encounter(4.2, Encounter.Weapon.STAFF)
+	staff.charge = 0.0
+	staff.counter_left = 1.0
+	staff.intelligence_points = 58
+	staff.equipment_intelligence_bonus = 3.0
+	staff.equipment_magic_attack += 2.0
+	_expect(staff.counterattack(), "Staff can counter within its reach")
+	_expect_near(Encounter.WOLF_MAX_HP - staff.wolf_health, 17.840278,
+		"Counter includes equipment intelligence and direct magic attack at release")
 
 
 func _test_timeout_when_hit() -> void:

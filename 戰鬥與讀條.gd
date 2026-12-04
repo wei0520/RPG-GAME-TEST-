@@ -14,9 +14,12 @@ const SWORD_RANGE := 1.5
 const BOW_RANGE := 4.0
 const SNIPE_RANGE := 5.0
 const MAGIC_RANGE := 4.5
+const MAGIC_BOLT_FULL_DAMAGE_RANGE := 3.5
+const MAGIC_BOLT_LONG_RANGE_MULTIPLIER := 0.90
 const SNIPE_COOLDOWN := 9.0
 const MAGIC_BOLT_COST := 5.0
 const WARD_COST := 3.0
+const COUNTER_DAMAGE_RATE := 0.70
 const BLOCK_DURATION := 2.0
 const DODGE_DURATION := 0.8
 const DODGE_CHANCE := 0.45
@@ -42,6 +45,12 @@ enum Weapon { GREATSWORD, BOW, STAFF }
 enum Defense { BLOCK, DODGE, WARD }
 
 var weapon: Weapon
+var strength_points := 0
+var intelligence_points := 0
+var equipment_strength_bonus := 0.0
+var equipment_intelligence_bonus := 0.0
+var equipment_physical_attack := 0.0
+var equipment_magic_attack := 0.0
 var agility := 1.0
 var move_talent_multiplier := 1.0
 var max_mana := 0.0
@@ -99,10 +108,35 @@ var _ambushed := false
 
 func _init(equipped: Weapon = Weapon.GREATSWORD) -> void:
 	weapon = equipped
-	if weapon == Weapon.STAFF:
-		max_mana = 40.0
-		mana = max_mana
+	match weapon:
+		Weapon.GREATSWORD:
+			equipment_physical_attack = 5.0
+		Weapon.BOW:
+			equipment_physical_attack = 3.0
+		Weapon.STAFF:
+			equipment_magic_attack = 5.0
+			max_mana = 40.0
+			mana = max_mana
 	_rng.randomize()
+
+
+static func effective_investment(points: int) -> float:
+	var invested := float(maxi(0, points))
+	return invested * (1.0 + 0.5 * invested / (50.0 + invested))
+
+
+func panel_physical_attack() -> float:
+	var strength_above_start := effective_investment(strength_points) + equipment_strength_bonus
+	return 7.0 + 0.12 * strength_above_start + equipment_physical_attack
+
+
+func panel_magic_attack() -> float:
+	var intelligence_above_start := effective_investment(intelligence_points) + equipment_intelligence_bonus
+	return 7.0 + 0.15 * intelligence_above_start + equipment_magic_attack
+
+
+func magic_bolt_description() -> String:
+	return "朝瞄準的部位射出魔力彈，造成 %s 點魔法傷害。可能打偏或落空。" % fmt_skill_value(panel_magic_attack())
 
 
 func weapon_name() -> String:
@@ -445,17 +479,36 @@ func _attack_effect(use_heavy: bool) -> String:
 
 func _attack_damage(use_heavy: bool) -> float:
 	var distance := find_distance()
-	var charge_multiplier := 0.5 + charge / 200.0
 	match weapon:
 		Weapon.BOW:
 			if use_heavy:
 				return 13.0 * (0.95 if distance > 4.5 + EPS else 1.0)
 			return 9.0 * (0.85 if distance > 3.0 + EPS else 1.0)
 		Weapon.STAFF:
-			return 12.0 * charge_multiplier * (0.9 if distance > 3.5 + EPS else 1.0)
+			return magic_bolt_damage(distance)
 		_:
-			var damage := 16.0 * charge_multiplier if use_heavy else 12.0
+			var damage := 16.0 * _charge_damage_multiplier() if use_heavy else 12.0
 			return damage * (0.9 if distance <= 1.1 + EPS else 1.0)
+
+
+func magic_bolt_damage(distance: float) -> float:
+	return panel_magic_attack() * _charge_damage_multiplier() * _magic_bolt_distance_multiplier(distance)
+
+
+func magic_bolt_damage_details(distance: float) -> String:
+	return "面板魔攻 %s × 100%%\n讀條倍率（0.5 ＋ %s ÷ 200）→ %s%%\n距離 %s 身位　×%s%%" % [
+		fmt_skill_value(panel_magic_attack()), fmt_skill_value(charge),
+		fmt_skill_value(_charge_damage_multiplier() * 100.0), fmt_skill_value(distance),
+		fmt_skill_value(_magic_bolt_distance_multiplier(distance) * 100.0)
+	]
+
+
+func _charge_damage_multiplier() -> float:
+	return 0.5 + charge / 200.0
+
+
+func _magic_bolt_distance_multiplier(distance: float) -> float:
+	return MAGIC_BOLT_LONG_RANGE_MULTIPLIER if distance > MAGIC_BOLT_FULL_DAMAGE_RANGE + EPS else 1.0
 
 
 func _hit_part(selected: int, use_heavy: bool) -> int:
@@ -535,14 +588,16 @@ func counterattack() -> bool:
 	_recharge = BASE_RECHARGE_SECONDS
 	durability -= 1
 	var location := part_name(_rng.randi_range(0, 2))
+	var base_attack := panel_magic_attack() if weapon == Weapon.STAFF else panel_physical_attack()
+	var damage := base_attack * COUNTER_DAMAGE_RATE
 	match weapon:
 		Weapon.BOW:
-			_damage_wolf(6.3, "bow_shot", "反擊射擊", location)
+			_damage_wolf(damage, "bow_shot", "反擊射擊", location)
 		Weapon.STAFF:
 			mana -= MAGIC_BOLT_COST
-			_damage_wolf(8.4, "magic_bolt", "反擊魔力彈", location)
+			_damage_wolf(damage, "magic_bolt", "反擊魔力彈", location)
 		_:
-			_damage_wolf(8.4, "counter", "反擊", location)
+			_damage_wolf(damage, "counter", "反擊", location)
 	return true
 
 
@@ -956,6 +1011,10 @@ func _advance_route(from: Vector2, route: PackedVector2Array, budget: float, sto
 
 static func fmt(value: float) -> String:
 	return "%.1f" % value if absf(value - roundf(value)) > 0.049 else "%.0f" % value
+
+
+static func fmt_skill_value(value: float) -> String:
+	return ("%.2f" % value).rstrip("0").rstrip(".")
 
 
 static func fmt_available_points(value: float) -> String:

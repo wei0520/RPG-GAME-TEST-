@@ -620,8 +620,8 @@ func _refresh_aim() -> void:
 				details = "按 3 選狙擊。狙擊需要站定，而且讀條要滿 100。"
 				note = "狙擊射得比普通射擊遠，出手後冷卻 %s 秒。這一輪已先替你補滿讀條。" % Encounter.fmt(Encounter.SNIPE_COOLDOWN)
 			elif weapon == Encounter.Weapon.STAFF:
-				details = "按 3 選魔力彈，每發消耗 %s MP。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
-				note = "法杖靠技能攻擊。實戰中魔力每 2 秒回復 1 MP，出手前記得看左下角剩多少。"
+				details = _practice.magic_bolt_description()
+				note = "按 3 瞄準。每發消耗 %s MP，讀條與距離會影響傷害。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
 			_help("木靶距離 %s 身位　｜　%s射程 %s 身位" % [
 				Encounter.fmt(player.distance_to(_dummy) / Arena.UNIT), attack, range_steps,
 			], "練習%s" % attack, details, note)

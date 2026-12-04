@@ -65,6 +65,7 @@ var charge_bar: ProgressBar
 var mana_bar: ProgressBar
 var choice_bar: ProgressBar
 var death_overlay: DeathOverlay
+var _magic_bolt_details_open := false
 
 
 func _ready() -> void:
@@ -125,6 +126,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_trigger_shortcut("part%d" % body_keys.find(key))
 		KEY_R:
 			_trigger_shortcut("counter")
+		KEY_I:
+			_trigger_shortcut("magic_bolt_details")
 		KEY_F:
 			if encounter.weapon_drawn:
 				encounter.sheath()
@@ -491,6 +494,8 @@ func _sync_field() -> void:
 	var game := encounter
 	if game.phase != Encounter.Phase.PLACE:
 		field.keyboard_destination = Vector2.INF
+	if game.phase != Encounter.Phase.AIM:
+		_magic_bolt_details_open = false
 	player_line.text = "%s / %s" % [Encounter.fmt(game.health), Encounter.fmt(game.max_health)]
 	_sync_resource_bar(player_bar, game.health, game.max_health)
 	durability_line.text = "耐久 %d/50" % game.durability
@@ -573,10 +578,16 @@ func _sync_field() -> void:
 		_action(5, "cancel", "收手 [Esc]", true, game.charge < Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS)
 	elif game.phase == Encounter.Phase.AIM:
 		var blocker := game.attack_block_reason()
+		var distance := game.find_distance()
 		var target := "選擇命中部位。" if game.part < 0 else \
-			"瞄準%s　｜　距離 %.1f 身位" % [Encounter.part_name(game.part), game.find_distance()]
+			"瞄準%s　｜　距離 %.1f 身位" % [Encounter.part_name(game.part), distance]
 		if not blocker.is_empty():
 			target = "%s。" % blocker
+		elif game.weapon == Encounter.Weapon.STAFF:
+			target += "\n命中預估・防禦前　%s 點魔法傷害" % Encounter.fmt_skill_value(game.magic_bolt_damage(distance))
+			if _magic_bolt_details_open:
+				target += "\n" + game.magic_bolt_damage_details(distance)
+			_action(4, "magic_bolt_details", "收起明細 [I]" if _magic_bolt_details_open else "傷害明細 [I]")
 		_phase("瞄準・" + game.attack_name(game.heavy), target,
 			"空白鍵出手　右鍵／Esc 收手", GOLD)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
@@ -687,8 +698,20 @@ func _attack_options(can_act: bool, after_walk := false) -> void:
 			continue
 		var slot := 2 if special else 1
 		var blocked := encounter.attack_block_reason(special)
+		var hint := _magic_bolt_tooltip(blocked) if encounter.weapon == Encounter.Weapon.STAFF else blocked
 		_action(slot, "heavy" if special else "normal", "%s [%d]" % [encounter.attack_name(special), slot + 1],
-			can_act and blocked.is_empty(), after_walk and special, blocked)
+			can_act and blocked.is_empty(), after_walk and special, hint)
+
+
+func _magic_bolt_tooltip(blocked: String) -> String:
+	var text := "%s\n消耗 %s MP、1 耐久　｜　射程 %s 身位\n出手後 %s 戰鬥秒回滿讀條。\n走位後至少剩 %s 讀條可接招。讀條與距離會影響傷害。" % [
+		encounter.magic_bolt_description(), Encounter.fmt(Encounter.MAGIC_BOLT_COST),
+		Encounter.fmt(Encounter.MAGIC_RANGE), Encounter.fmt(Encounter.BASE_RECHARGE_SECONDS),
+		Encounter.fmt(Encounter.MIN_FOLLOW_CHARGE)
+	]
+	if not blocked.is_empty():
+		text += "\n" + blocked
+	return text
 
 
 func _action(index: int, action: String, label: String, enabled: bool = true, primary: bool = false, hint := "") -> void:
@@ -716,6 +739,7 @@ func _trigger_button(index: int) -> void:
 		"counter": encounter.counterattack()
 		"no_counter": encounter.end_counter()
 		"strike": encounter.finish_attack()
+		"magic_bolt_details": _magic_bolt_details_open = not _magic_bolt_details_open
 		"cancel": _cancel_action()
 		"part0": encounter.choose_part(0)
 		"part1": encounter.choose_part(1)
