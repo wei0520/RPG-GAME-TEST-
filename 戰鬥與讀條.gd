@@ -22,9 +22,10 @@ const DODGE_DURATION := 0.8
 const DODGE_CHANCE := 0.45
 const UNBALANCED_DODGE_CHANCE := 0.4
 const WARD_DURATION := 1.5
-const MOVE_COST := 30.0
-const WOLF_MOVE_COST := 22.0
-const MIN_FOLLOW_CHARGE := 60.0
+const PLAYER_BASE_MOVE_COST := 25.0
+const WOLF_BASE_MOVE_COST := 22.0
+const SWORD_MOVE_WEIGHT := 1.2
+const MIN_FOLLOW_CHARGE := 70.0
 const MAX_CHARGE := 100.0
 const BASE_RECHARGE_SECONDS := 4.0
 const WEAPON_DRAW_COOLDOWN := 7.0
@@ -32,6 +33,7 @@ const CHOICE_SECONDS := 5.0
 const CHOICE_RATE := 0.25
 const DISENGAGE_SECONDS := 1.5
 const EPS := 0.001
+const TIME_EPS := 0.00001
 
 enum Phase { IDLE, PLACE, WALK, FOLLOW, AIM }
 enum Wolf { ROAM, WATCH, ALERT, HOSTILE, RETREAT, DOWN }
@@ -40,12 +42,15 @@ enum Weapon { GREATSWORD, BOW, STAFF }
 enum Defense { BLOCK, DODGE, WARD }
 
 var weapon: Weapon
+var agility := 1.0
+var move_talent_multiplier := 1.0
 var max_mana := 0.0
 var mana := 0.0
 var snipe_cooldown := 0.0
 var player := Arena.PLAYER_START
 var wolf := Arena.WOLF_START
-var health := PLAYER_MAX_HP
+var max_health := PLAYER_MAX_HP
+var health := max_health
 var wolf_health := WOLF_MAX_HP
 var charge := MAX_CHARGE
 var wolf_charge := 0.0
@@ -79,6 +84,8 @@ var _guard_hit := false
 var _mana_recovery_time := 0.0
 var _battle_exit := -1.0
 var _player_route := PackedVector2Array()
+var _walk_remaining := 0.0
+var _walk_cost_per_unit := 0.0
 var _wolf_route := PackedVector2Array()
 var _pursuit_origin := Vector2.INF
 var _sense_left := 0.0
@@ -145,7 +152,7 @@ func choosing() -> bool:
 
 
 func ready() -> bool:
-	return in_battle and phase == Phase.IDLE and guard_left <= EPS and counter_left <= EPS \
+	return in_battle and phase == Phase.IDLE and guard_left <= 0.0 and counter_left <= EPS \
 		and charge >= MAX_CHARGE - EPS and not _ambushed and _battle_exit < 0.0 and not defeated
 
 
@@ -166,7 +173,7 @@ func _sheath_block_reason() -> String:
 		return "走位完成後，先收手再收起武器。"
 	if choosing():
 		return "先按 Esc 或右鍵收手，再按 F 收起武器。"
-	if guard_left > EPS:
+	if guard_left > 0.0:
 		return "防禦結束後才能收起武器。"
 	return ""
 
@@ -228,6 +235,7 @@ func _enter_battle(ambush: bool) -> void:
 		_recharge = BASE_RECHARGE_SECONDS
 	_ambushed = ambush
 	_player_route.clear()
+	_walk_remaining = 0.0
 
 
 func _leave_battle() -> void:
@@ -237,6 +245,7 @@ func _leave_battle() -> void:
 	close_choice()
 	_ambushed = false
 	_player_route.clear()
+	_walk_remaining = 0.0
 	guard_left = 0.0
 	dodge_unbalanced = false
 	end_counter()
@@ -286,11 +295,22 @@ func current_route() -> PackedVector2Array:
 
 
 func move_distance_left() -> float:
-	return Arena.length(_player_route, player) / Arena.UNIT if phase == Phase.WALK else 0.0
+	return _walk_remaining / Arena.UNIT if phase == Phase.WALK else 0.0
+
+
+static func move_cost_per_unit(base_cost: float, effective_agility := 1.0,
+		weapon_weight := 1.0, talent_multiplier := 1.0) -> float:
+	var agility_factor := 1.0 + 0.022 * (maxf(1.0, effective_agility) - 1.0)
+	return clampf(base_cost * weapon_weight * talent_multiplier / agility_factor, 10.0, 100.0)
+
+
+func player_move_cost_per_unit() -> float:
+	var weight := SWORD_MOVE_WEIGHT if weapon == Weapon.GREATSWORD else 1.0
+	return move_cost_per_unit(PLAYER_BASE_MOVE_COST, agility, weight, move_talent_multiplier)
 
 
 func cost_of(route: PackedVector2Array) -> float:
-	return Arena.length(route, player) / Arena.UNIT * MOVE_COST
+	return Arena.length(route, player) / Arena.UNIT * player_move_cost_per_unit()
 
 
 func can_commit_path(route: PackedVector2Array, cost: float) -> bool:
@@ -307,13 +327,16 @@ func commit_move(goal: Vector2) -> bool:
 	if phase != Phase.PLACE:
 		return false
 	var route := plan_path(goal)
-	var cost := cost_of(route)
+	var distance := Arena.length(route, player)
+	var rate := player_move_cost_per_unit()
+	var cost := distance / Arena.UNIT * rate
 	if not can_commit_path(route, cost):
 		return false
 	_player_route = route
-	last_move_distance = cost / MOVE_COST
-	last_move_cost = cost
-	charge = maxf(0.0, charge - cost)
+	_walk_remaining = distance
+	_walk_cost_per_unit = rate
+	last_move_distance = 0.0
+	last_move_cost = 0.0
 	phase = Phase.WALK
 	return true
 
@@ -533,17 +556,23 @@ func step(delta: float) -> void:
 	if defeated:
 		return
 	var unspent := delta
-	while unspent > 0.00001:
+	while unspent > TIME_EPS:
 		var slice := unspent
 		if phase == Phase.WALK:
-			slice = minf(slice, Arena.length(_player_route, player) / PLAYER_MOVE_SPEED)
+			slice = minf(slice, _walk_remaining / PLAYER_MOVE_SPEED)
 		elif choosing():
 			slice = minf(slice, remaining)
 		var rate := CHOICE_RATE if choosing() else 1.0
+		if guard_left > 0.0:
+			slice = minf(slice, guard_left / rate)
+			if windup > 0.0:
+				slice = minf(slice, windup / rate)
+		var exiting := _battle_exit >= 0.0
+		if exiting:
+			slice = minf(slice, _battle_exit / rate)
 		var dt := slice * rate
 		var walking := phase == Phase.WALK
 		var window_open := choosing()
-		var was_in_battle := in_battle
 		if walking or not in_battle:
 			player = _advance_route(player, _player_route, PLAYER_MOVE_SPEED * dt, true)
 		if window_open:
@@ -555,7 +584,10 @@ func step(delta: float) -> void:
 			_step_wolf(dt)
 			if defeated:
 				return
+		# A hit at the defense deadline still uses the active defense.
+		_step_guard(dt)
 		if walking and _player_route.is_empty() and in_battle:
+			_walk_remaining = 0.0
 			if _battle_exit >= 0.0:
 				phase = Phase.IDLE
 				close_choice()
@@ -564,19 +596,19 @@ func step(delta: float) -> void:
 				feedback.emit("走了 %.1f 身位，剩 %s 讀條。%s" % [
 					last_move_distance, fmt_charge(charge), "可以接招或收手。" if can_attack() else "收手開始續蓄。"
 				])
-		elif window_open and choosing() and remaining <= 0.00001:
+		elif window_open and choosing() and remaining <= TIME_EPS:
 			if not finish_attack():
 				close_choice()
-		if was_in_battle and in_battle and _battle_exit >= 0.0:
+		if exiting and in_battle and _battle_exit >= 0.0:
 			_battle_exit -= dt
-			if _battle_exit <= 0.0:
+			if _battle_exit <= TIME_EPS:
 				_leave_battle()
 				quest_ready = wolf_state == Wolf.DOWN
 				if quest_ready:
 					feedback.emit("取得狼牙。回營地交付委託。")
 				else:
 					feedback.emit("已脫戰，可以自由移動。")
-		if slice <= 0.00001 and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
+		if slice <= TIME_EPS and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
 			break
 		unspent -= slice
 
@@ -592,26 +624,32 @@ func _update_status(real: float, dt: float) -> void:
 		if restored > 0.0:
 			mana = minf(max_mana, mana + restored)
 			_mana_recovery_time = maxf(0.0, _mana_recovery_time - restored * 2.0) if mana < max_mana else 0.0
-	if phase == Phase.IDLE and counter_left <= EPS and (guard_left <= EPS or _guard_hit):
+	if phase == Phase.IDLE and counter_left <= EPS and (guard_left <= 0.0 or _guard_hit):
 		charge = minf(MAX_CHARGE, charge + dt * MAX_CHARGE / _recharge)
 	if counter_left > 0.0:
 		counter_left = maxf(0.0, counter_left - real)
-	if guard_left > 0.0:
-		guard_left = maxf(0.0, guard_left - dt)
-		if guard_left <= 0.0:
-			dodge_unbalanced = false
-			if not _guard_hit:
-				charge = 70.0
-				_recharge = BASE_RECHARGE_SECONDS
-				feedback.emit("%s到期。這次沒接到攻擊，剩 70 讀條。" % defense_name(guard_mode == Defense.DODGE))
 	if bleed_stacks > 0:
-		while _bleed_tick <= _clock + EPS and _bleed_tick < _bleed_end - EPS:
-			_hurt_player(PLAYER_MAX_HP * 0.02 * bleed_stacks, "bleed")
+		while _bleed_tick <= minf(_clock, _bleed_end) + EPS:
+			_hurt_player(max_health * 0.02 * bleed_stacks, "bleed")
 			if defeated:
 				return
 			_bleed_tick += 1.0
 		if _clock >= _bleed_end - EPS:
 			bleed_stacks = 0
+
+
+func _step_guard(dt: float) -> void:
+	if guard_left <= 0.0:
+		return
+	guard_left -= dt
+	if guard_left > TIME_EPS:
+		return
+	guard_left = 0.0
+	dodge_unbalanced = false
+	if not _guard_hit:
+		charge = 70.0
+		_recharge = BASE_RECHARGE_SECONDS
+		feedback.emit("%s到期。這次沒接到攻擊，剩 70 讀條。" % defense_name(guard_mode == Defense.DODGE))
 
 
 func _step_wolf(dt: float) -> void:
@@ -646,7 +684,8 @@ func _step_wolf(dt: float) -> void:
 		return
 	if windup > 0.0:
 		windup = maxf(0.0, windup - dt)
-		if windup <= 0.0:
+		if windup <= TIME_EPS:
+			windup = 0.0
 			_resolve_wolf_attack()
 		return
 	_wolf_charge(dt)
@@ -722,7 +761,8 @@ func _start_pursuit() -> void:
 	if _pursuit_origin == Vector2.INF:
 		_pursuit_origin = wolf
 	_wolf_route.clear()
-	var budget := wolf_charge / WOLF_MOVE_COST * Arena.UNIT
+	var rate := move_cost_per_unit(WOLF_BASE_MOVE_COST)
+	var budget := wolf_charge / rate * Arena.UNIT
 	var current := wolf
 	var travelled := 0.0
 	for point in route:
@@ -732,7 +772,7 @@ func _start_pursuit() -> void:
 		current = step_to
 		if travelled >= budget - EPS:
 			break
-	wolf_charge = maxf(0.0, wolf_charge - travelled / Arena.UNIT * WOLF_MOVE_COST)
+	wolf_charge = maxf(0.0, wolf_charge - travelled / Arena.UNIT * rate)
 
 
 func _start_windup(pounce: bool) -> void:
@@ -753,7 +793,7 @@ func _resolve_wolf_attack() -> void:
 	_ambushed = false
 	if hit:
 		var damage_kind := "bite"
-		if guard_left > EPS and durability > 0:
+		if guard_left > 0.0 and durability > 0:
 			durability -= 1
 			charge = 0.0
 			_recharge = BASE_RECHARGE_SECONDS
@@ -883,6 +923,8 @@ func _defeat_player() -> void:
 
 
 func _advance_route(from: Vector2, route: PackedVector2Array, budget: float, stops_at_wolf := false) -> Vector2:
+	var travelled := 0.0
+	var blocked := false
 	while not route.is_empty():
 		var next := route[0]
 		var distance := from.distance_to(next)
@@ -891,32 +933,37 @@ func _advance_route(from: Vector2, route: PackedVector2Array, budget: float, sto
 		var reaches_waypoint := distance <= budget + EPS
 		var end := next if reaches_waypoint else from.move_toward(next, budget)
 		if stops_at_wolf and _wolf_blocks_step(from, end):
-			_stop_player_route(from)
-			return from
+			route.clear()
+			blocked = true
+			break
+		travelled += distance if reaches_waypoint else from.distance_to(end)
+		from = end
 		if not reaches_waypoint:
-			return end
-		from = next
+			break
 		budget = maxf(0.0, budget - distance)
 		route.remove_at(0)
+	if stops_at_wolf and phase == Phase.WALK:
+		var steps := travelled / Arena.UNIT
+		var cost := steps * _walk_cost_per_unit
+		_walk_remaining = 0.0 if route.is_empty() else maxf(0.0, _walk_remaining - travelled)
+		last_move_distance += steps
+		last_move_cost += cost
+		charge = maxf(0.0, charge - cost)
+	if blocked:
+		feedback.emit("野狼擋住去路，已停下。")
 	return from
-
-
-func _stop_player_route(from: Vector2) -> void:
-	if phase == Phase.WALK:
-		var remaining_cost := minf(last_move_cost, Arena.length(_player_route, from) / Arena.UNIT * MOVE_COST)
-		charge = minf(MAX_CHARGE, charge + remaining_cost)
-		last_move_cost -= remaining_cost
-		last_move_distance = last_move_cost / MOVE_COST
-	_player_route.clear()
-	feedback.emit("野狼擋住去路，已停下。")
 
 
 static func fmt(value: float) -> String:
 	return "%.1f" % value if absf(value - roundf(value)) > 0.049 else "%.0f" % value
 
 
+static func fmt_available_points(value: float) -> String:
+	return fmt(floorf(maxf(0.0, value) * 10.0) / 10.0)
+
+
 static func fmt_charge(value: float) -> String:
-	return fmt(floorf((clampf(value, 0.0, MAX_CHARGE) + EPS) * 10.0) / 10.0)
+	return fmt_available_points(clampf(value, 0.0, MAX_CHARGE) + EPS)
 
 
 static func _fmt_shortfall(value: float) -> String:

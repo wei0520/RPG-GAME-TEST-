@@ -47,6 +47,7 @@ var _goal := Vector2.INF
 var _dummy := Vector2(652, 355)
 var _walk_amount := 0.0
 var _cost := 0.0
+var _walk_cost_per_unit := 0.0
 var _practice: Encounter
 var _signature_required := true
 var _using_signature := true
@@ -167,9 +168,16 @@ func _physics_process(delta: float) -> void:
 				candidate = _clamp(candidate + direction.normalized() * 150.0 * delta)
 				_refresh()
 		Phase.MOVE_WALK:
-			player = player.move_toward(_goal, Encounter.PLAYER_MOVE_SPEED * delta)
+			var next := player.move_toward(_goal, Encounter.PLAYER_MOVE_SPEED * delta)
+			var spent := player.distance_to(next) / Arena.UNIT * _walk_cost_per_unit
+			_cost += spent
+			charge = maxf(0.0, charge - spent)
+			player = next
 			if player.is_equal_approx(_goal):
 				_set_phase(Phase.MOVE_RESULT)
+			else:
+				_refresh_charge()
+				_show_walk_cost()
 		Phase.MOVE_RECOVER:
 			if charge < Encounter.MAX_CHARGE:
 				charge = move_toward(charge, Encounter.MAX_CHARGE,
@@ -356,13 +364,14 @@ func _commit_move() -> void:
 		_refresh()
 		return
 	var length := player.distance_to(candidate)
-	var cost := length / Arena.UNIT * Encounter.MOVE_COST
+	var rate := _practice.player_move_cost_per_unit()
+	var cost := length / Arena.UNIT * rate
 	if length < 1.0 or cost > charge + Encounter.EPS:
 		_refresh()
 		return
 	_walk_amount = length / Arena.UNIT
-	_cost = cost
-	charge = maxf(0.0, charge - cost)
+	_cost = 0.0
+	_walk_cost_per_unit = rate
 	_goal = candidate
 	_set_phase(Phase.MOVE_WALK)
 
@@ -497,15 +506,25 @@ func _set_phase(next: Phase) -> void:
 	queue_redraw()
 
 
+func _refresh_charge() -> void:
+	_charge_label.text = "行動讀條  %s／100" % Encounter.fmt_charge(charge)
+	_meter.value = charge
+
+
+func _show_walk_cost() -> void:
+	_result.text = "已扣 %s 點讀條" % Encounter.fmt(_cost)
+
+
 func _refresh() -> void:
 	var stage := 0 if phase == Phase.FREE else 1 if phase <= Phase.MOVE_RECOVER else \
 		2 if phase <= Phase.AIM_RESULT else 3
 	for i in range(_steps.size()):
 		_steps[i].modulate = GOLD if i == stage else MOSS if i < stage else QUIET
-	_charge_label.text = "行動讀條  %s／100" % Encounter.fmt_charge(charge)
+	_refresh_charge()
 	if _mana_label != null:
-		_mana_label.text = "魔力  %s／%s MP" % [Encounter.fmt(_practice.mana), Encounter.fmt(_practice.max_mana)]
-	_meter.value = charge
+		_mana_label.text = "魔力  %s／%s MP" % [
+			Encounter.fmt_available_points(_practice.mana), Encounter.fmt(_practice.max_mana)
+		]
 	_time_label.text = ""
 	if _choosing():
 		_time_label.text = "慢速演練　%d%%" % roundi(100.0 * Encounter.CHOICE_RATE)
@@ -533,14 +552,15 @@ func _refresh() -> void:
 				"用 WASD 或方向鍵移動，也可以左鍵點地。",
 				"探索時可以直接移動。接戰後，行動讀條滿 100 才能開始走位、攻擊或防禦。")
 		Phase.MOVE_READY:
-			_help("走 1 身位，讀條會從 100 扣到 %s。" % Encounter.fmt(Encounter.MAX_CHARGE - Encounter.MOVE_COST),
+			var remaining_charge := Encounter.MAX_CHARGE - _practice.player_move_cost_per_unit()
+			_help("走 1 身位，讀條會從 100 扣到 %s。" % Encounter.fmt(remaining_charge),
 				"用行動讀條走一身位", "按 1 開始走位，試著選右側白圈。",
 				"實戰一進入選擇，戰場慢到 %d%%，敵人仍在行動。你有 %s 秒決定。演練可慢慢選。" % [
 					roundi(100.0 * Encounter.CHOICE_RATE), Encounter.fmt(Encounter.CHOICE_SECONDS)])
 			_act("LessonMove", "選擇走位 [1]")
 		Phase.MOVE_PICK:
 			var amount := player.distance_to(candidate) / Arena.UNIT
-			var cost := amount * Encounter.MOVE_COST
+			var cost := amount * _practice.player_move_cost_per_unit()
 			var projected := charge - cost
 			var too_close := amount * Arena.UNIT < 1.0
 			var next := "可走位，剩餘讀條不足以接招"
@@ -556,9 +576,9 @@ func _refresh() -> void:
 				"看預覽的距離、花費和剩餘讀條。想接招至少留 %s 點。按 Esc 或右鍵可取消，讀條照舊。" % minimum)
 			_act("LessonConfirmMove", "確認落點 [空白鍵]", cost > charge + Encounter.EPS or too_close)
 		Phase.MOVE_WALK:
-			_help("已扣 %s 點，讀條保留 %s。" % [Encounter.fmt(_cost), Encounter.fmt_charge(charge)],
-				"沿虛線走到落點", "走位期間，讀條停在扣除後的數值。",
+			_help("", "沿虛線走到落點", "讀條隨行走距離扣除。抵達後再決定是否接招。",
 				"選擇倒數暫停，敵人恢復原速。")
+			_show_walk_cost()
 		Phase.MOVE_RESULT:
 			_help("走了 %s 身位    耗 %s    剩 %s" % [
 				Encounter.fmt(_walk_amount), Encounter.fmt(_cost), Encounter.fmt_charge(charge)
@@ -873,7 +893,7 @@ func _draw_measure(from: Vector2, to: Vector2) -> void:
 
 func _draw_move_preview() -> void:
 	var distance := player.distance_to(candidate) / Arena.UNIT
-	var projected := charge - distance * Encounter.MOVE_COST
+	var projected := charge - distance * _practice.player_move_cost_per_unit()
 	var reachable := projected >= -Encounter.EPS and distance * Arena.UNIT >= 1.0
 	var tint := PAPER if projected >= Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS else QUIET
 	_stage_world.draw_dashed_line(player, candidate, Color(tint, .78 if reachable else .42), 1.45, 7.0, true, true)

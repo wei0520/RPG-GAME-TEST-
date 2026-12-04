@@ -1,0 +1,282 @@
+extends SceneTree
+
+const Encounter = preload("res://戰鬥與讀條.gd")
+const Arena = preload("res://戰場座標與路徑.gd")
+
+var failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_test_move_cost_formula()
+	_test_walk_at_modified_cost()
+	_test_wolf_pursuit_cost()
+	_test_walk_and_follow_up()
+	_test_walk_interrupted()
+	_test_walk_around_wall()
+	_test_last_bleed_tick()
+	_test_bleed_refresh()
+	_test_attack_at_arrival()
+	_test_timeout_when_hit()
+	_test_guard_at_pounce_distance()
+	_test_guard_impact_timing()
+	_test_shared_defense_expiry()
+	_test_timeout_kill_and_disengage()
+	for failure in failures:
+		push_error(failure)
+	print("Combat regression: %d failed" % failures.size())
+	quit(0 if failures.is_empty() else 1)
+
+
+func _encounter(wolf_distance: float, weapon := Encounter.Weapon.GREATSWORD) -> Encounter:
+	var game := Encounter.new(weapon)
+	game.player = Vector2(136, 400)
+	game.wolf = game.player + Vector2(wolf_distance * Arena.UNIT, 0)
+	game.wolf_state = Encounter.Wolf.HOSTILE
+	game.in_battle = true
+	game.weapon_drawn = true
+	game._rng.seed = 74
+	return game
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)
+
+
+func _expect_near(actual: float, expected: float, label: String) -> void:
+	_expect(absf(actual - expected) < 0.002,
+		"%s: %.4f, expected %.4f" % [label, actual, expected])
+
+
+func _test_move_cost_formula() -> void:
+	_expect_near(Encounter.new(Encounter.Weapon.GREATSWORD).player_move_cost_per_unit(), 30.0, "Greatsword movement cost")
+	_expect_near(Encounter.new(Encounter.Weapon.BOW).player_move_cost_per_unit(), 25.0, "Basic bow movement cost")
+	_expect_near(Encounter.new(Encounter.Weapon.STAFF).player_move_cost_per_unit(), 25.0, "Basic staff movement cost")
+	_expect_near(Encounter.move_cost_per_unit(25.0, 8.0, 1.2), 25.9965, "Effective agility 8 with a greatsword")
+	_expect_near(Encounter.move_cost_per_unit(25.0, 8.0, 1.2, 0.9), 23.3969, "Apply a 10 percent talent discount")
+	_expect_near(Encounter.move_cost_per_unit(22.0, 1.0, 0.0), 10.0, "Explicit zero weight respects minimum cost")
+	_expect_near(Encounter.move_cost_per_unit(25.0, 0.0, 1.2), 30.0, "Effective agility has a minimum of one")
+	_expect_near(Encounter.move_cost_per_unit(25.0, 1.0, 10.0), 100.0, "Apply the maximum cost per unit")
+	# Effective agility for eight and nine invested points under the growth design.
+	var eight_points_cost := Encounter.move_cost_per_unit(25.0, 9.5517241, 1.2)
+	var nine_points_cost := Encounter.move_cost_per_unit(25.0, 10.6864407, 1.2)
+	_expect(100.0 - 1.2 * eight_points_cost < 70.0 and 100.0 - 1.2 * nine_points_cost >= 70.0,
+		"Nine agility points allow a 1.2-unit greatsword retreat followed by an attack")
+	var fifty_four_points_cost := Encounter.move_cost_per_unit(25.0, 69.0192308)
+	var fifty_five_points_cost := Encounter.move_cost_per_unit(25.0, 70.4047619)
+	_expect(fifty_four_points_cost > 10.0 and fifty_five_points_cost == 10.0,
+		"Bow and staff reach the 10-point floor at 55 invested agility points")
+
+
+func _test_walk_at_modified_cost() -> void:
+	var game := _encounter(4.0)
+	game.agility = 8.0
+	game.move_talent_multiplier = 0.9
+	var destination := game.player + Vector2(Arena.UNIT, 0.0)
+	game.choose_move()
+	_expect_near(game.cost_of(game.plan_path(destination)), 23.3969, "Route preview uses the effective cost")
+	_expect(game.commit_move(destination), "Modified-cost walk can commit")
+	game.step(0.16)
+	_expect_near(game.charge, 90.6412, "Spend the modified cost for only 0.4 unit")
+	game.agility = 1.0
+	game.step(0.24)
+	_expect_near(game.charge, 76.6031, "Walking uses the same rate that was accepted at departure")
+
+
+func _test_wolf_pursuit_cost() -> void:
+	var game := _encounter(1.96)
+	game.wolf_charge = 100.0
+	game._start_pursuit()
+	game.step(1.0 / 3.0)
+	_expect_near(game.find_distance(), 0.96, "Wolf pursues for one unit")
+	_expect_near(game.wolf_charge, 78.0, "One unit of wolf pursuit costs 22 charge")
+
+
+func _test_walk_and_follow_up() -> void:
+	var game := _encounter(2.4)
+	game.choose_move()
+	game.step(2.0)
+	_expect(game.commit_move(game.player + Vector2(Arena.UNIT, 0)), "Valid walk should commit")
+	_expect_near(game.charge, 100.0, "Selecting a destination doesn't spend charge")
+	game.step(0.16)
+	_expect_near(game.charge, 88.0, "Walking 0.4 unit spends 12 charge")
+	_expect_near(game.last_move_distance, 0.4, "Display actual distance while walking")
+	game.step(0.24)
+	_expect_near(game.charge, 70.0, "Walking 1 unit spends 30 charge")
+	_expect_near(game.remaining, 3.0, "Walking pauses the shared choice timer")
+	_expect(not game.attack_block_reason_at(game.player, 65.0, true).is_empty(),
+		"65 charge must not allow a follow-up")
+	_expect(game.choose_attack(true), "70 charge allows a follow-up heavy attack")
+	game.choose_part(Encounter.Parts.BODY)
+	_expect(game.finish_attack(), "Legal heavy attack should fire")
+	_expect_near(game.wolf_health, 61.4, "70-charge heavy damage at 1.4 units")
+	_expect_near(game.charge, 0.0, "An attack clears charge")
+
+
+func _test_walk_interrupted() -> void:
+	var game := _encounter(4.0)
+	game.choose_move()
+	_expect(game.commit_move(game.player + Vector2(Arena.UNIT, 0)), "Initial route passable")
+	game.step(0.16)
+	game.wolf = game.player + Vector2(0.72 * Arena.UNIT, 0)
+	game.step(0.05)
+	_expect_near(game.last_move_distance, 0.4, "Interruption retains distance already walked")
+	_expect_near(game.last_move_cost, 12.0, "Interruption retains cost already spent")
+	_expect_near(game.charge, 88.0, "Interruption does not charge the unwalked route")
+
+
+func _test_last_bleed_tick() -> void:
+	for health_cap: float in [100.0, 171.25]:
+		var game := _encounter(4.0)
+		game.max_health = health_cap
+		game.health = health_cap
+		game.wolf_state = Encounter.Wolf.DOWN
+		game.bleed_stacks = 1
+		game._bleed_tick = 1.0
+		game._bleed_end = 3.0
+		for second in range(1, 4):
+			game.step(1.0)
+			_expect_near(game.health, health_cap * (1.0 - .02 * second),
+				"Bleed at second %s with %s maximum HP" % [second, health_cap])
+		_expect(game.bleed_stacks == 0, "Bleed expires after its last tick")
+
+
+func _test_walk_around_wall() -> void:
+	var game := _encounter(4.0)
+	game.player = Vector2(343, 198)
+	game.wolf = Vector2(650, 231)
+	var destination := Vector2(439, 198)
+	var route := game.plan_path(destination)
+	var distance := Arena.length(route, game.player) / Arena.UNIT
+	_expect(route.size() > 1, "A blocked line uses the route around the wall")
+	game.choose_move()
+	_expect(game.commit_move(destination), "Walk around the wall fits the charge budget")
+	for _tick in range(120):
+		if game.phase != Encounter.Phase.WALK:
+			break
+		game.step(1.0 / 120.0)
+	_expect(game.player.is_equal_approx(destination), "Small walk ticks arrive without sticking at a corner")
+	_expect_near(game.last_move_distance, distance, "Track both turns of the wall detour")
+	_expect_near(game.charge, 100.0 - distance * 30.0, "Charge only the real greatsword detour cost")
+
+
+func _test_bleed_refresh() -> void:
+	var game := _encounter(4.0)
+	game.wolf_state = Encounter.Wolf.DOWN
+	game.bleed_stacks = 1
+	game._bleed_tick = 1.0
+	game._bleed_end = 3.0
+	game.step(1.5)
+	game.bleed_stacks += 1
+	game._bleed_end = 4.5
+	game.step(3.0)
+	_expect_near(game.health, 86.0, "Refresh stacks and preserves the original tick cadence")
+	_expect(game.bleed_stacks == 0, "Refreshed bleed also expires")
+
+
+func _test_attack_at_arrival() -> void:
+	var game := _encounter(1.0)
+	game.wolf_attack = "快咬"
+	game.windup = 0.08
+	game.choose_move()
+	_expect(game.commit_move(game.player - Vector2(0.2 * Arena.UNIT, 0)), "Can dodge away by walking")
+	game.step(0.08)
+	_expect_near(game.find_distance(), 1.2, "Step reaches destination before hit test")
+	_expect_near(game.health, 100.0, "A bite due at arrival uses the new position")
+
+
+func _test_guard_at_pounce_distance() -> void:
+	var game := _encounter(2.0)
+	game.wolf_attack = "撲咬"
+	game.windup = 0.25
+	game.durability = 1
+	_expect(game.begin_guard(), "Can block with the final durability point")
+	game.step(0.25)
+	_expect_near(game.health, 91.6, "The final point still blocks physical damage")
+	_expect(game.durability == 0, "The block consumes the final point")
+	_expect_near(game.find_distance(), 1.0, "Pounce approaches after damage")
+	_expect_near(game.counter_left, 0.0, "Pounce must not grant retroactive counter range")
+
+
+func _test_guard_impact_timing() -> void:
+	const GUARD_END := 0.058
+	for frame_rate: int in [30, 60, 120]:
+		for hit_time: float in [0.043, GUARD_END, 0.073]:
+			var label := "%d FPS, bite at %.3f" % [frame_rate, hit_time]
+			var game := _encounter(1.0)
+			_expect(game.begin_guard(), "%s: can start block" % label)
+			game.guard_left = GUARD_END
+			game.wolf_attack = "快咬"
+			game.windup = hit_time
+			var impacts: Array[Dictionary] = []
+			var record_hit := func(kind: String, _from: Vector2, _to: Vector2, _amount: float) -> void:
+				impacts.append({"kind": kind, "time": game._clock, "charge": game.charge})
+			game.impact.connect(record_hit)
+			for _frame in range(roundi(0.1 * frame_rate)):
+				game.step(1.0 / frame_rate)
+			game.impact.disconnect(record_hit)
+			_expect(impacts.size() == 1, "%s: exactly one bite resolved" % label)
+			if impacts.size() != 1:
+				continue
+			var should_block := hit_time <= GUARD_END
+			_expect(impacts[0].kind == ("blocked" if should_block else "bite"), "%s: correct defense outcome" % label)
+			_expect_near(game.health, 95.2 if should_block else 92.0, "%s: health" % label)
+			_expect(game.durability == (49 if should_block else 50), "%s: durability" % label)
+			_expect_near(game.guard_left, 0.0, "%s: block expires" % label)
+			if should_block:
+				_expect_near(impacts[0].time, hit_time, "%s: guarded hit resolves at impact time" % label)
+				_expect_near(impacts[0].charge, 0.0, "%s: hit clears charge" % label)
+			else:
+				_expect_near(game.charge, 71.05, "%s: empty block costs 30, then charge resumes" % label)
+
+
+func _test_shared_defense_expiry() -> void:
+	for weapon: Encounter.Weapon in [Encounter.Weapon.BOW, Encounter.Weapon.STAFF]:
+		var game := _encounter(1.0, weapon)
+		var label := game.defense_name()
+		_expect(game.begin_guard(), "%s: can start defense" % label)
+		game.guard_left = 0.0005
+		game.wolf_attack = "快咬"
+		game.windup = 0.0005
+		game.step(1.0 / 60.0)
+		_expect(game.durability == 49, "%s: a hit at the end still spends durability" % label)
+		_expect_near(game.guard_left, 0.0, "%s: defense ends after the hit" % label)
+		_expect(game.charge < 1.0, "%s: the hit resets charge" % label)
+		if weapon == Encounter.Weapon.STAFF:
+			_expect_near(game.health, 94.4, "Ward reduces bite damage at expiry")
+			_expect_near(game.mana, 37.0, "Ward spends three MP at activation")
+
+
+func _test_timeout_when_hit() -> void:
+	for lethal in [false, true]:
+		var game := _encounter(1.0)
+		var impacts: Array[String] = []
+		game.impact.connect(func(kind: String, _from: Vector2, _to: Vector2, _amount: float):
+			impacts.append(kind))
+		game.health = 8.0 if lethal else 100.0
+		game.wolf_attack = "快咬"
+		game.windup = 0.2
+		_expect(game.choose_attack(false), "Can aim before the wolf's first hit")
+		game.choose_part(Encounter.Parts.BODY)
+		game.remaining = 0.8
+		game.step(0.8)
+		if lethal:
+			_expect(impacts == ["bite"] and game.defeated, "A lethal hit cancels the simultaneous attack")
+			_expect(game.durability == 50 and game.charge == 100.0, "Cancellation spends no attack resources")
+		else:
+			_expect(impacts == ["bite", "attack"], "A nonlethal hit resolves before the legal timed attack")
+
+
+func _test_timeout_kill_and_disengage() -> void:
+	var game := _encounter(1.4)
+	game.wolf_health = 1.0
+	_expect(game.choose_attack(false), "Can aim at wolf")
+	game.choose_part(Encounter.Parts.BODY)
+	game.remaining = 0.5
+	game.step(0.5)
+	_expect(game.wolf_state == Encounter.Wolf.DOWN, "Legal selected attack fires at timeout")
+	_expect_near(game.disengage_time_left(), 1.5, "Disengage begins at the killing blow")
+	game.step(1.49)
+	_expect(game.in_battle, "Disengage remains active until 1.5 seconds")
+	game.step(0.01)
+	_expect(not game.in_battle and game.quest_ready, "Disengage finishes and quest can be reported")

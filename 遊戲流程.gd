@@ -344,13 +344,13 @@ func _build_combat_vitals() -> void:
 	var charge_y := 61.0 if uses_mana else 33.0
 	player_line = _vital_value(profile, "生命", hp_y)
 	player_bar = _bar(profile, Vector2(VITALS_X, hp_y + 20.0), HUD_HEALTH, VITALS_WIDTH, 6, 1)
-	player_bar.max_value = Encounter.PLAYER_MAX_HP
+	player_bar.step = 0.0
 	mana_line = null
 	mana_bar = null
 	if uses_mana:
 		mana_line = _vital_value(profile, "魔力", mana_y)
 		mana_bar = _bar(profile, Vector2(VITALS_X, mana_y + 20.0), HUD_MANA, VITALS_WIDTH, 5, 1)
-		mana_bar.max_value = encounter.max_mana
+		mana_bar.step = 0.0
 	charge_line = _vital_value(profile, "行動讀條", charge_y)
 	charge_bar = _bar(profile, Vector2(VITALS_X, charge_y + 20.0), HUD_CHARGE, VITALS_WIDTH, 5, 1)
 	charge_bar.max_value = Encounter.MAX_CHARGE
@@ -471,14 +471,17 @@ func _show_report() -> void:
 	var stats := _chapter_card(content, Vector2(788, 143), Vector2(454, 418))
 	_heading(stats, "戰後狀態", Vector2(30, 33), 380, 25)
 	_text(stats, "剩餘生命", Vector2(30, 105), 390, 17, QUIET)
-	_text(stats, "%s / 100" % Encounter.fmt(encounter.health), Vector2(30, 133), 388, 29, GREEN)
-	_bar(stats, Vector2(30, 181), GREEN, 394, 8).value = encounter.health
+	_text(stats, "%s / %s" % [Encounter.fmt(encounter.health), Encounter.fmt(encounter.max_health)],
+		Vector2(30, 133), 388, 29, GREEN)
+	var health_bar := _bar(stats, Vector2(30, 181), GREEN, 394, 8)
+	health_bar.step = 0.0
+	_sync_resource_bar(health_bar, encounter.health, encounter.max_health)
 	_divider(stats, Vector2(30, 223), 394)
 	_text(stats, "%s耐久" % encounter.weapon_name(), Vector2(30, 248), 388, 17, QUIET)
 	_text(stats, "%d / 50" % encounter.durability, Vector2(30, 275), 388, 29, GOLD)
 	_bar(stats, Vector2(30, 323), GOLD, 394, 8).value = encounter.durability * 2.0
 	if encounter.weapon == Encounter.Weapon.STAFF:
-		_text(stats, "魔力　%s / %s" % [Encounter.fmt_charge(encounter.mana), Encounter.fmt(encounter.max_mana)],
+		_text(stats, "魔力　%s / %s" % [Encounter.fmt_available_points(encounter.mana), Encounter.fmt(encounter.max_mana)],
 			Vector2(30, 353), 390, 17, MANA)
 
 
@@ -488,14 +491,14 @@ func _sync_field() -> void:
 	var game := encounter
 	if game.phase != Encounter.Phase.PLACE:
 		field.keyboard_destination = Vector2.INF
-	player_line.text = "%s / %s" % [Encounter.fmt(game.health), Encounter.fmt(Encounter.PLAYER_MAX_HP)]
-	player_bar.value = game.health
+	player_line.text = "%s / %s" % [Encounter.fmt(game.health), Encounter.fmt(game.max_health)]
+	_sync_resource_bar(player_bar, game.health, game.max_health)
 	durability_line.text = "耐久 %d/50" % game.durability
 	charge_line.text = "%s / %s" % [Encounter.fmt_charge(game.charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	charge_bar.value = game.charge
 	if mana_line != null:
-		mana_line.text = "%s/%s" % [Encounter.fmt_charge(game.mana), Encounter.fmt(game.max_mana)]
-		mana_bar.value = game.mana
+		mana_line.text = "%s/%s" % [Encounter.fmt_available_points(game.mana), Encounter.fmt(game.max_mana)]
+		_sync_resource_bar(mana_bar, game.mana, game.max_mana)
 	var draw_cooldown := _draw_cooldown_text() if game.weapon_draw_cooldown > Encounter.EPS else ""
 	weapon_status.visible = not game.defeated
 	weapon_status.text = "%s已備好" % game.weapon_name() if game.weapon_drawn else "武器已收起"
@@ -554,8 +557,8 @@ func _sync_field() -> void:
 		_action(5, "cancel", "取消 [Esc]")
 	elif game.phase == Encounter.Phase.WALK:
 		_phase("走位中", "已走 %.1f / %.1f 身位　｜　剩 %s 讀條" % [
-			maxf(0.0, game.last_move_distance - game.move_distance_left()),
-			game.last_move_distance, Encounter.fmt_charge(game.charge)
+			game.last_move_distance, game.last_move_distance + game.move_distance_left(),
+			Encounter.fmt_charge(game.charge)
 		], "走位時倒數暫停，野狼照原速行動", GREEN)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, "暫停　")
 	elif game.phase == Encounter.Phase.FOLLOW:
@@ -908,6 +911,12 @@ func _bar(parent: Control, at: Vector2, tint: Color, width: float, height: float
 	parent.add_child(bar)
 	bar.size = Vector2(width, height)
 	return bar
+
+
+func _sync_resource_bar(bar: ProgressBar, current: float, maximum: float) -> void:
+	# Keep an empty pool's bar at zero fill when its maximum is zero.
+	bar.max_value = maximum if maximum > 0.0 else 1.0
+	bar.value = minf(current, maximum)
 
 
 func _box(fill: Color, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:

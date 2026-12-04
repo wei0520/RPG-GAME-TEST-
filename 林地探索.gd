@@ -513,7 +513,7 @@ func _draw_camp() -> void:
 
 
 func _draw_move_limit() -> void:
-	var max_distance := model.charge / Encounter.MOVE_COST * Arena.UNIT
+	var max_distance := model.charge / model.player_move_cost_per_unit() * Arena.UNIT
 	_range_ring(model.player, max_distance, _alpha(MUTED, .30), 1.0, true)
 
 
@@ -550,14 +550,14 @@ func _draw_route_preview(wolf_info: Rect2) -> void:
 	if not Arena.BOUNDS.has_point(goal):
 		return
 	var route := model.plan_path(goal)
-	var cost := model.cost_of(route)
+	var distance := Arena.length(route, model.player) / Arena.UNIT
+	var cost := distance * model.player_move_cost_per_unit()
 	if route.is_empty() or cost <= Encounter.EPS:
 		var reason := "選擇新的落點" if not route.is_empty() else "這個落點走不到"
 		_mark(goal, 7.0, RED)
 		_draw_movement_note(goal, reason, "請選可站立的地面", RED, wolf_info)
 		return
 
-	var distance := cost / Encounter.MOVE_COST
 	if not model.can_commit_path(route, cost):
 		_draw_route(route, RED, true)
 		_mark(goal, 7.0, RED)
