@@ -19,11 +19,15 @@ const MAGIC_BOLT_COST := 5.0
 const WARD_COST := 3.0
 const BLOCK_DURATION := 2.0
 const DODGE_DURATION := 0.8
+const DODGE_CHANCE := 0.45
+const UNBALANCED_DODGE_CHANCE := 0.4
 const WARD_DURATION := 1.5
 const MOVE_COST := 30.0
 const WOLF_MOVE_COST := 22.0
 const MIN_FOLLOW_CHARGE := 60.0
 const MAX_CHARGE := 100.0
+const BASE_RECHARGE_SECONDS := 4.0
+const WEAPON_DRAW_COOLDOWN := 7.0
 const CHOICE_SECONDS := 5.0
 const CHOICE_RATE := 0.25
 const DISENGAGE_SECONDS := 1.5
@@ -46,6 +50,8 @@ var wolf_health := WOLF_MAX_HP
 var charge := MAX_CHARGE
 var wolf_charge := 0.0
 var durability := 50
+var weapon_drawn := false
+var weapon_draw_cooldown := 0.0
 var in_battle := false
 var defeated := false
 var quest_ready := false
@@ -68,7 +74,7 @@ var last_move_distance := 0.0
 var last_move_cost := 0.0
 
 var _rng := RandomNumberGenerator.new()
-var _recharge := 4.0
+var _recharge := BASE_RECHARGE_SECONDS
 var _guard_hit := false
 var _mana_recovery_time := 0.0
 var _battle_exit := -1.0
@@ -144,8 +150,25 @@ func ready() -> bool:
 
 
 func can_sheath() -> bool:
-	return in_battle and wolf_state in [Wolf.WATCH, Wolf.ALERT, Wolf.RETREAT] \
-		and phase == Phase.IDLE and guard_left <= EPS
+	return _sheath_block_reason().is_empty()
+
+
+func _sheath_block_reason() -> String:
+	if not weapon_drawn or defeated:
+		return "現在無法收起武器。"
+	if not in_battle:
+		return ""
+	if _battle_exit >= 0.0:
+		return "等待脫戰倒數結束。"
+	if wolf_state not in [Wolf.WATCH, Wolf.ALERT, Wolf.RETREAT]:
+		return "野狼已進入攻擊狀態，暫時無法收起武器。"
+	if phase == Phase.WALK:
+		return "走位完成後，先收手再收起武器。"
+	if choosing():
+		return "先按 Esc 或右鍵收手，再按 F 收起武器。"
+	if guard_left > EPS:
+		return "防禦結束後才能收起武器。"
+	return ""
 
 
 func disengage_time_left() -> float:
@@ -157,33 +180,52 @@ func wolf_is_withdrawn() -> bool:
 
 
 func can_draw_weapon() -> bool:
-	return not in_battle and not defeated and wolf_state != Wolf.DOWN \
-		and find_distance() <= WOLF_SENSE_RANGE and visible_wolf()
+	return not weapon_drawn and not defeated and weapon_draw_cooldown <= EPS
 
 
 func draw_weapon() -> bool:
 	if not can_draw_weapon():
 		return false
+	weapon_drawn = true
+	weapon_draw_cooldown = WEAPON_DRAW_COOLDOWN
+	feedback.emit("已備好%s。" % weapon_name())
+	return true
+
+
+func can_engage_wolf() -> bool:
+	return not in_battle and not defeated and wolf_state != Wolf.DOWN \
+		and find_distance() <= WOLF_SENSE_RANGE and visible_wolf()
+
+
+func engage_wolf() -> bool:
+	if not weapon_drawn or not can_engage_wolf():
+		return false
 	_awaiting_reapproach = false
 	_enter_battle(false)
 	if wolf_state in [Wolf.ROAM, Wolf.WATCH]:
 		wolf_state = Wolf.ALERT
-	feedback.emit("已備好%s。野狼沿用當前讀條。" % weapon_name())
+	feedback.emit("已接戰。野狼沿用當前讀條。")
 	return true
 
 
 func sheath() -> void:
-	if can_sheath():
+	var blocked := _sheath_block_reason()
+	if not blocked.is_empty():
+		feedback.emit(blocked)
+		return
+	weapon_drawn = false
+	if in_battle:
 		_leave_battle()
-		feedback.emit("已收起%s，可以自由移動。" % weapon_name())
+	feedback.emit("已收起%s，可以自由移動。" % weapon_name())
 
 
 func _enter_battle(ambush: bool) -> void:
 	if in_battle or defeated:
 		return
 	in_battle = true
-	charge = 0.0 if ambush else MAX_CHARGE
-	_recharge = 4.0
+	if ambush:
+		charge = 0.0
+		_recharge = BASE_RECHARGE_SECONDS
 	_ambushed = ambush
 	_player_route.clear()
 
@@ -291,6 +333,8 @@ func attack_block_reason_at(origin: Vector2, available_charge: float, use_heavy:
 		return "正在脫戰"
 	if wolf_health <= 0.0:
 		return "野狼已倒下"
+	if not weapon_drawn:
+		return "按 F 備好武器"
 	if durability <= 0:
 		return "%s耐久不足" % weapon_name()
 	var special := _uses_special(use_heavy)
@@ -343,7 +387,7 @@ func finish_attack() -> bool:
 	var effect := _attack_effect(heavy)
 	var damage := _attack_damage(heavy)
 	var knockback := weapon == Weapon.GREATSWORD and heavy
-	_recharge = 6.0 if knockback else 4.0
+	_recharge = 6.0 if knockback else BASE_RECHARGE_SECONDS
 	if weapon == Weapon.BOW and heavy:
 		_recharge = 5.0
 		snipe_cooldown = SNIPE_COOLDOWN
@@ -428,7 +472,8 @@ func defense_name(use_dodge: bool = false) -> String:
 
 
 func can_guard(use_dodge: bool = false) -> bool:
-	return ready() and durability > 0 and (_defense_for(use_dodge) != Defense.WARD or mana >= WARD_COST)
+	return weapon_drawn and ready() and durability > 0 \
+		and (_defense_for(use_dodge) != Defense.WARD or mana >= WARD_COST)
 
 
 func begin_guard(use_dodge: bool = false) -> bool:
@@ -464,7 +509,7 @@ func counterattack() -> bool:
 	end_counter()
 	guard_left = 0.0
 	dodge_unbalanced = false
-	_recharge = 4.0
+	_recharge = BASE_RECHARGE_SECONDS
 	durability -= 1
 	var location := part_name(_rng.randi_range(0, 2))
 	match weapon:
@@ -479,7 +524,8 @@ func counterattack() -> bool:
 
 
 func can_counter_reach() -> bool:
-	return not defeated and wolf_health > 0.0 and find_distance() <= attack_range(weapon == Weapon.STAFF) + EPS \
+	return weapon_drawn and not defeated and wolf_health > 0.0 \
+		and find_distance() <= attack_range(weapon == Weapon.STAFF) + EPS \
 		and (weapon != Weapon.STAFF or mana >= MAGIC_BOLT_COST) and visible_wolf()
 
 
@@ -537,6 +583,7 @@ func step(delta: float) -> void:
 
 func _update_status(real: float, dt: float) -> void:
 	_clock += dt
+	weapon_draw_cooldown = maxf(0.0, weapon_draw_cooldown - real)
 	snipe_cooldown = maxf(0.0, snipe_cooldown - dt)
 	_reentry_delay = maxf(0.0, _reentry_delay - dt)
 	if in_battle and mana < max_mana:
@@ -545,8 +592,7 @@ func _update_status(real: float, dt: float) -> void:
 		if restored > 0.0:
 			mana = minf(max_mana, mana + restored)
 			_mana_recovery_time = maxf(0.0, _mana_recovery_time - restored * 2.0) if mana < max_mana else 0.0
-	if in_battle and phase == Phase.IDLE and counter_left <= EPS \
-		and (guard_left <= EPS or _guard_hit):
+	if phase == Phase.IDLE and counter_left <= EPS and (guard_left <= EPS or _guard_hit):
 		charge = minf(MAX_CHARGE, charge + dt * MAX_CHARGE / _recharge)
 	if counter_left > 0.0:
 		counter_left = maxf(0.0, counter_left - real)
@@ -556,7 +602,7 @@ func _update_status(real: float, dt: float) -> void:
 			dodge_unbalanced = false
 			if not _guard_hit:
 				charge = 70.0
-				_recharge = 4.0
+				_recharge = BASE_RECHARGE_SECONDS
 				feedback.emit("%s到期。這次沒接到攻擊，剩 70 讀條。" % defense_name(guard_mode == Defense.DODGE))
 	if bleed_stacks > 0:
 		while _bleed_tick <= _clock + EPS and _bleed_tick < _bleed_end - EPS:
@@ -710,12 +756,12 @@ func _resolve_wolf_attack() -> void:
 		if guard_left > EPS and durability > 0:
 			durability -= 1
 			charge = 0.0
-			_recharge = 4.0
+			_recharge = BASE_RECHARGE_SECONDS
 			_guard_hit = true
 			match guard_mode:
 				Defense.DODGE:
 					end_counter()
-					if _rng.randf() < (0.4 if dodge_unbalanced else 0.45):
+					if _rng.randf() < (UNBALANCED_DODGE_CHANCE if dodge_unbalanced else DODGE_CHANCE):
 						dodge_unbalanced = false
 						damage = 0.0
 						if _rng.randf() < (0.6 if pounce else 0.2) and can_counter_reach():

@@ -1,12 +1,13 @@
 extends RefCounted
 
 const UNIT := 58.0
-const BOUNDS := Rect2(-288, -96, 2132, 1048)
+const BOUNDS := Rect2(-288, -96, 2448, 1048)
 const WALL := Rect2(369, 187, 43, 117)
 const WALK_WALL := Rect2(354, 172, 73, 147)
 const CAMP := Vector2(119, 365)
 const PLAYER_START := Vector2(139, 339)
 const WOLF_START := Vector2(650, 231)
+const STONE_BRIDGE := Vector2(1374, 328)
 
 
 static func within(point: Vector2) -> Vector2:

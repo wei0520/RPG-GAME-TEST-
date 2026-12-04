@@ -6,6 +6,9 @@ const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const CombatFx = preload("res://戰鬥特效.gd")
 const LineArt = preload("res://角色白描.gd")
+const SlowMotion = preload("res://行動慢鏡.gd")
+const Valley = preload("res://素材/河谷遠景.png")
+const GroundShader = preload("res://河谷地面.gdshader")
 const INK := Color("#080808")
 const GROUND := Color("#0b0b0b")
 const MUTED := Color("#a2a2a2")
@@ -14,10 +17,12 @@ const MINT := Color("#ededed")
 const GOLD := Color("#fafafa")
 const RED := Color("#c8c8c8")
 const CAMERA_ZOOM := 1.5
-const CAMERA_TOP := 51.0
+const EXPLORATION_ZOOM := 1.14
 const CAMERA_ANCHOR := Vector2(.46, .56)
+const EXPLORATION_ANCHOR := Vector2(.44, .70)
 const CAMERA_DEADZONE := Vector2(69.0, 43.0)
-const CAMERA_PADDING := 42.0
+const CAMERA_MARGIN := Vector2(155.0, 182.0)
+const LOOKOUT_MARGIN := 286.0
 const PINES := [
 	Vector3(.034, .12, 1.13), Vector3(.058, .23, .81), Vector3(.081, .16, .94),
 	Vector3(.186, .12, .77), Vector3(.21, .103, 1.31), Vector3(.229, .18, .89),
@@ -45,6 +50,21 @@ const ROAD_TREES := [
 	Vector3(514, 227, 1.20), Vector3(546, 190, .86), Vector3(466, 444, 1.02),
 	Vector3(507, 422, .78), Vector3(531, 460, .94),
 ]
+const FOREGROUND_PINES := [
+	Vector3(-163, 597, 2.15), Vector3(-89, 563, 1.62), Vector3(-27, 618, 2.36),
+	Vector3(227, 73, 1.58), Vector3(321, 74, 1.42), Vector3(514, 117, 1.80),
+	Vector3(302, 534, 2.08), Vector3(389, 588, 1.63), Vector3(450, 617, 1.25),
+	Vector3(699, 588, 1.42), Vector3(750, 647, 1.70), Vector3(843, 719, 1.90),
+	Vector3(421, 529, 2.75), Vector3(1578, 542, 2.38),
+	Vector3(1891, 581, 1.56), Vector3(1965, 668, 2.05), Vector3(2045, 591, 2.42),
+]
+const PINE_SHAPE := [
+	Vector2(0, -58), Vector2(7, -41), Vector2(4, -42), Vector2(14, -29),
+	Vector2(7, -32), Vector2(20, -14), Vector2(13, -16), Vector2(25, -2),
+	Vector2(15, -4), Vector2(9, -1), Vector2(1, -3), Vector2(-7, 1), Vector2(-23, -1),
+	Vector2(-14, -10), Vector2(-19, -9), Vector2(-9, -24), Vector2(-14, -22),
+	Vector2(-5, -38), Vector2(-8, -37),
+]
 
 var model: Encounter
 var display_name := "旅人"
@@ -52,9 +72,24 @@ var keyboard_destination := Vector2.INF
 var _mouse_screen := Vector2.INF
 var _effects: Array[Dictionary] = []
 var _trail_edges: Array[PackedVector2Array] = []
+var _trails: Array[PackedVector2Array] = []
+var _meadow: Array[Vector3] = []
+var _stream := PackedVector2Array()
+var _stream_banks: Array[PackedVector2Array] = []
+var _water := PackedVector2Array()
+var _water_tint := PackedColorArray()
+var _weather_time := 0.0
+var _zoom := EXPLORATION_ZOOM
+var _camera_anchor := EXPLORATION_ANCHOR
 var _camera_origin := Vector2.ZERO
 var _view := Control.new()
+var _vista := TextureRect.new()
+var _camera := Node2D.new()
+var _ground := ColorRect.new()
+var _ground_material := ShaderMaterial.new()
 var _world := Node2D.new()
+var _scale_readout := Node2D.new()
+var _slow_motion := SlowMotion.new()
 
 
 func _ready() -> void:
@@ -64,7 +99,23 @@ func _ready() -> void:
 	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_view.clip_contents = true
 	add_child(_view)
-	_view.add_child(_world)
+	_vista.texture = Valley
+	_vista.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vista.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vista.modulate = Color(0.82, 0.82, 0.82)
+	_view.add_child(_vista)
+	_view.add_child(_camera)
+	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ground.position = Arena.BOUNDS.position - Vector2(300, 0)
+	_ground.size = Arena.BOUNDS.size + Vector2(600, 260)
+	_ground_material.shader = GroundShader
+	_ground.material = _ground_material
+	_camera.add_child(_ground)
+	_camera.add_child(_world)
+	_view.add_child(_slow_motion)
+	_slow_motion.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_view.add_child(_scale_readout)
+	_scale_readout.draw.connect(_draw_scale)
 	_world.draw.connect(_draw_world)
 	resized.connect(_layout_camera)
 	_layout_camera()
@@ -72,12 +123,23 @@ func _ready() -> void:
 	_bake_trail_edges(PackedVector2Array([
 		Vector2(-288, 499), Vector2(-151, 428), Vector2(14, 393), Arena.CAMP + Vector2(15, -4),
 		Vector2(252, 306), Vector2(309, 145), Vector2(458, 146), Vector2(594, 206),
-		Vector2(815, 235), Vector2(1100, 159), Vector2(1436, 180), Vector2(1844, 258),
-	]), 40.0)
+		Vector2(815, 235), Vector2(1040, 268), Vector2(1188, 324), Arena.STONE_BRIDGE,
+		Vector2(1539, 320), Vector2(1743, 241), Vector2(2170, 248),
+	]), 54.0)
 	_bake_trail_edges(PackedVector2Array([
 		Vector2(594, 206), Vector2(551, 388), Vector2(727, 540), Vector2(1017, 570),
-		Vector2(1338, 498), Vector2(1533, 609), Vector2(1844, 590),
-	]), 27.0)
+		Vector2(1258, 498), Vector2(1337, 617), Vector2(1306, 883),
+	]), 32.0)
+	_stream = _baked_curve(PackedVector2Array([
+		Vector2(1566, -86), Vector2(1502, 54), Vector2(1436, 182), Arena.STONE_BRIDGE,
+		Vector2(1419, 470), Vector2(1495, 649), Vector2(1469, 807), Vector2(1540, 1071),
+	]))
+	_stream_banks = _ribbon_edges(_stream, 71.0)
+	_water = _ribbon(_stream_banks)
+	for point in _water:
+		var flow_opacity := .79 * smoothstep(-60.0, 121.0, point.y)
+		_water_tint.append(Color(.42, .42, .42, flow_opacity))
+	_seed_meadow()
 	if model != null:
 		model.impact.connect(_add_effect)
 
@@ -100,44 +162,65 @@ func _add_effect(kind: String, from: Vector2, to: Vector2, amount: float) -> voi
 
 
 func _process(delta: float) -> void:
+	var choosing := model != null and model.in_battle and not model.defeated and model.choosing()
+	var world_delta := delta * Encounter.CHOICE_RATE if choosing else delta
+	_weather_time += world_delta
+	_ground_material.set_shader_parameter("wind_time", _weather_time)
 	for index in range(_effects.size() - 1, -1, -1):
-		_effects[index].age += delta
-		if _effects[index].age >= 0.85:
+		_effects[index].age += world_delta
+		if _effects[index].age >= CombatFx.MAX_AGE:
 			_effects.remove_at(index)
-	_follow_player(delta)
+	_follow_player(world_delta)
+	if model != null:
+		_slow_motion.update_focus(choosing, world_to_screen(model.player) - _view.position, delta, world_delta)
 	_world.queue_redraw()
+	_scale_readout.queue_redraw()
 
 
 func _layout_camera() -> void:
-	_view.position = Vector2(0.0, CAMERA_TOP)
-	_view.size = Vector2(size.x, maxf(1.0, size.y - CAMERA_TOP))
+	_view.size = size
 	_camera_origin = _limit_origin(_camera_origin)
 	_apply_camera()
 	queue_redraw()
 
 
 func _limit_origin(origin: Vector2) -> Vector2:
-	var camera_bounds := Arena.BOUNDS.grow(CAMERA_PADDING)
-	var last := (camera_bounds.end - _view.size / CAMERA_ZOOM).max(camera_bounds.position)
+	var camera_bounds := Arena.BOUNDS.grow_individual(CAMERA_MARGIN.x, LOOKOUT_MARGIN, CAMERA_MARGIN.x, CAMERA_MARGIN.y)
+	var last := (camera_bounds.end - _view.size / _zoom).max(camera_bounds.position)
 	return origin.clamp(camera_bounds.position, last)
 
 
 func _apply_camera() -> void:
-	_world.scale = Vector2.ONE * CAMERA_ZOOM
-	_world.position = -_camera_origin * CAMERA_ZOOM
+	_camera.scale = Vector2.ONE * _zoom
+	_camera.position = -_camera_origin * _zoom
+	var width := _view.size.x * 1.31
+	var height := maxf(260.0, _view.size.y * .57)
+	var travel := clampf((_camera_origin.x - Arena.BOUNDS.position.x) / Arena.BOUNDS.size.x, 0.0, 1.0)
+	var horizon := (Arena.BOUNDS.position.y - _camera_origin.y + 33.0) * _zoom
+	_vista.position = Vector2(-_view.size.x * (.13 + travel * .13), horizon - height * .64)
+	_vista.size = Vector2(width, height)
 
 
 func snap_camera() -> void:
 	if model == null:
 		return
-	_camera_origin = _limit_origin(model.player - _view.size / CAMERA_ZOOM * CAMERA_ANCHOR)
+	_zoom = CAMERA_ZOOM if model.in_battle else EXPLORATION_ZOOM
+	_camera_anchor = CAMERA_ANCHOR if model.in_battle else EXPLORATION_ANCHOR
+	_camera_origin = _limit_origin(model.player - _view.size / _zoom * _camera_anchor)
 	_apply_camera()
 
 
 func _follow_player(delta: float) -> void:
 	if model == null:
 		return
-	var focus := _camera_origin + _view.size / CAMERA_ZOOM * CAMERA_ANCHOR
+	var focus := _camera_origin + _view.size / _zoom * _camera_anchor
+	if not model.choosing() and model.phase != Encounter.Phase.WALK:
+		var target_zoom := CAMERA_ZOOM if model.in_battle else EXPLORATION_ZOOM
+		var target_anchor := CAMERA_ANCHOR if model.in_battle else EXPLORATION_ANCHOR
+		var ease := 1.0 - exp(-5.0 * delta)
+		_zoom = lerpf(_zoom, target_zoom, ease)
+		_camera_anchor = _camera_anchor.lerp(target_anchor, ease)
+		_camera_origin = focus - _view.size / _zoom * _camera_anchor
 	var displacement := model.player - focus
 	var inner := displacement.clamp(-CAMERA_DEADZONE, CAMERA_DEADZONE)
 	var destination := _limit_origin(_camera_origin + displacement - inner)
@@ -146,15 +229,15 @@ func _follow_player(delta: float) -> void:
 
 
 func world_to_screen(point: Vector2) -> Vector2:
-	return _view.position + (point - _camera_origin) * CAMERA_ZOOM
+	return _view.position + (point - _camera_origin) * _zoom
 
 
 func screen_to_world(point: Vector2) -> Vector2:
-	return _camera_origin + (point - _view.position) / CAMERA_ZOOM
+	return _camera_origin + (point - _view.position) / _zoom
 
 
 func _visible_world() -> Rect2:
-	return Rect2(_camera_origin, _view.size / CAMERA_ZOOM)
+	return Rect2(_camera_origin, _view.size / _zoom)
 
 
 func _draw_world() -> void:
@@ -166,7 +249,7 @@ func _draw_world() -> void:
 		_draw_committed_route()
 	if model.phase == Encounter.Phase.PLACE:
 		_draw_move_limit()
-	if model.phase in [Encounter.Phase.AIM, Encounter.Phase.FOLLOW] or model.ready():
+	if model.weapon_drawn and (model.phase in [Encounter.Phase.AIM, Encounter.Phase.FOLLOW] or model.ready()):
 		_draw_weapon_range()
 	if model.windup > 0.0:
 		_draw_telegraph()
@@ -181,41 +264,56 @@ func _draw_world() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), GROUND)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#202020"))
+
+
+func _draw_scale() -> void:
+	if model == null or not model.in_battle or model.defeated:
+		return
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(23, 33), "林地", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PAPER)
 	var scale_end := size.x - 24.0
-	var scale_start := scale_end - Arena.UNIT * CAMERA_ZOOM
-	var arrow := scale_start - 102.0
-	draw_string(font, Vector2(arrow - 29.0, 32), "北", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MUTED)
-	draw_line(Vector2(arrow, 34), Vector2(arrow, 17), MUTED, 1.1, true)
-	draw_polyline(PackedVector2Array([Vector2(arrow - 4, 22), Vector2(arrow, 17),
-		Vector2(arrow + 4, 22)]), MUTED, 1.1, true)
-	draw_string(font, Vector2(scale_start - 51.0, 32), "1 身位", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MUTED)
-	draw_line(Vector2(scale_start, 26), Vector2(scale_end, 26), MUTED, 1.0, true)
+	var scale_start := scale_end - Arena.UNIT * _zoom
+	_scale_readout.draw_string(font, Vector2(scale_start - 56.0, 104), "1 身位",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
+	_scale_readout.draw_line(Vector2(scale_start, 98), Vector2(scale_end, 98), PAPER, 1.0, true)
 	for x in [scale_start, scale_end]:
-		draw_line(Vector2(x, 22), Vector2(x, 30), MUTED, 1.0, true)
-	draw_line(Vector2(23, 49), Vector2(scale_end, 49), Color("#333333"), 1.0, true)
+		_scale_readout.draw_line(Vector2(x, 94), Vector2(x, 102), PAPER, 1.0, true)
 
 
 func _draw_landscape() -> void:
-	_world.draw_rect(Arena.BOUNDS.grow(CAMERA_PADDING), Color("#080808"))
-	_world.draw_rect(Arena.BOUNDS, GROUND)
-	_world.draw_rect(Arena.BOUNDS, Color("#292929"), false, 1.0)
-
+	var visible := _visible_world().grow(130.0)
+	for trail in _trails:
+		_world.draw_colored_polygon(trail, Color(.58, .58, .58, .25))
 	for edge in _trail_edges:
-		_world.draw_polyline(edge, Color("#393939"), 1.1, true)
+		_world.draw_polyline(edge, Color(.76, .76, .76, .17), 1.05, true)
+	_draw_stream(visible)
+	for tuft: Vector3 in _meadow:
+		var at := Vector2(tuft.x, tuft.y)
+		if visible.has_point(at):
+			_draw_grass(at, tuft.z)
 	for pine: Vector3 in PINES:
-		_draw_pine(_world_point(Vector2(pine.x, pine.y)), pine.z)
+		var at := _world_point(Vector2(pine.x, pine.y))
+		if visible.has_point(at):
+			_draw_pine(at, pine.z * .83, .27)
 	for pine: Vector3 in ROAD_TREES:
-		_draw_pine(Vector2(pine.x, pine.y), pine.z)
+		var at := Vector2(pine.x, pine.y)
+		if visible.has_point(at):
+			_draw_pine(at, pine.z * 1.12, .41)
+	for pine: Vector3 in FOREGROUND_PINES:
+		var at := Vector2(pine.x, pine.y)
+		if visible.has_point(at):
+			_draw_pine(at, pine.z, .53)
 	for grass: Vector2 in GRASS:
 		_draw_grass(_world_point(grass))
 	_draw_stones(_world_point(Vector2(.829, .51)))
 	_draw_stones(_world_point(Vector2(.277, .788)))
 	_draw_stones(Vector2(34, 287))
 	_draw_stones(Vector2(508, 360))
+	_draw_stones(Vector2(922, 336))
+	_draw_stones(Vector2(1182, 407))
+	_draw_stones(Vector2(1590, 246))
 	_draw_wall()
+	_draw_bridge()
 
 
 func _world_point(fraction: Vector2) -> Vector2:
@@ -223,6 +321,12 @@ func _world_point(fraction: Vector2) -> Vector2:
 
 
 func _bake_trail_edges(points: PackedVector2Array, width: float) -> void:
+	var edges := _ribbon_edges(_baked_curve(points), width)
+	_trails.append(_ribbon(edges))
+	_trail_edges.append_array(edges)
+
+
+func _baked_curve(points: PackedVector2Array) -> PackedVector2Array:
 	var curve := Curve2D.new()
 	curve.bake_interval = 10.0
 	for index in range(points.size()):
@@ -230,7 +334,11 @@ func _bake_trail_edges(points: PackedVector2Array, width: float) -> void:
 		var after := points[mini(points.size() - 1, index + 1)]
 		var tangent := (after - before) / 6.0
 		curve.add_point(points[index], -tangent, tangent)
-	var path := curve.get_baked_points()
+	return curve.get_baked_points()
+
+
+func _ribbon_edges(path: PackedVector2Array, width: float) -> Array[PackedVector2Array]:
+	var edges: Array[PackedVector2Array] = []
 	for side: float in [-1.0, 1.0]:
 		var edge := PackedVector2Array()
 		for index in range(path.size()):
@@ -239,28 +347,104 @@ func _bake_trail_edges(points: PackedVector2Array, width: float) -> void:
 			var normal := previous.direction_to(following).orthogonal()
 			var drift := sin(float(index) * .31) * 1.5 + cos(float(index) * .12) * 2.2
 			edge.append(path[index] + normal * (side * width * .5 + drift))
-		_trail_edges.append(edge)
+		edges.append(edge)
+	return edges
 
 
-func _draw_pine(point: Vector2, scale: float) -> void:
-	var shape := PackedVector2Array([
-		Vector2(0, -19), Vector2(8, -6), Vector2(4, -6), Vector2(11, 4),
-		Vector2(6, 3), Vector2(13, 12), Vector2(-13, 12), Vector2(-6, 3),
-		Vector2(-11, 4), Vector2(-4, -6), Vector2(-8, -6)
-	])
+func _ribbon(edges: Array[PackedVector2Array]) -> PackedVector2Array:
+	var bank := edges[1].duplicate()
+	bank.reverse()
+	return edges[0] + bank
+
+
+func _seed_meadow() -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = 31143
+	for index in range(330):
+		var at := Vector2(random.randf_range(-190.0, 2130.0), random.randf_range(62.0, 930.0))
+		if Geometry2D.is_point_in_polygon(at, _trails[0]) or Geometry2D.is_point_in_polygon(at, _trails[1]) \
+				or Geometry2D.is_point_in_polygon(at, _water) or Arena.WALK_WALL.grow(18.0).has_point(at):
+			continue
+		_meadow.append(Vector3(at.x, at.y, random.randf_range(.60, 1.9)))
+
+
+func _draw_pine(point: Vector2, scale: float, edge_light: float) -> void:
+	var shape := PackedVector2Array(PINE_SHAPE)
+	var lean := sin(point.x * .041 + point.y * .013) * 0.13
+	var span := .94 + .21 * sin(point.x * .016 - point.y * .017)
 	for index in range(shape.size()):
-		shape[index] = point + shape[index] * scale
+		var tip := shape[index]
+		var branch := sin(float(index) * 1.65 + point.x * .07) * 1.8
+		shape[index] = point + Vector2(tip.x * span + tip.y * lean + branch, tip.y) * scale
+	var outline := Color(edge_light, edge_light, edge_light, .8)
+	_world.draw_line(point + Vector2(0, 9) * scale, point - Vector2(lean * 15.0, 15.0) * scale,
+		Color("#161616"), 3.5 * scale, true)
+	_world.draw_colored_polygon(shape, Color(.077, .077, .077, .96))
 	shape.append(shape[0])
-	_world.draw_polyline(shape, Color("#545454"), 1.15, true)
-	_world.draw_line(point + Vector2(0, 3.0) * scale, point + Vector2(0, 17.0) * scale, Color("#4b4b4b"), 1.0, true)
-
-
-func _draw_grass(point: Vector2) -> void:
+	_world.draw_polyline(shape, outline, 1.0, true)
 	_world.draw_polyline(PackedVector2Array([
-		point + Vector2(-10, -3), point + Vector2(-3, 3), point + Vector2(0, -7),
-		point + Vector2(3, 3), point + Vector2(10, -2)
-	]), Color("#464646"), 1.05, true)
-	_world.draw_line(point + Vector2(-12, 6), point + Vector2(10, 6), Color("#373737"), 1.0, true)
+		point + Vector2(-16, -5) * scale, point + Vector2(-5, -10) * scale,
+		point + Vector2(1, -20) * scale, point + Vector2(13, -12) * scale,
+	]), Color(outline, .36), .85, true)
+
+
+func _draw_grass(point: Vector2, scale := 1.0) -> void:
+	var wind := 3.6 * sin(_weather_time * 1.3 - point.x * .011 + point.y * .004)
+	var silver := .24 + .22 * smoothstep(375.0, 1390.0, point.x)
+	for blade in range(3):
+		var start := point + Vector2((blade - 1) * 4, 0) * scale
+		var tip := Vector2(4.0 + wind + blade, -4.0 - float((blade + 1) % 3) * 2.4) * scale
+		_world.draw_polyline(PackedVector2Array([start, start + tip * Vector2(.34, .59), start + tip]),
+			Color(silver, silver, silver, .69), .87, true)
+
+
+func _draw_stream(visible: Rect2) -> void:
+	_world.draw_polygon(_water, _water_tint)
+	for bank in _stream_banks:
+		for index in range(1, bank.size()):
+			if not visible.has_point(bank[index]):
+				continue
+			var mist := smoothstep(-60.0, 121.0, bank[index].y)
+			_world.draw_line(bank[index - 1], bank[index], Color(.13, .13, .13, .41 * mist), 3.5, true)
+			_world.draw_line(bank[index - 1], bank[index], Color(.68, .68, .68, .22 * mist), 1.05, true)
+	for index in range(1, _stream.size() - 1, 2):
+		var at := _stream[index]
+		if not visible.has_point(at) or at.y < 12.0:
+			continue
+		var heading := _stream[index - 1].direction_to(_stream[index + 1])
+		var cross := heading.orthogonal()
+		var wave := sin(_weather_time * 1.4 - float(index) * .77)
+		var start := at + cross * (sin(float(index) * 2.3) * 15.0) + heading * (wave * 8.0)
+		var glint := .12 + .20 * smoothstep(-.5, .85, wave)
+		_world.draw_polyline(PackedVector2Array([start - cross * 11.0, start - heading * 2.0, start + cross * 8.0]),
+			Color(.88, .88, .88, glint), 1.0, true)
+
+
+func _draw_bridge() -> void:
+	var center := Arena.STONE_BRIDGE
+	var deck := Rect2(center - Vector2(77, 24), Vector2(154, 48))
+	_world.draw_rect(Rect2(deck.position + Vector2(7, 15), deck.size + Vector2(0, 11)), Color("#252525"))
+	_world.draw_rect(Rect2(deck.position.x, deck.end.y - 1.0, deck.size.x, 22.0), Color("#4a4a4a"))
+	var arch := Vector2(center.x, deck.end.y + 21.0)
+	var cutout := PackedVector2Array([arch - Vector2(26, 0)])
+	for segment in range(1, 18):
+		var theta := PI + PI * float(segment) / 17.0
+		cutout.append(arch + Vector2(cos(theta) * 26.0, sin(theta) * 18.0))
+	_world.draw_colored_polygon(cutout, Color("#282828"))
+	_world.draw_polyline(cutout, Color("#797979"), 1.0, true)
+	_world.draw_rect(deck, Color("#595959"))
+	for row in range(1, 3):
+		var y := deck.position.y + row * 16.0
+		_world.draw_line(Vector2(deck.position.x, y), Vector2(deck.end.x, y), Color("#3c3c3c"), 1.0, true)
+		for column in range(1, 6):
+			var x := deck.position.x + 25.0 * column + (7.0 if row == 2 else 0.0)
+			_world.draw_line(Vector2(x, y - 15.0), Vector2(x, y), Color("#414141"), 1.0, true)
+	for y: float in [deck.position.y, deck.end.y]:
+		_world.draw_line(Vector2(deck.position.x - 8, y + 2), Vector2(deck.end.x + 8, y + 2), Color("#242424"), 6.0, true)
+		_world.draw_line(Vector2(deck.position.x - 8, y), Vector2(deck.end.x + 8, y), Color("#a4a4a4"), 1.5, true)
+		for x: float in [deck.position.x - 5.0, deck.end.x + 5.0]:
+			_world.draw_rect(Rect2(x - 3.0, y - 4.0, 6.0, 8.0), Color("#a4a4a4"))
+	_world_label(center + Vector2(0, -60), "石橋", PAPER, 17)
 
 
 func _draw_stones(point: Vector2) -> void:
@@ -277,7 +461,10 @@ func _draw_stones(point: Vector2) -> void:
 func preview_destination() -> Vector2:
 	if keyboard_destination.is_finite():
 		return clamp_preview_destination(keyboard_destination)
-	return Arena.within(screen_to_world(_mouse_screen)) if _view.get_rect().has_point(_mouse_screen) else Vector2.INF
+	if not _view.get_rect().has_point(_mouse_screen):
+		return Vector2.INF
+	var point := screen_to_world(_mouse_screen)
+	return point if Arena.BOUNDS.has_point(point) else Vector2.INF
 
 
 func clamp_preview_destination(point: Vector2) -> Vector2:
@@ -383,7 +570,10 @@ func _draw_route_preview(wolf_info: Rect2) -> void:
 	var blocker := model.attack_block_reason_at(goal, projected, special)
 	var tint := MINT if blocker.is_empty() else GOLD
 	_draw_route(route, tint, true)
-	_draw_landing_aim(goal, tint, special)
+	if model.weapon_drawn:
+		_draw_landing_aim(goal, tint, special)
+	else:
+		_mark(goal, 7.0, tint)
 	_draw_movement_note(goal, "可接%s" % model.attack_name(special) if blocker.is_empty() else blocker,
 		"%.1f 身位 · 耗 %s · 剩 %s" % [distance, Encounter.fmt(cost), Encounter.fmt_charge(projected)], tint, wolf_info)
 
@@ -476,12 +666,13 @@ func _draw_combatants() -> Rect2:
 	var hero_glint := _impact_strength(hero_effect)
 	var hero_tint := Color.WHITE
 	var hero_facing := -1.0 if animal.x < hero.x else 1.0
+	var shown_weapon: int = model.weapon if model.weapon_drawn else LineArt.UNARMED
 	if model.defeated:
-		LineArt.traveler(_world, hero, model.weapon, Color("#929292"), hero_facing, true)
+		LineArt.traveler(_world, hero, shown_weapon, Color("#929292"), hero_facing, true)
 	else:
 		_world.draw_circle(marker, 23.0, GROUND, true, -1.0, true)
 		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
-		LineArt.traveler(_world, marker, model.weapon, PAPER.lerp(hero_tint, hero_glint * .47), hero_facing)
+		LineArt.traveler(_world, marker, shown_weapon, PAPER.lerp(hero_tint, hero_glint * .47), hero_facing)
 	if model.in_battle and model.charge > Encounter.EPS:
 		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / 100.0, 64, MINT, 2.3, true)
 	if model.guard_left > 0.0:

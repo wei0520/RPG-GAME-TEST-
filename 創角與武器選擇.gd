@@ -4,10 +4,18 @@ signal submitted(character_name: String, weapon: int)
 signal back_requested
 
 const Candle = preload("res://燭光.gdshader")
+const LineArt = preload("res://角色白描.gd")
+const Landscape = preload("res://素材/河谷遠景.png")
 const PAPER := Color("#f2e2c5")
 const GOLD := Color("#e3b776")
 const MUTED := Color("#b9a48b")
 const DIM := Color("#64503d")
+const NAME_INK := Color("#141413")
+const NAME_EDGE := Color("#8a765e")
+const NAME_ACCENT := Color("#cbb99a")
+const NAME_TEXT := Color("#eeeae3")
+const NAME_QUIET := Color("#a9a39b")
+const NAME_STRIP := Rect2(183, 260, 374, 60)
 const WEAPON_REST_Y := 272.0
 const WEAPON_TRAVEL := 43.0
 const WEAPONS := [
@@ -48,6 +56,7 @@ func _ready() -> void:
 	backdrop.name = "CandleScene"
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_candle.shader = Candle
+	_candle.set_shader_parameter("landscape_ink", Landscape)
 	backdrop.material = _candle
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -80,7 +89,7 @@ func _build_name_page() -> void:
 	_name_area.name = "NamePage"
 	_name_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layout.add_child(_name_area)
-	var caption := _label(_name_area, "角色名稱", Vector2(159, 205), 422, 28, PAPER)
+	var caption := _label(_name_area, "角色名稱", Vector2(NAME_STRIP.position.x, 208), NAME_STRIP.size.x, 29, NAME_TEXT)
 	caption.theme_type_variation = &"JourneyHeading"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -90,22 +99,32 @@ func _build_name_page() -> void:
 	_name.placeholder_text = "旅人"
 	_name.max_length = 12
 	_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_name.position = Vector2(159, 257)
-	_name.size = Vector2(422, 64)
+	_name.position = NAME_STRIP.position
+	_name.size = NAME_STRIP.size
 	_name.add_theme_font_size_override("font_size", 25)
-	_name.add_theme_color_override("font_color", PAPER)
-	_name.add_theme_color_override("font_placeholder_color", MUTED)
-	_name.add_theme_color_override("caret_color", GOLD)
-	_name.add_theme_stylebox_override("normal", _surface(Color("#251a13ef"), Color("#846247")))
-	_name.add_theme_stylebox_override("focus", _focus_ring())
+	_name.add_theme_color_override("font_color", NAME_TEXT)
+	_name.add_theme_color_override("font_placeholder_color", NAME_QUIET)
+	_name.add_theme_color_override("caret_color", NAME_ACCENT)
+	_name.add_theme_color_override("selection_color", Color("#604f3c"))
+	_name.add_theme_stylebox_override("normal", _surface(Color(NAME_INK, .96), NAME_EDGE))
+	_name.add_theme_stylebox_override("focus", _focus_ring(NAME_ACCENT, 2.0))
 	_name.text_submitted.connect(func(_value: String): _confirm_name())
 	_name_area.add_child(_name)
-	var default_note := _label(_name_area, "可留空，預設為旅人", Vector2(159, 337), 422, 16, MUTED)
+	var etching := Control.new()
+	etching.name = "NameStripEtching"
+	etching.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name.add_child(etching)
+	etching.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	etching.draw.connect(func(): _draw_name_etching(etching, Rect2(Vector2.ZERO, etching.size)))
+	var default_note := _label(_name_area, "可留空，預設為旅人",
+		Vector2(NAME_STRIP.position.x, 334), NAME_STRIP.size.x, 16, NAME_QUIET)
 	default_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_name_back = _action(_name_area, "CreationBack", "‹　返回主畫面", Vector2(159, 406), Vector2(159, 45), false,
+	_name_back = _action(_name_area, "CreationBack", "‹　返回主畫面",
+		Vector2(NAME_STRIP.position.x, 383), Vector2(132, 40), false,
 		func(): back_requested.emit())
-	_name_next = _action(_name_area, "NameContinue", "確認名字　›", Vector2(402, 406), Vector2(179, 45), true, _confirm_name)
+	_name_next = _action(_name_area, "NameContinue", "確認名字　›",
+		Vector2(NAME_STRIP.end.x - 149.0, 383), Vector2(149, 40), true, _confirm_name)
 	_name.focus_next = _name.get_path_to(_name_next)
 	_name_next.focus_next = _name_next.get_path_to(_name_back)
 	_name_back.focus_next = _name_back.get_path_to(_name)
@@ -310,19 +329,19 @@ func _draw_tear_front(edge: Node2D, seam: PackedVector2Array, progress: float) -
 	var line := seam.slice(0, full + 1)
 	var tip := seam[full].lerp(seam[full + 1], cursor - full)
 	line.append(tip)
-	edge.draw_polyline(line, Color("#160d09"), 3.5, true)
-	edge.draw_polyline(line, Color("#c28b58"), .85, true)
+	edge.draw_polyline(line, Color("#080807"), 3.5, true)
+	edge.draw_polyline(line, Color(NAME_ACCENT, .73), .85, true)
 	for index in range(1, line.size() - 1):
 		var fibre := line[index]
 		var side := -1.0 if index % 2 == 0 else 1.0
-		edge.draw_line(fibre, fibre + Vector2(side * (1.4 + index % 3), 1.7), Color("#ae794760"), .8, true)
-	edge.draw_circle(tip, 1.25, Color("#dfaf7d"), true, -1.0, true)
+		edge.draw_line(fibre, fibre + Vector2(side * (1.4 + index % 3), 1.7), Color(NAME_EDGE, .53), .8, true)
+	edge.draw_circle(tip, 1.25, NAME_ACCENT, true, -1.0, true)
 
 
 func _tear_piece(strip: Node2D, outline: PackedVector2Array, label: String, half: Vector2) -> Polygon2D:
 	var piece := Polygon2D.new()
 	piece.polygon = outline
-	piece.color = Color("#251a13")
+	piece.color = NAME_INK
 	piece.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	strip.add_child(piece)
 	var ink := Node2D.new()
@@ -330,17 +349,26 @@ func _tear_piece(strip: Node2D, outline: PackedVector2Array, label: String, half
 	var font := _name.get_theme_font("font")
 	var font_size := _name.get_theme_font_size("font_size")
 	ink.draw.connect(func():
-		for index in range(11):
-			var x := -half.x + 12.0 + fposmod(index * 91.0, half.x * 2.0 - 25.0)
-			var y := -half.y + 7.0 + fposmod(index * 11.0, half.y * 2.0 - 14.0)
-			ink.draw_line(Vector2(x, y), Vector2(x + 12.0 + index % 4 * 3.0, y + .4), Color("#d0a47812"), .75, true)
-		ink.draw_rect(Rect2(-half + Vector2.ONE, half * 2.0 - Vector2.ONE * 2.0), Color("#9e764e"), false, 1.0)
-		ink.draw_line(Vector2(-half.x, -half.y + 2.0), Vector2(half.x, -half.y + 2.0), Color("#df9f633f"), 2.0, true)
+		var strip_bounds := Rect2(-half, half * 2.0)
+		ink.draw_rect(strip_bounds.grow(-0.5), NAME_EDGE, false, 1.0)
+		_draw_name_etching(ink, strip_bounds)
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var baseline := (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
-		ink.draw_string(font, Vector2(-width / 2.0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, PAPER)
+		ink.draw_string(font, Vector2(-width / 2.0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, NAME_TEXT)
 	)
 	return piece
+
+
+func _draw_name_etching(canvas: CanvasItem, bounds: Rect2) -> void:
+	var inner := bounds.grow(-4.0)
+	canvas.draw_rect(inner, Color(NAME_EDGE, .32), false, 1.0)
+	for y: float in [inner.position.y, inner.end.y]:
+		canvas.draw_line(Vector2(inner.position.x, y), Vector2(inner.position.x + 17.0, y), Color(NAME_ACCENT, .53), 1.0)
+		canvas.draw_line(Vector2(inner.end.x - 17.0, y), Vector2(inner.end.x, y), Color(NAME_ACCENT, .53), 1.0)
+	for index in range(11):
+		var x := bounds.position.x + 12.0 + fposmod(index * 91.0, bounds.size.x - 25.0)
+		var y := bounds.position.y + (8.0 if index % 2 == 0 else bounds.size.y - 9.0)
+		canvas.draw_line(Vector2(x, y), Vector2(x + 8.0 + index % 4 * 2.0, y + .4), Color(NAME_ACCENT, .11), .75, true)
 
 
 func _reveal_weapon_page() -> void:
@@ -450,85 +478,9 @@ func _draw_weapon() -> void:
 	var edge := Color("#ddae72")
 	var wood := Color("#735035")
 	match weapon:
-		0: _draw_engraved_sword(_weapon_stage, edge, Color("#685b4e"), Color("#ad9b83"))
-		1: _draw_engraved_bow(_weapon_stage, edge, wood, Color("#bf8756"))
-		2: _draw_engraved_staff(_weapon_stage, edge, wood, Color("#a4b7a2"))
-
-
-func _draw_engraved_sword(icon: Control, ink: Color, wood: Color, light: Color) -> void:
-	icon.draw_set_transform(Vector2.ZERO, .47)
-	var blade := PackedVector2Array([
-		Vector2(-12, 30), Vector2(-12, -44), Vector2(-1, -63), Vector2(10, -45), Vector2(12, 30),
-	])
-	_armory_ink_shape(icon, blade, light, ink)
-	icon.draw_colored_polygon(PackedVector2Array([
-		Vector2(-1, -63), Vector2(-1, 30), Vector2(12, 30), Vector2(10, -45),
-	]), wood)
-	icon.draw_line(Vector2(-1, -58), Vector2(-1, 29), ink, 1.2, true)
-	for h in range(-22, 24, 6):
-		icon.draw_line(Vector2(2, h), Vector2(9, h - 9), ink, .75, true)
-	_armory_ink_shape(icon, PackedVector2Array([
-		Vector2(-22, 25), Vector2(-12, 30), Vector2(12, 30), Vector2(22, 25),
-		Vector2(23, 31), Vector2(13, 37), Vector2(-13, 37), Vector2(-23, 32),
-	]), wood, ink)
-	_armory_ink_shape(icon, PackedVector2Array([
-		Vector2(-5, 36), Vector2(5, 36), Vector2(4, 56), Vector2(7, 61),
-		Vector2(3, 66), Vector2(-4, 65), Vector2(-7, 61), Vector2(-4, 56),
-	]), wood, ink)
-	for h in range(40, 56, 4):
-		icon.draw_line(Vector2(-4, h + 2), Vector2(4, h - 1), light, 1.15, true)
-	icon.draw_set_transform(Vector2.ZERO)
-
-
-func _draw_engraved_bow(icon: Control, ink: Color, wood: Color, light: Color) -> void:
-	icon.draw_set_transform(Vector2.ZERO, -.15)
-	var limbs := PackedVector2Array([
-		Vector2(-30, -57), Vector2(-14, -54), Vector2(4, -42), Vector2(17, -24), Vector2(21, -8),
-		Vector2(20, 10), Vector2(15, 25), Vector2(3, 43), Vector2(-13, 54), Vector2(-29, 57),
-		Vector2(-25, 50), Vector2(-12, 47), Vector2(0, 36), Vector2(10, 22), Vector2(13, 9),
-		Vector2(14, -8), Vector2(9, -23), Vector2(0, -36), Vector2(-14, -48), Vector2(-26, -50),
-	])
-	_armory_ink_shape(icon, limbs, wood, ink)
-	icon.draw_polyline(PackedVector2Array([
-		Vector2(-25, -53), Vector2(-10, -48), Vector2(7, -34), Vector2(14, -21), Vector2(17, -9),
-		Vector2(16, 12), Vector2(10, 27), Vector2(-2, 44), Vector2(-23, 53),
-	]), light, 1.1, true)
-	icon.draw_polyline(PackedVector2Array([Vector2(-26, -54), Vector2(-28, 1), Vector2(-25, 53)]), ink, .9, true)
-	for h in range(-8, 10, 4):
-		icon.draw_line(Vector2(14, h + 1), Vector2(20, h), ink, 1.15, true)
-	icon.draw_line(Vector2(-38, 0), Vector2(36, 1), ink, 1.3, true)
-	_armory_ink_shape(icon, PackedVector2Array([
-		Vector2(30, -5), Vector2(42, 1), Vector2(30, 6), Vector2(32, 1),
-	]), wood, ink)
-	icon.draw_line(Vector2(-37, -4), Vector2(-29, 0), wood, 2, true)
-	icon.draw_line(Vector2(-38, 4), Vector2(-29, 0), wood, 2, true)
-	icon.draw_set_transform(Vector2.ZERO)
-
-
-func _draw_engraved_staff(icon: Control, ink: Color, wood: Color, light: Color) -> void:
-	icon.draw_set_transform(Vector2.ZERO, .38)
-	_armory_ink_shape(icon, PackedVector2Array([
-		Vector2(-4, 64), Vector2(-5, 37), Vector2(-2, 13), Vector2(-5, -10), Vector2(-8, -31),
-		Vector2(-14, -43), Vector2(-12, -50), Vector2(-1, -43), Vector2(4, -25), Vector2(8, -46),
-		Vector2(18, -55), Vector2(23, -50), Vector2(18, -41), Vector2(11, -28), Vector2(6, -11),
-		Vector2(6, 14), Vector2(3, 39), Vector2(2, 62),
-	]), wood, ink)
-	icon.draw_polyline(PackedVector2Array([
-		Vector2(-2, 60), Vector2(-1, 34), Vector2(2, 11), Vector2(0, -12), Vector2(-2, -25),
-	]), light, 1.4, true)
-	for h in range(-14, 11, 4):
-		icon.draw_line(Vector2(-4, h + 3), Vector2(6, h), ink, 1.3, true)
-	_armory_ink_shape(icon, PackedVector2Array([
-		Vector2(1, -58), Vector2(9, -51), Vector2(8, -41), Vector2(3, -35), Vector2(-5, -43), Vector2(-6, -51),
-	]), light, ink)
-	icon.draw_polyline(PackedVector2Array([Vector2(1, -58), Vector2(2, -47), Vector2(3, -35)]), ink, 1, true)
-	icon.draw_set_transform(Vector2.ZERO)
-
-
-func _armory_ink_shape(icon: Control, points: PackedVector2Array, fill: Color, ink: Color) -> void:
-	icon.draw_colored_polygon(points, fill)
-	points.append(points[0])
-	icon.draw_polyline(points, ink, 1.4, true)
+		0: LineArt.weapon_icon(_weapon_stage, weapon, Vector2.ZERO, 1.0, edge, Color("#685b4e"), Color("#ad9b83"))
+		1: LineArt.weapon_icon(_weapon_stage, weapon, Vector2.ZERO, 1.0, edge, wood, Color("#bf8756"))
+		2: LineArt.weapon_icon(_weapon_stage, weapon, Vector2.ZERO, 1.0, edge, wood, Color("#a4b7a2"))
 
 
 func _action(area: Control, key: String, title: String, at: Vector2, dimensions: Vector2, primary: bool,
@@ -538,17 +490,22 @@ func _action(area: Control, key: String, title: String, at: Vector2, dimensions:
 	button.text = title
 	button.position = at
 	button.size = dimensions
-	button.theme_type_variation = &"JourneyCommand"
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_color_override("font_color", PAPER)
-	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_color_override("font_disabled_color", Color("#9b8063"))
-	button.add_theme_stylebox_override("normal", _surface(Color("#5a3b22") if primary else Color("#15100d"),
-		Color("#cb9557") if primary else DIM))
-	button.add_theme_stylebox_override("hover", _surface(Color("#764d2d") if primary else Color("#281c15"), GOLD))
-	button.add_theme_stylebox_override("pressed", _surface(Color("#352217"), GOLD))
-	button.add_theme_stylebox_override("disabled", _surface(Color("#21160f"), Color("#5e4631")))
-	button.add_theme_stylebox_override("focus", _focus_ring())
+	if area == _name_area:
+		button.theme_type_variation = &"FieldPrimary" if primary else &"FieldCommand"
+		button.add_theme_font_size_override("font_size", 17)
+		button.add_theme_stylebox_override("focus", _focus_ring(NAME_ACCENT, 2.0))
+	else:
+		button.theme_type_variation = &"JourneyCommand"
+		button.add_theme_color_override("font_color", PAPER)
+		button.add_theme_color_override("font_hover_color", Color.WHITE)
+		button.add_theme_color_override("font_disabled_color", Color("#9b8063"))
+		button.add_theme_stylebox_override("normal", _surface(Color("#5a3b22") if primary else Color("#15100d"),
+			Color("#cb9557") if primary else DIM))
+		button.add_theme_stylebox_override("hover", _surface(Color("#764d2d") if primary else Color("#281c15"), GOLD))
+		button.add_theme_stylebox_override("pressed", _surface(Color("#352217"), GOLD))
+		button.add_theme_stylebox_override("disabled", _surface(Color("#21160f"), Color("#5e4631")))
+		button.add_theme_stylebox_override("focus", _focus_ring())
 	button.pressed.connect(action)
 	area.add_child(button)
 	return button
@@ -566,10 +523,10 @@ func _label(parent: Control, value: String, at: Vector2, width: float, font_size
 	return label
 
 
-func _focus_ring() -> StyleBoxFlat:
-	var ring := _surface(Color.TRANSPARENT, GOLD)
+func _focus_ring(tint := GOLD, margin := 3.0) -> StyleBoxFlat:
+	var ring := _surface(Color.TRANSPARENT, tint)
 	ring.draw_center = false
-	ring.set_expand_margin_all(3.0)
+	ring.set_expand_margin_all(margin)
 	return ring
 
 

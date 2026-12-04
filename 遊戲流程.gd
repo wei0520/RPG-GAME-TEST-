@@ -3,6 +3,7 @@ extends Control
 const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const Field = preload("res://林地探索.gd")
+const LineArt = preload("res://角色白描.gd")
 const Title = preload("res://主畫面.gd")
 const Creation = preload("res://創角與武器選擇.gd")
 const Tutorial = preload("res://武器教學.gd")
@@ -21,6 +22,21 @@ const RULE := Color("#333333")
 const BRASS := Color("#666666")
 const STEPS := ["creation", "lesson", "forest", "report"]
 const DESIGN_SIZE := Vector2(1280, 720)
+const HUD_MARGIN := 24.0
+const HUD_INSET := 10.0
+const HUD_FILL := Color("#100f0fed")
+const HUD_EDGE := Color("#8a765eab")
+const HUD_ACCENT := Color("#cbb99a")
+const HUD_HEALTH := Color("#bf796f")
+const HUD_MANA := Color("#84a0b6")
+const HUD_CHARGE := Color("#d4bd91")
+const ACTION_BUTTON_SIZE := Vector2(108.0, 31.0)
+const ACTION_GAP := 6.0
+const ACTION_COLUMNS := 3
+const ACTION_WIDTH := 2.0 * HUD_INSET + ACTION_COLUMNS * ACTION_BUTTON_SIZE.x + (ACTION_COLUMNS - 1) * ACTION_GAP
+const ACTION_HINT_TOP := 34.0
+const VITALS_X := 74.0
+const VITALS_WIDTH := 189.0
 
 var screen := ""
 var session_name := "旅人"
@@ -32,10 +48,14 @@ var action_buttons: Array[Button] = []
 var actions: Array[String] = ["", "", "", "", "", ""]
 var objective: Label
 var player_line: Label
+var durability_line: Label
 var charge_line: Label
 var mana_line: Label
 var phase_line: Label
 var choice_time: Label
+var weapon_status: Label
+var field_dock: Panel
+var field_feed: Panel
 var guide: Label
 var notice: Label
 var previous_notice: Label
@@ -106,12 +126,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			_trigger_shortcut("counter")
 		KEY_F:
-			if encounter.can_sheath():
+			if encounter.weapon_drawn:
 				encounter.sheath()
-			elif not encounter.in_battle and not encounter.draw_weapon():
-				_announce("在看得見野狼的位置靠近牠，再舉起武器。")
+			else:
+				_draw_weapon()
 		KEY_E:
-			_try_report()
+			if encounter.quest_ready:
+				_try_report()
+			else:
+				_try_engage_wolf()
 		KEY_SPACE, KEY_ENTER:
 			if encounter.phase == Encounter.Phase.PLACE:
 				var destination := field.preview_destination()
@@ -133,6 +156,21 @@ func _cancel_action() -> void:
 	elif encounter.choosing():
 		encounter.close_choice()
 		_announce("已收手，從目前讀條繼續蓄。")
+
+
+func _draw_weapon() -> void:
+	if not encounter.draw_weapon():
+		_announce(_draw_cooldown_text() + "。")
+
+
+func _try_engage_wolf() -> void:
+	if not encounter.engage_wolf() and encounter.can_engage_wolf():
+		_announce("先按 F 備好武器，再主動接戰。")
+
+
+func _draw_cooldown_text() -> String:
+	var tenths := ceilf((encounter.weapon_draw_cooldown - Encounter.EPS) * 10.0)
+	return "拔武器冷卻 %.1f 秒" % (tenths / 10.0)
 
 
 func _trigger_shortcut(action: String) -> void:
@@ -256,64 +294,126 @@ func show_lesson(reveal_pending: bool = false) -> void:
 
 func start_forest() -> void:
 	encounter = Encounter.new(selected_weapon)
-	var header := _page("forest", "林地委託", "")
-	objective = _text(header, "", Vector2(40, 59), 720, 17, QUIET)
-	field_controls = _text(header, "", Vector2(729, 22), 512, 16, QUIET)
-	field_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_replace_view("forest", Control.new())
 	field = Field.new()
 	field.name = "Battlefield"
 	field.model = encounter
 	field.display_name = session_name
 	field.terrain_clicked.connect(_terrain_clicked)
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	field.offset_left = 38
-	field.offset_right = -38
-	field.offset_top = 89
-	field.offset_bottom = -131
 	view.add_child(field)
+	_backdrop_gradient(Vector2(.5, 0), Vector2(.5, 1),
+		PackedFloat32Array([0.0, .13, .28, .69, .89, 1.0]), PackedColorArray([
+			Color("#0a0a0aa6"), Color("#0a0a0a38"), Color.TRANSPARENT,
+			Color.TRANSPARENT, Color("#0a0a0a71"), Color("#080808e8"),
+		]))
+	_build_combat_vitals()
+	_build_field_objective()
+	_build_field_feed()
+	_build_field_actions()
+	encounter.feedback.connect(_announce)
+	_sync_field()
 
-	var footer := _content_at(Control.PRESET_CENTER_BOTTOM, Rect2(-640, -131, 1280, 131))
-	var feed := _card(footer, Vector2(38, 8), Vector2(1204, 28), INSET)
-	_text(feed, "戰況", Vector2(14, 2), 62, 15, GOLD)
-	notice = _text(feed, "沿著林地找到野狼。", Vector2(72, 2), 592, 15, PAPER)
-	previous_notice = _text(feed, "", Vector2(677, 2), 511, 14, QUIET)
 
-	var dock := _card(footer, Vector2(38, 44), Vector2(1204, 75), PANEL, BRASS)
-	var separator := ColorRect.new()
-	separator.color = RULE
-	separator.position = Vector2(270, 11)
-	separator.size = Vector2(1, 53)
-	separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dock.add_child(separator)
-	player_line = _text(dock, "", Vector2(14, 6), 244, 15, PAPER)
-	player_bar = _bar(dock, Vector2(14, 29), GREEN, 241, 4)
-	charge_line = _text(dock, "", Vector2(14, 37), 244, 15, GREEN)
-	charge_bar = _bar(dock, Vector2(14, 61), GREEN, 241, 6)
-	mana_line = _text(dock, "", Vector2(149, 37), 106, 15, MANA)
-	mana_bar = _bar(dock, Vector2(149, 61), MANA, 106, 6)
-	var uses_mana := encounter.weapon == Encounter.Weapon.STAFF
-	mana_line.visible = uses_mana
-	mana_bar.visible = uses_mana
+func _build_combat_vitals() -> void:
+	var uses_mana := encounter.max_mana > 0.0
+	var profile_size := Vector2(274.0, 114.0 if uses_mana else 101.0)
+	var profile := _card(view, Vector2.ZERO, profile_size, HUD_FILL, HUD_EDGE)
+	profile.name = "PlayerStatus"
+	_place_layout(profile, Control.PRESET_TOP_LEFT, Rect2(Vector2.ZERO, profile_size))
+	var frame := profile.get_theme_stylebox("panel") as StyleBoxFlat
+	frame.set_corner_radius_all(0)
+	frame.corner_radius_bottom_right = 3
+	frame.border_width_top = 0
+	frame.border_width_left = 0
+	var emblem := _card(profile, Vector2(10, 9), Vector2(54, 54), Color("#211e1a"), HUD_EDGE)
+	emblem.name = "CurrentWeapon"
+	var equipped := encounter.weapon
+	emblem.draw.connect(func():
+		var inset := Rect2(Vector2(3, 3), emblem.size - Vector2(6, 6))
+		emblem.draw_rect(inset, Color("#635644"), false, 1.0)
+		LineArt.weapon_icon(emblem, equipped, emblem.size * .5, .34,
+			Color("#eee3cf"), Color("#695a47"), Color("#b9a584"))
+	)
+	var weapon_name := _heading(profile, encounter.weapon_name(), Vector2(8, 64), 58, 14)
+	weapon_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	durability_line = _text(profile, "", Vector2(7, 82), 60, 11, QUIET)
+	durability_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hp_y := 5.0
+	var mana_y := 33.0
+	var charge_y := 61.0 if uses_mana else 33.0
+	player_line = _vital_value(profile, "生命", hp_y)
+	player_bar = _bar(profile, Vector2(VITALS_X, hp_y + 20.0), HUD_HEALTH, VITALS_WIDTH, 6, 1)
+	player_bar.max_value = Encounter.PLAYER_MAX_HP
+	mana_line = null
+	mana_bar = null
 	if uses_mana:
-		charge_bar.size.x = 122.0
+		mana_line = _vital_value(profile, "魔力", mana_y)
+		mana_bar = _bar(profile, Vector2(VITALS_X, mana_y + 20.0), HUD_MANA, VITALS_WIDTH, 5, 1)
+		mana_bar.max_value = encounter.max_mana
+	charge_line = _vital_value(profile, "行動讀條", charge_y)
+	charge_bar = _bar(profile, Vector2(VITALS_X, charge_y + 20.0), HUD_CHARGE, VITALS_WIDTH, 5, 1)
+	charge_bar.max_value = Encounter.MAX_CHARGE
+	weapon_status = _text(profile, "", Vector2(VITALS_X, charge_y + 29.0), VITALS_WIDTH, 12, QUIET)
+	weapon_status.name = "WeaponStatus"
 
-	phase_line = _heading(dock, "", Vector2(289, 5), 142, 19)
-	guide = _text(dock, "", Vector2(435, 8), 548, 15, QUIET)
+
+func _vital_value(parent: Control, caption: String, top: float) -> Label:
+	_text(parent, caption, Vector2(VITALS_X, top), 90, 13, PAPER)
+	var value := _text(parent, "", Vector2(VITALS_X + 92.0, top), VITALS_WIDTH - 92.0, 13, PAPER)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return value
+
+
+func _build_field_objective() -> void:
+	var header := _content_at(Control.PRESET_TOP_RIGHT, Rect2(-444.0 - HUD_MARGIN, HUD_MARGIN, 444, 62))
+	header.name = "FieldObjective"
+	var title := _heading(header, "林地委託", Vector2.ZERO, 444, 24)
+	objective = _text(header, "", Vector2(0, 33), 444, 16, PAPER)
+	for label in [title, objective]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.add_theme_color_override("font_outline_color", Color("#080808bd"))
+		label.add_theme_constant_override("outline_size", 2)
+
+
+func _build_field_feed() -> void:
+	const FEED_WIDTH := 410.0
+	field_feed = _card(view, Vector2.ZERO, Vector2(FEED_WIDTH, 36), Color("#100f0fce"), HUD_EDGE)
+	field_feed.name = "FieldLog"
+	_place_layout(field_feed, Control.PRESET_BOTTOM_LEFT, Rect2(HUD_MARGIN, -HUD_MARGIN - 36, FEED_WIDTH, 36))
+	_text(field_feed, "戰況", Vector2(11, 6), 45, 14, HUD_ACCENT)
+	notice = _text(field_feed, "沿著林地找到野狼。", Vector2(54, 6), FEED_WIDTH - 66, 14, PAPER)
+	previous_notice = _text(field_feed, "", Vector2(54, 28), FEED_WIDTH - 66, 13, QUIET)
+
+
+func _build_field_actions() -> void:
+	field_dock = _card(view, Vector2.ZERO, Vector2(ACTION_WIDTH, 105), HUD_FILL, HUD_EDGE)
+	field_dock.name = "FieldActions"
+	_place_layout(field_dock, Control.PRESET_BOTTOM_RIGHT,
+		Rect2(-ACTION_WIDTH, -105, ACTION_WIDTH, 105))
+	var frame := field_dock.get_theme_stylebox("panel") as StyleBoxFlat
+	frame.set_corner_radius_all(0)
+	frame.corner_radius_top_left = 3
+	frame.border_width_bottom = 0
+	frame.border_width_right = 0
+	phase_line = _heading(field_dock, "", Vector2(HUD_INSET, 5), 192, 19)
+	guide = _text(field_dock, "", Vector2(HUD_INSET, ACTION_HINT_TOP), ACTION_WIDTH - 2.0 * HUD_INSET, 14, PAPER)
 	guide.name = "ActionHint"
-	choice_time = _text(dock, "", Vector2(1040, 7), 146, 15, GOLD)
+	field_controls = _text(field_dock, "", Vector2(HUD_INSET, 55), ACTION_WIDTH - 2.0 * HUD_INSET, 13, QUIET)
+	const CLOCK_WIDTH := 133.0
+	choice_time = _text(field_dock, "", Vector2(ACTION_WIDTH - HUD_INSET - CLOCK_WIDTH, 6), CLOCK_WIDTH, 14, HUD_ACCENT)
 	choice_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	choice_time.name = "ActionClock"
-	choice_bar = _bar(dock, Vector2(1003, 29), GOLD, 183, 3)
+	choice_bar = _bar(field_dock, Vector2(choice_time.position.x, 27), HUD_ACCENT, CLOCK_WIDTH, 2, 1)
 
 	action_buttons.clear()
 	for index in range(6):
-		var button := _button(dock, "", Vector2(289, 34),
-			Vector2(138, 34), func(): _trigger_button(index), "DockButton")
+		var button := _button(field_dock, "", Vector2.ZERO, ACTION_BUTTON_SIZE,
+			func(): _trigger_button(index), "FieldCommand")
 		button.name = "Action%d" % (index + 1)
 		button.focus_mode = Control.FOCUS_NONE
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		action_buttons.push_back(button)
-	encounter.feedback.connect(_announce)
-	_sync_field()
 
 
 func _terrain_clicked(point: Vector2) -> void:
@@ -332,8 +432,10 @@ func _terrain_clicked(point: Vector2) -> void:
 				_try_report()
 			else:
 				encounter.set_free_destination(Arena.CAMP)
-		elif encounter.wolf_is_withdrawn() or point.distance_to(encounter.wolf) > 28.0 or not encounter.draw_weapon():
+		elif point.distance_to(encounter.wolf) > 28.0 or not encounter.can_engage_wolf():
 			encounter.set_free_destination(point)
+		else:
+			_try_engage_wolf()
 	_sync_field()
 
 
@@ -386,17 +488,23 @@ func _sync_field() -> void:
 	var game := encounter
 	if game.phase != Encounter.Phase.PLACE:
 		field.keyboard_destination = Vector2.INF
-	player_line.text = "生命 %s / 100　　耐久 %d / 50" % [Encounter.fmt(game.health), game.durability]
+	player_line.text = "%s / %s" % [Encounter.fmt(game.health), Encounter.fmt(Encounter.PLAYER_MAX_HP)]
 	player_bar.value = game.health
-	var uses_mana := game.weapon == Encounter.Weapon.STAFF
-	charge_line.text = "%s　%s / 100" % ["讀條" if uses_mana else "行動讀條", Encounter.fmt_charge(game.charge)]
+	durability_line.text = "耐久 %d/50" % game.durability
+	charge_line.text = "%s / %s" % [Encounter.fmt_charge(game.charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	charge_bar.value = game.charge
-	if uses_mana:
-		mana_line.text = "魔力 %s/%s" % [Encounter.fmt_charge(game.mana), Encounter.fmt(game.max_mana)]
-		mana_bar.value = game.mana / game.max_mana * 100.0
+	if mana_line != null:
+		mana_line.text = "%s/%s" % [Encounter.fmt_charge(game.mana), Encounter.fmt(game.max_mana)]
+		mana_bar.value = game.mana
+	var draw_cooldown := _draw_cooldown_text() if game.weapon_draw_cooldown > Encounter.EPS else ""
+	weapon_status.visible = not game.defeated
+	weapon_status.text = "%s已備好" % game.weapon_name() if game.weapon_drawn else "武器已收起"
+	if not draw_cooldown.is_empty():
+		weapon_status.text += " · " + draw_cooldown
 	objective.text = "目標　帶著狼牙回營地" if game.quest_ready else "目標　擊倒野狼，帶狼牙回營地"
 	actions.fill("")
 	var disengage_left := game.disengage_time_left()
+	var slow_label := "慢速 %d%%　" % roundi(100.0 * Encounter.CHOICE_RATE)
 	var has_clock := game.in_battle and not game.defeated and (
 		disengage_left > 0.0 or game.counter_left > 0.0 or game.choosing() or game.phase == Encounter.Phase.WALK
 	)
@@ -421,14 +529,16 @@ func _sync_field() -> void:
 		_phase("脫戰中", result + "倒數結束後可自由移動。", "", GREEN)
 		_show_clock(disengage_left, Encounter.DISENGAGE_SECONDS)
 	elif not game.in_battle:
-		var can_draw := game.can_draw_weapon()
-		var hint := "先靠近野狼，走到看得見牠的位置。"
-		if game.wolf_is_withdrawn():
-			hint = "野狼已退開，可繼續探索。按 F 可再次接戰。" if can_draw else "野狼已退開，可繼續探索。"
-		elif can_draw:
-			hint = "點野狼或按 F 舉起%s。" % game.weapon_name()
+		var hint := "野狼已退開。" if game.wolf_is_withdrawn() else ""
+		if game.can_engage_wolf():
+			if game.weapon_drawn:
+				hint = (hint + " " if not hint.is_empty() else "") + "按 E 或點野狼接戰。"
+				_action(1, "engage", "主動接戰 [E]", true, true)
+			else:
+				hint = "先按 F 備武，再按 E 或點野狼接戰。"
+		if game.charge < Encounter.MAX_CHARGE - Encounter.EPS:
+			hint += "　讀條回復中。"
 		_phase("自由探索", hint, "移動　WASD／方向鍵／點地")
-		_action(0, "draw", "拔出大劍 [F]" if game.weapon == Encounter.Weapon.GREATSWORD else "接戰 [F]", can_draw, can_draw)
 	elif game.counter_left > 0.0:
 		_phase("反擊機會", "反擊會解除格擋。" if game.durability > 0 else "耐久不足，無法反擊。",
 			"收手　右鍵／Esc", GOLD)
@@ -436,16 +546,18 @@ func _sync_field() -> void:
 		_action(0, "counter", "反擊 [R]", game.durability > 0 and game.can_counter_reach(), true)
 		_action(1, "no_counter", "收手 [Esc]")
 	elif game.phase == Encounter.Phase.PLACE:
-		_phase("選擇落點", "落點的圓圈是接招射程。預覽依野狼當下位置計算。",
-			"左鍵／空白鍵確認　｜　方向鍵移動準星\n右鍵／Esc 取消", GOLD)
-		_show_clock(game.remaining, Encounter.CHOICE_SECONDS)
+		var hint := "圓圈顯示落點射程，以野狼當前位置預估。" if game.weapon_drawn \
+			else "先選落點，備武後即可接招。"
+		_phase("選擇落點", hint,
+			"左鍵／空白鍵確認　方向鍵移準星　右鍵取消", HUD_ACCENT)
+		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		_action(5, "cancel", "取消 [Esc]")
 	elif game.phase == Encounter.Phase.WALK:
 		_phase("走位中", "已走 %.1f / %.1f 身位　｜　剩 %s 讀條" % [
 			maxf(0.0, game.last_move_distance - game.move_distance_left()),
 			game.last_move_distance, Encounter.fmt_charge(game.charge)
 		], "走位時倒數暫停，野狼照原速行動", GREEN)
-		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, true)
+		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, "暫停　")
 	elif game.phase == Encounter.Phase.FOLLOW:
 		var blocker := game.attack_block_reason()
 		var next := "可接招" if blocker.is_empty() else blocker
@@ -453,7 +565,7 @@ func _sync_field() -> void:
 			game.last_move_distance, Encounter.fmt(game.last_move_cost), Encounter.fmt_charge(game.charge)
 		]
 		_phase("走位到達", "%s　｜　%s" % [trip, next], "收手　右鍵／Esc", GOLD)
-		_show_clock(game.remaining, Encounter.CHOICE_SECONDS)
+		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		_attack_options(true, true)
 		_action(5, "cancel", "收手 [Esc]", true, game.charge < Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS)
 	elif game.phase == Encounter.Phase.AIM:
@@ -464,7 +576,7 @@ func _sync_field() -> void:
 			target = "%s。" % blocker
 		_phase("瞄準・" + game.attack_name(game.heavy), target,
 			"空白鍵出手　右鍵／Esc 收手", GOLD)
-		_show_clock(game.remaining, Encounter.CHOICE_SECONDS)
+		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		for index in range(3):
 			_action(index, "part%d" % index, "%s [%s]" % [Encounter.part_name(index), ["Z", "X", "C"][index]],
 				true, index == game.part)
@@ -480,18 +592,55 @@ func _sync_field() -> void:
 		_phase(heading, _idle_hint(), "", GREEN)
 		_action(0, "move", "走位 [1]", can_act, can_act and not (game.can_attack(false) or game.can_attack(true)))
 		_attack_options(can_act)
-		_action(3, "guard", "%s [4]" % game.defense_name(), game.can_guard())
-		if uses_mana:
-			_action(4, "dodge", "%s [5]" % game.defense_name(true), game.can_guard(true))
-		if game.can_sheath():
-			_action(5, "sheath", "收起武器 [F]")
-	var column := 0
+		if game.weapon_drawn:
+			_action(3, "guard", "%s [4]" % game.defense_name(), game.can_guard())
+			if game.weapon == Encounter.Weapon.STAFF:
+				_action(4, "dodge", "%s [5]" % game.defense_name(true), game.can_guard(true))
+	if game.can_sheath():
+		_action(5, "sheath", "收起武器 [F]")
+	elif not game.weapon_drawn and not game.defeated:
+		var can_draw := game.can_draw_weapon()
+		var label := "拔出大劍 [F]" if game.weapon == Encounter.Weapon.GREATSWORD else "備好%s [F]" % game.weapon_name()
+		var slot := 4 if game.in_battle or game.quest_ready else 0
+		_action(slot, "draw", label, can_draw, can_draw, draw_cooldown)
+	_layout_field_hud()
+
+
+func _layout_field_hud() -> void:
+	guide.visible = not guide.text.is_empty()
+	field_controls.visible = not field_controls.text.is_empty()
+	var buttons_top := _stack_hud_text(guide, ACTION_HINT_TOP)
+	buttons_top = _stack_hud_text(field_controls, buttons_top + 2.0)
+	var available: Array[Button] = []
 	for index in range(actions.size()):
 		var button := action_buttons[index]
 		button.visible = not actions[index].is_empty()
 		if button.visible:
-			button.position.x = 289 + column * 148
-			column += 1
+			available.append(button)
+	var rows := ceili(float(available.size()) / ACTION_COLUMNS)
+	if rows > 0:
+		buttons_top += ACTION_GAP
+		for index in range(available.size()):
+			var row := floori(float(index) / ACTION_COLUMNS)
+			var count_in_row := mini(ACTION_COLUMNS, available.size() - row * ACTION_COLUMNS)
+			var column := ACTION_COLUMNS - count_in_row + index % ACTION_COLUMNS
+			available[index].position = Vector2(HUD_INSET + column * (ACTION_BUTTON_SIZE.x + ACTION_GAP),
+				buttons_top + row * (ACTION_BUTTON_SIZE.y + ACTION_GAP))
+	var controls_height := rows * ACTION_BUTTON_SIZE.y + maxi(0, rows - 1) * ACTION_GAP
+	field_dock.offset_top = -buttons_top - controls_height - HUD_INSET
+
+	previous_notice.visible = (encounter.in_battle or encounter.quest_ready) and not previous_notice.text.is_empty()
+	var feed_bottom := _stack_hud_text(notice, 6.0)
+	feed_bottom = _stack_hud_text(previous_notice, feed_bottom + 3.0)
+	field_feed.offset_top = -HUD_MARGIN - feed_bottom - 6.0
+
+
+func _stack_hud_text(label: Label, top: float) -> float:
+	if not label.visible:
+		return top
+	label.position.y = top
+	label.size.y = label.get_combined_minimum_size().y
+	return top + label.size.y
 
 
 func _phase(heading: String, hint: String, controls: String, color: Color = PAPER) -> void:
@@ -501,8 +650,8 @@ func _phase(heading: String, hint: String, controls: String, color: Color = PAPE
 	field_controls.text = controls
 
 
-func _show_clock(left: float, full: float, held: bool = false) -> void:
-	choice_time.text = ("暫停 " if held else "") + "%.1f 秒" % left
+func _show_clock(left: float, full: float, prefix := "") -> void:
+	choice_time.text = prefix + "%.1f 秒" % left
 	choice_bar.value = 100.0 * left / full
 
 
@@ -518,14 +667,18 @@ func _idle_hint() -> String:
 	if game.guard_left > 0.0:
 		return "%s還剩 %.1f 戰鬥秒。" % [game.defense_name(game.guard_mode == Encounter.Defense.DODGE), game.guard_left]
 	if game.ready():
+		if not game.weapon_drawn:
+			return "可以走位。攻擊或防禦前，先按 F 備好武器。"
 		if game.weapon == Encounter.Weapon.BOW and game.snipe_cooldown > Encounter.EPS:
 			return "狙擊冷卻 %.1f 秒。%s" % [game.snipe_cooldown,
 				"可普通射擊。" if game.can_attack(false) else game.attack_block_reason(false) + "。"]
-		return "可走位、攻擊或防禦。" if game.can_attack(false) or game.can_attack(true) else "%s。仍可走位或防禦。" % game.attack_block_reason()
+		return "" if game.can_attack(false) or game.can_attack(true) else "%s。仍可走位或防禦。" % game.attack_block_reason()
 	return "讀條蓄滿後可以再次行動。"
 
 
 func _attack_options(can_act: bool, after_walk := false) -> void:
+	if not encounter.weapon_drawn:
+		return
 	for special: bool in [false, true]:
 		if not encounter.has_attack(special):
 			continue
@@ -541,7 +694,7 @@ func _action(index: int, action: String, label: String, enabled: bool = true, pr
 	button.text = label
 	button.disabled = not enabled
 	button.tooltip_text = hint
-	button.theme_type_variation = &"DockPrimary" if primary and enabled else &"DockButton"
+	button.theme_type_variation = &"FieldPrimary" if primary and enabled else &"FieldCommand"
 
 
 func _trigger_button(index: int) -> void:
@@ -549,8 +702,9 @@ func _trigger_button(index: int) -> void:
 		return
 	match actions[index]:
 		"report": _try_report()
-		"draw": encounter.draw_weapon()
+		"draw": _draw_weapon()
 		"sheath": encounter.sheath()
+		"engage": _try_engage_wolf()
 		"move": encounter.choose_move()
 		"normal": encounter.choose_attack(false)
 		"heavy": encounter.choose_attack(true)
@@ -568,11 +722,6 @@ func _trigger_button(index: int) -> void:
 
 func _page(key: String, title: String, subtitle: String) -> Control:
 	_replace_view(key, Control.new())
-	if key == "forest":
-		var header := _content_at(Control.PRESET_CENTER_TOP, Rect2(-640, 0, 1280, 89))
-		_heading(header, title, Vector2(38, 9), 680, 34)
-		_divider(header, Vector2(38, 82), 1204)
-		return header
 	_scenic_backdrop()
 	var content := _content_at(Control.PRESET_CENTER, Rect2(-DESIGN_SIZE * .5, DESIGN_SIZE))
 	_heading(content, title, Vector2(38, 16), 752, 37)
@@ -743,7 +892,7 @@ func _divider(parent: Control, at: Vector2, width: float) -> void:
 	parent.add_child(rule)
 
 
-func _bar(parent: Control, at: Vector2, tint: Color, width: float, height: float) -> ProgressBar:
+func _bar(parent: Control, at: Vector2, tint: Color, width: float, height: float, radius := 4) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.position = at
 	bar.show_percentage = false
@@ -753,7 +902,7 @@ func _bar(parent: Control, at: Vector2, tint: Color, width: float, height: float
 	var fill := _box(tint)
 	for style in [track, fill]:
 		style.set_content_margin_all(0)
-		style.set_corner_radius_all(4)
+		style.set_corner_radius_all(radius)
 	bar.add_theme_stylebox_override("background", track)
 	bar.add_theme_stylebox_override("fill", fill)
 	parent.add_child(bar)
@@ -769,6 +918,14 @@ func _box(fill: Color, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
 	style.set_corner_radius_all(5)
 	style.content_margin_left = 9.0
 	style.content_margin_right = 9.0
+	return style
+
+
+func _field_command_surface(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := _box(fill, border)
+	style.set_corner_radius_all(2)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
 	return style
 
 
@@ -813,6 +970,16 @@ func _make_theme() -> Theme:
 	interface.set_stylebox("normal", "DockPrimary", _box(Color("#191919"), Color("#e7e7e7")))
 	interface.set_stylebox("hover", "DockPrimary", _box(Color("#303030"), Color.WHITE))
 	interface.set_stylebox("pressed", "DockPrimary", _box(Color("#282828"), Color.WHITE))
+	interface.set_type_variation("FieldCommand", "JourneyCommand")
+	interface.set_font_size("font_size", "FieldCommand", 15)
+	interface.set_color("font_color", "FieldCommand", Color("#e8e0d3"))
+	interface.set_stylebox("normal", "FieldCommand", _field_command_surface(Color("#191714"), Color("#625445")))
+	interface.set_stylebox("hover", "FieldCommand", _field_command_surface(Color("#2c261d"), HUD_ACCENT))
+	interface.set_stylebox("pressed", "FieldCommand", _field_command_surface(Color("#211c16"), Color("#ab9679")))
+	interface.set_stylebox("disabled", "FieldCommand", _field_command_surface(Color("#141310"), Color("#3f3830")))
+	interface.set_type_variation("FieldPrimary", "FieldCommand")
+	interface.set_stylebox("normal", "FieldPrimary", _field_command_surface(Color("#282015"), Color("#ad9272")))
+	interface.set_stylebox("hover", "FieldPrimary", _field_command_surface(Color("#352a1d"), HUD_ACCENT))
 	var ring := _box(Color.TRANSPARENT, GOLD)
 	ring.draw_center = false
 	interface.set_stylebox("focus", "Button", ring)

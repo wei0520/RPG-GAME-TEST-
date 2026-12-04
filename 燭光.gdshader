@@ -4,6 +4,7 @@ render_mode unshaded;
 uniform float aspect_ratio = 1.77778;
 uniform float ignition : hint_range(0.0, 1.0) = 0.0;
 uniform float descent : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D landscape_ink : source_color, filter_linear, repeat_disable;
 
 float ellipse(vec2 p, vec2 radius) {
 	return 1.0 - smoothstep(0.93, 1.04, length(p / radius));
@@ -122,5 +123,16 @@ void fragment() {
 		color += vec3(0.85, 0.34, 0.078) * spark * sin(rise * PI) * light * (1.0 - descent * 0.65);
 	}
 
+	float brightness = dot(color, vec3(0.2126, 0.7152, 0.0722));
+	color = mix(vec3(brightness), color, 0.19 + 0.43 * flame);
+	vec2 texture_size = vec2(textureSize(landscape_ink, 0));
+	float landscape_aspect = max(1.0, texture_size.x) / max(1.0, texture_size.y);
+	vec2 image_span = min(vec2(1.0), vec2(aspect_ratio / landscape_aspect, landscape_aspect / aspect_ratio));
+	vec3 landscape = texture(landscape_ink, vec2(0.5) + (UV - vec2(0.5)) * image_span).rgb;
+	float ink = dot(landscape, vec3(0.2126, 0.7152, 0.0722));
+	vec2 vignette = (UV - vec2(0.5, 0.43)) * vec2(0.91 * aspect_ratio, 1.25);
+	float fade_in = smoothstep(0.46, 1.0, descent) * exposure;
+	float wash = exp(-dot(vignette, vignette) * 3.5) * fade_in * (0.009 + ink * 0.11);
+	color += vec3(wash);
 	COLOR = vec4(max(color, vec3(0.0)), 1.0);
 }
