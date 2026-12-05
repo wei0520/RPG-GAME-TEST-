@@ -5,11 +5,13 @@ signal finished
 const BurningStreet = preload("res://素材/序章/門框外的火街（夜色）.jpg")
 const WoodpileGap = preload("res://素材/序章/柴堆縫隙（夜色）.jpg")
 const NightSound = preload("res://素材/序章/夜火與哭聲.ogg")
+const Footsteps = preload("res://素材/序章/腳步接近.ogg")
 const Firelight = preload("res://開場火光.gdshader")
 const DARK_HOLD := 3.8
 const STREET_END := 15.8
 const SCREAMS_CUE := Vector2(20.2, 23.1)
 const FOOTSTEPS_CUE := Vector2(23.45, 25.7)
+const FOOTSTEPS_START := 22.4
 const CAPTION_FADE := .42
 const HIDING_START := 26.35
 const HIDING_END := 30.65
@@ -26,6 +28,8 @@ var _caption: Label
 var _skip: Button
 var _blackout: ColorRect
 var _sound: AudioStreamPlayer
+var _footsteps: AudioStreamPlayer
+var _footsteps_played := false
 
 
 func _ready() -> void:
@@ -70,6 +74,13 @@ func _ready() -> void:
 	_sound.stream = NightSound
 	add_child(_sound)
 	_sound.play()
+
+	_footsteps = AudioStreamPlayer.new()
+	_footsteps.name = "Footsteps"
+	_footsteps.stream = Footsteps
+	_footsteps.volume_db = -2.0
+	add_child(_footsteps)
+
 	_update_frame()
 
 
@@ -96,6 +107,9 @@ func _update_frame() -> void:
 	_update_caption()
 	var sound_fade := 1.0 - smoothstep(HIDING_END - FINAL_FADE, HIDING_END, _elapsed)
 	_sound.volume_db = linear_to_db(maxf(.0001, sound_fade))
+	if not _footsteps_played and _elapsed >= FOOTSTEPS_START:
+		_footsteps_played = true
+		_footsteps.play()
 	var skip_alpha := maxf(_opacity_between(DARK_HOLD + .7, STREET_END - 1.8, .75, .22),
 		_opacity_between(HIDING_START + .55, DURATION - 1.45, .55, .24))
 	_skip.modulate.a = skip_alpha * .78
@@ -152,6 +166,8 @@ func _skip_story() -> void:
 	var fade := create_tween().set_parallel(true)
 	fade.tween_property(_blackout, "color:a", 1.0, .42)
 	fade.tween_property(_sound, "volume_db", -42.0, .42)
+	if _footsteps.playing:
+		fade.tween_property(_footsteps, "volume_db", -42.0, .42)
 	fade.chain().tween_callback(_complete)
 
 
@@ -159,5 +175,6 @@ func _complete() -> void:
 	set_process(false)
 	set_process_unhandled_key_input(false)
 	_sound.stop()
+	_footsteps.stop()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	finished.emit()
