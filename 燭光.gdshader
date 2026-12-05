@@ -4,6 +4,7 @@ render_mode unshaded;
 uniform float aspect_ratio = 1.77778;
 uniform float ignition : hint_range(0.0, 1.0) = 0.0;
 uniform float descent : hint_range(0.0, 1.0) = 0.0;
+uniform float gust : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D landscape_ink : source_color, filter_linear, repeat_disable;
 
 float ellipse(vec2 p, vec2 radius) {
@@ -98,9 +99,11 @@ void fragment() {
 
 	float growth = smoothstep(0.277, 0.77, ignition);
 	float flame_height = (0.082 + 0.007 * sin(TIME * 14.0) + 0.004 * sin(TIME * 22.0)) * (0.11 + 0.89 * growth);
+	flame_height *= mix(1.0, 0.54, gust);
 	float t = clamp((0.008 - p.y) / flame_height, 0.0, 1.0);
 	float breath = sin(ignition * 48.0) * growth * (1.0 - growth);
-	float bend = (0.009 * sin(TIME * 7.0) + 0.013 * sin(TIME * 3.3 + 1.1) + 0.015 * breath) * t * t;
+	float bend = (0.009 * sin(TIME * 7.0) + 0.013 * sin(TIME * 3.3 + 1.1) + 0.015 * breath
+		+ gust * (0.115 + sin(TIME * 21.0) * 0.021)) * t * t;
 	float width = 0.018 * (0.26 + 0.74 * growth + breath * 0.16) * pow(max(0.0, sin(pow(t, 0.66) * PI)), 0.72);
 	float edge = abs(p.x - bend) - width;
 	float flame = (1.0 - smoothstep(-0.0010, 0.0024, edge)) * smoothstep(0.004, 0.06, t) *

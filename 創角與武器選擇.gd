@@ -6,6 +6,12 @@ signal back_requested
 const Candle = preload("res://燭光.gdshader")
 const LineArt = preload("res://角色白描.gd")
 const Landscape = preload("res://素材/河谷遠景.png")
+const OpeningStory = preload("res://開場劇情.gd")
+const CandleBlow = preload("res://素材/序章/吹熄蠟燭.wav")
+# 從吹熄蠟燭.wav 量得的起聲、音量峰值與收尾位置。
+const PUFF_ONSET := .120
+const PUFF_PEAK := .203
+const PUFF_TAIL := .278
 const PAPER := Color("#f2e2c5")
 const GOLD := Color("#e3b776")
 const MUTED := Color("#b9a48b")
@@ -49,9 +55,15 @@ var _name_back: Button
 var _weapon_back: Button
 var _name_area: Control
 var _weapon_area: Control
+var _story_seen := false
+var _candle_breath: AudioStreamPlayer
+var _candle_strip: Node2D
+var _breath_time := 0.0
+var _output_latency := 0.0
 
 
 func _ready() -> void:
+	set_process(false)
 	var backdrop := ColorRect.new()
 	backdrop.name = "CandleScene"
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -313,7 +325,43 @@ func _confirm_name() -> void:
 	tear.parallel().tween_property(first, "modulate:a", 0.0, .40).set_delay(.17)
 	tear.parallel().tween_property(second, "modulate:a", 0.0, .32).set_delay(.25)
 	tear.tween_callback(strip.queue_free)
-	tear.tween_callback(_reveal_weapon_page)
+	tear.tween_callback(_show_story)
+	if not _story_seen:
+		_blow_out_candle(strip)
+
+
+func _blow_out_candle(strip: Node2D) -> void:
+	_candle_strip = strip
+	_candle_breath = AudioStreamPlayer.new()
+	_candle_breath.name = "CandleBreath"
+	_candle_breath.stream = CandleBlow
+	_candle_breath.finished.connect(_finish_candle_breath, CONNECT_ONE_SHOT)
+	add_child(_candle_breath)
+	_breath_time = 0.0
+	_output_latency = AudioServer.get_output_latency()
+	_candle_breath.play()
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	var time := _candle_breath.get_playback_position() + AudioServer.get_time_since_last_mix() - _output_latency
+	_breath_time = maxf(_breath_time, time)
+	_animate_candle_breath(_breath_time)
+
+
+func _animate_candle_breath(time: float) -> void:
+	_set_gust(smoothstep(PUFF_ONSET, PUFF_PEAK, time))
+	_set_light(1.0 - smoothstep(PUFF_PEAK - .024, PUFF_TAIL, time))
+	if is_instance_valid(_candle_strip):
+		_candle_strip.modulate.a = 1.0 - smoothstep(PUFF_ONSET, PUFF_TAIL, time)
+
+
+func _finish_candle_breath() -> void:
+	set_process(false)
+	_animate_candle_breath(PUFF_TAIL)
+	_candle_breath.queue_free()
+	_candle_breath = null
+	_candle_strip = null
 
 
 func _fold_tear_piece(piece: Polygon2D, hinge: Vector2, angle: float) -> void:
@@ -369,6 +417,27 @@ func _draw_name_etching(canvas: CanvasItem, bounds: Rect2) -> void:
 		var x := bounds.position.x + 12.0 + fposmod(index * 91.0, bounds.size.x - 25.0)
 		var y := bounds.position.y + (8.0 if index % 2 == 0 else bounds.size.y - 9.0)
 		canvas.draw_line(Vector2(x, y), Vector2(x + 8.0 + index % 4 * 2.0, y + .4), Color(NAME_ACCENT, .11), .75, true)
+
+
+func _show_story() -> void:
+	if _story_seen:
+		_reveal_weapon_page()
+		return
+	var story := OpeningStory.new()
+	story.name = "OpeningStory"
+	story.finished.connect(_leave_story.bind(story), CONNECT_ONE_SHOT)
+	add_child(story)
+	story.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _leave_story(story: Control) -> void:
+	_story_seen = true
+	_set_gust(0.0)
+	_set_light(1.0)
+	_reveal_weapon_page()
+	var dissolve := create_tween().set_trans(Tween.TRANS_SINE)
+	dissolve.tween_property(story, "modulate:a", 0.0, .75)
+	dissolve.tween_callback(story.queue_free)
 
 
 func _reveal_weapon_page() -> void:
@@ -449,6 +518,10 @@ func _return_to_name() -> void:
 
 func _set_light(value: float) -> void:
 	_candle.set_shader_parameter("ignition", value)
+
+
+func _set_gust(value: float) -> void:
+	_candle.set_shader_parameter("gust", value)
 
 
 func _set_descent(value: float) -> void:
