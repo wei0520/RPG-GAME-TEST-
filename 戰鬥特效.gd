@@ -67,7 +67,7 @@ static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2) ->
 		return
 	if damage > 0.0:
 		var text_anchor := Arena.forward_limit(landing, landing + heading * Arena.UNIT) if kind == "heavy" else landing
-		_readout(canvas, text_anchor, "−" + Encounter.fmt(damage), text_tint, readout_age, bounds,
+		_readout(canvas, text_anchor, "−" + Encounter.fmt_skill_value(damage), text_tint, readout_age, bounds,
 			25 if kind == "heavy" else 20, heading)
 	elif kind == "miss" or kind.ends_with("_miss"):
 		_readout(canvas, landing, "落空", DUST, readout_age, bounds, 17, heading)

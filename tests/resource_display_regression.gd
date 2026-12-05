@@ -3,6 +3,7 @@ extends SceneTree
 const Game = preload("res://遊戲流程.gd")
 const GameScene = preload("res://遊戲主場景.tscn")
 const Encounter = preload("res://戰鬥與讀條.gd")
+const Gear = preload("res://裝備配置.gd")
 const Lesson = preload("res://武器教學.gd")
 const Arena = preload("res://戰場座標與路徑.gd")
 
@@ -74,6 +75,10 @@ func _run() -> void:
 	lesson._prepare_aim_lesson(true)
 	_expect(lesson._subtext.text.contains("12 點魔法傷害"), "Tutorial shows the magic bolt description")
 	_test_magic_bolt_skill_hud(game)
+	_test_physical_damage_hud(game)
+	_test_weapon_affixes(game)
+	await _test_equipment_controls(game)
+	_test_inventory(game)
 
 	for failure in failures:
 		push_error(failure)
@@ -102,10 +107,10 @@ func _test_magic_bolt_skill_hud(game: Game) -> void:
 	game._trigger_shortcut("part0")
 	_expect(game.guide.text.contains("命中預估・防禦前　9.18 點魔法傷害"), "Aim shows charge and range adjusted damage")
 	_expect(not game.guide.text.contains("讀條倍率"), "Details start collapsed")
-	game._trigger_shortcut("magic_bolt_details")
+	game._trigger_shortcut("damage_details")
 	_expect(game.guide.text.contains("讀條倍率（0.5 ＋ 70 ÷ 200）→ 85%") and game.guide.text.contains("距離 4 身位　×90%"),
 		"Expanded details show the charge and distance multipliers")
-	game._trigger_shortcut("magic_bolt_details")
+	game._trigger_shortcut("damage_details")
 	_expect(not game.guide.text.contains("讀條倍率"), "Damage details can be closed")
 
 	var wolf_position := player.wolf
@@ -120,6 +125,236 @@ func _test_magic_bolt_skill_hud(game: Game) -> void:
 	game._trigger_shortcut("strike")
 	_expect(is_equal_approx(wolf_health_before - player.wolf_health, 9.18),
 		"The aim preview matches a landed bolt")
+	_expect(game.notice.text.contains("傷害 9.18"), "Attack feedback retains the precision of the estimate")
+
+
+func _test_physical_damage_hud(game: Game) -> void:
+	var trials := [
+		{ "weapon": Encounter.Weapon.GREATSWORD, "special": false, "distance": 1.0, "charge": 100.0, "damage": 10.8 },
+		{ "weapon": Encounter.Weapon.GREATSWORD, "special": true, "distance": 1.3, "charge": 70.0, "damage": 13.6 },
+		{ "weapon": Encounter.Weapon.BOW, "special": false, "distance": 3.5, "charge": 100.0, "damage": 7.65 },
+		{ "weapon": Encounter.Weapon.BOW, "special": true, "distance": 4.8, "charge": 100.0, "damage": 12.35 },
+	]
+	for trial: Dictionary in trials:
+		game.selected_weapon = trial.weapon
+		game.start_forest()
+		var player := game.encounter
+		player.player = Vector2(680.0, 350.0)
+		player.wolf = player.player + Vector2(float(trial.distance) * Arena.UNIT, 0.0)
+		game._draw_weapon()
+		game._try_engage_wolf()
+		player.charge = trial.charge
+		if player.charge < Encounter.MAX_CHARGE:
+			player.phase = Encounter.Phase.FOLLOW
+			player.remaining = Encounter.CHOICE_SECONDS
+		game._sync_field()
+		game._trigger_shortcut("heavy" if trial.special else "normal")
+		game._trigger_shortcut("part0")
+		var attack := player.attack_name(trial.special)
+		var expected := Encounter.fmt_skill_value(trial.damage)
+		_expect(game.guide.text.contains("%s 點物理傷害" % expected), "%s shows adjusted damage" % attack)
+		_expect(not game.guide.text.contains("招式基礎傷害"), "%s starts with details collapsed" % attack)
+		game._trigger_shortcut("damage_details")
+		_expect(game.guide.text.contains("招式基礎傷害") and game.guide.text.contains("距離"), "%s explains damage" % attack)
+		player._rng.seed = 51
+		var health_before := player.wolf_health
+		game._trigger_shortcut("strike")
+		_expect(is_equal_approx(health_before - player.wolf_health, trial.damage), "%s preview matches the hit" % attack)
+		_expect(game.notice.text.contains("傷害 %s" % expected), "%s feedback matches the preview" % attack)
+
+	var player := game.encounter
+	player.counter_left = 1.0
+	game._sync_field()
+	_expect(game.action_buttons[0].disabled, "Counterattack still requires ordinary bow range")
+	player.wolf = player.player + Vector2(3.5 * Arena.UNIT, 0.0)
+	game._sync_field()
+	_expect(game.guide.text.contains("命中預估　7 點") and not game.action_buttons[0].disabled,
+		"Counterattack previews 70 percent of starter bow panel attack")
+	var health_before := player.wolf_health
+	game._trigger_shortcut("counter")
+	_expect(is_equal_approx(health_before - player.wolf_health, 7.0), "Counterattack matches its estimate at zero charge")
+
+
+func _test_weapon_affixes(game: Game) -> void:
+	var cases := [
+		{ "weapon": Encounter.Weapon.GREATSWORD, "label": "武器物攻", "bonus": "+5", "physical": "8.58（+7.36）", "magic": "8.97（+2.6）" },
+		{ "weapon": Encounter.Weapon.BOW, "label": "武器物攻", "bonus": "+3", "physical": "8.58（+5.36）", "magic": "8.97（+2.6）" },
+		{ "weapon": Encounter.Weapon.STAFF, "label": "武器魔攻", "bonus": "+5", "physical": "8.58（+2.36）", "magic": "8.97（+7.6）" },
+	]
+	for test: Dictionary in cases:
+		game.selected_weapon = test.weapon
+		game.start_forest()
+		var player := game.encounter
+		_expect(player.loadout.bag_used() == 0, "The starter backpack is empty")
+		for cell in range(Gear.Slot.HEAD, Gear.BAG_START):
+			_expect(player.loadout.item_at(cell) == null, "Only the chosen weapon is equipped at the start")
+		player.strength_points = 12
+		player.intelligence_points = 12
+		player.equipment_strength_bonus = 3.0
+		player.equipment_intelligence_bonus = 4.0
+		player.equipment_physical_attack += 2.0
+		player.equipment_magic_attack += 2.0
+		player.durability = 37
+		game._toggle_inventory()
+		var inventory := game._inventory
+		_expect(inventory._detail_stats.text.contains("%s　%s" % [test.label, test.bonus]),
+			"Starter %s shows its own attack bonus with attribute points and extra equipment attack" % player.weapon_name())
+		_expect(inventory._profile_values[&"physical"].text == test.physical
+			and inventory._profile_values[&"magic"].text == test.magic,
+			"The character column separates invested attack from direct and attribute-derived equipment bonuses")
+		_expect(inventory._profile_values[&"strength"].text == "14.16（+3）"
+			and inventory._profile_values[&"intelligence"].text == "14.16（+4）",
+			"Strength and intelligence also separate their equipment bonuses")
+		_expect(inventory._detail_stats.text.contains("武器耐久　37 / 50"), "The equipped weapon displays its current durability")
+		player.health = 63.5
+		player.charge = 55.5
+		if player.weapon == Encounter.Weapon.STAFF:
+			player.mana = 33.79
+		game._sync_field()
+		var mana_expected := "33.7 / 40" if player.weapon == Encounter.Weapon.STAFF else "0 / 0"
+		_expect(inventory._profile_values[&"health"].text == "63.5 / 100"
+			and inventory._profile_values[&"mana"].text == mana_expected
+			and inventory._profile_values[&"charge"].text == "55.5 / 100"
+			and inventory._profile_values[&"durability"].text == "37 / 50",
+			"The open character column updates HP, MP, action and durability")
+
+
+func _test_equipment_controls(game: Game) -> void:
+	game.selected_weapon = Encounter.Weapon.GREATSWORD
+	game.start_forest()
+	var player := game.encounter
+	var loadout := player.loadout
+	var staff_loadout := Encounter.new(Encounter.Weapon.STAFF).loadout
+	var carried_staff := loadout.store(staff_loadout.item_at(Gear.Slot.WEAPON))
+	var carried_vest := loadout.store(Gear.Item.new("測試護甲", Gear.Slot.TORSO, {Gear.Stat.MAX_HEALTH: 6.0}))
+	var carried_ring := loadout.store(Gear.Item.new("測試戒指一", Gear.Slot.RING_ONE, {Gear.Stat.STRENGTH: 2.0}))
+	var other_ring := loadout.store(Gear.Item.new("測試戒指二", Gear.Slot.RING_ONE, {Gear.Stat.MAX_HEALTH: 3.0}))
+	game._toggle_inventory()
+	await process_frame
+	var inventory := game._inventory
+	_expect(inventory._cells.size() == Gear.BAG_START + 10, "The backpack has ten cells")
+	_expect(carried_staff >= 0 and carried_vest >= 0 and carried_ring >= 0 and other_ring >= 0,
+		"The backpack accepts weapons, clothing and accessories")
+	if carried_staff < 0 or carried_vest < 0 or carried_ring < 0 or other_ring < 0:
+		return
+	player.health = 80.0
+	player.durability = 31
+	player.weapon_draw_cooldown = 4.0
+	_double_click(inventory._cells[carried_vest])
+	_expect(loadout.item_at(Gear.Slot.TORSO) != null and loadout.item_at(carried_vest) == null,
+		"Double-clicking a vest equips it")
+	_expect(is_equal_approx(player.max_health, 106.0) and is_equal_approx(player.health, 84.8),
+		"Clothing changes maximum HP while keeping the current health percentage")
+	_expect(inventory._profile_values[&"health"].text == "84.8 / 106（+6）",
+		"The equipment contribution appears beside the actual maximum HP")
+	await _drag_item(inventory._cells[carried_ring], inventory._cells[Gear.Slot.RING_TWO])
+	_expect(loadout.item_at(Gear.Slot.RING_TWO) != null and player.equipment_strength_bonus == 2.0,
+		"Dragging a ring to either ring slot applies its bonus")
+	_double_click(inventory._cells[other_ring])
+	_expect(loadout.item_at(Gear.Slot.RING_ONE) != null and loadout.item_at(Gear.Slot.RING_TWO) != null,
+		"Double-clicking the other ring fills the free slot")
+	await _drag_item(inventory._cells[Gear.Slot.TORSO], inventory._cells[Gear.Slot.WEAPON])
+	_expect(loadout.item_at(Gear.Slot.TORSO) != null and player.weapon == Encounter.Weapon.GREATSWORD,
+		"An incompatible drag leaves both equipment slots intact")
+	await _drag_item(inventory._cells[carried_staff], inventory._figure)
+	_expect(player.weapon == Encounter.Weapon.STAFF and game._mana_row.visible and game._weapon_label.text == "法杖",
+		"Dropping a staff on the figure equips it and updates the field HUD")
+	_expect(player.max_mana == 40.0 and player.weapon_draw_cooldown == 4.0 and not player.weapon_drawn,
+		"Switching weapons activates their combat resources and preserves draw cooldown")
+	player.mana = 17.0
+	_double_click(inventory._cells[carried_staff])
+	_expect(player.weapon == Encounter.Weapon.GREATSWORD and player.durability == 31 and not game._mana_row.visible,
+		"The swapped weapon retains its individual durability")
+	_double_click(inventory._cells[carried_staff])
+	_expect(player.weapon == Encounter.Weapon.STAFF and player.mana == 17.0, "Swapping a staff cannot refill mana")
+	var freed_cell := loadout.first_bag_space()
+	_double_click(inventory._cells[Gear.Slot.WEAPON])
+	_expect(not player.has_weapon() and player.durability == 0 and not player.draw_weapon()
+		and not player.has_attack(true) and loadout.item_at(freed_cell) != null,
+		"Removing the weapon leaves a functional unarmed state")
+	_double_click(inventory._cells[freed_cell])
+	_expect(player.weapon == Encounter.Weapon.STAFF and player.mana == 17.0, "Re-equipping a weapon restores its state")
+	for cell in range(Gear.BAG_START, Gear.CELL_COUNT):
+		if loadout.item_at(cell) == null:
+			loadout.store(Gear.Item.new("備用兜帽", Gear.Slot.HEAD))
+	inventory._refresh()
+	_double_click(inventory._cells[Gear.Slot.TORSO])
+	_expect(loadout.item_at(Gear.Slot.TORSO) != null and loadout.bag_used() == 10,
+		"A full backpack prevents removing equipment without losing items")
+	player._enter_battle(false)
+	_expect(not player.move_equipment(carried_staff, Gear.Slot.WEAPON), "Equipment changes are blocked during combat")
+
+
+func _double_click(control: Control) -> void:
+	var at := control.get_global_rect().get_center()
+	_mouse_motion(at)
+	_mouse_button(at, true)
+	_mouse_button(at, false)
+	_mouse_button(at, true, true)
+	_mouse_button(at, false)
+
+
+func _drag_item(source: Control, target: Control) -> void:
+	var from := source.get_global_rect().get_center()
+	var to := target.get_global_rect().get_center()
+	var step := from.direction_to(to) * 16.0
+	_mouse_motion(from)
+	_mouse_button(from, true)
+	_mouse_motion(from + step, step, MOUSE_BUTTON_MASK_LEFT)
+	_expect(root.gui_is_dragging(), "Moving a pressed item starts a native drag")
+	_mouse_motion(to, to - from - step, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_mouse_button(to, false)
+	await process_frame
+
+
+func _mouse_motion(at: Vector2, delta := Vector2.ZERO, mask := 0) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	event.relative = delta
+	event.button_mask = mask
+	root.push_input(event, true)
+
+
+func _mouse_button(at: Vector2, pressed: bool, double_click := false) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.global_position = at
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	event.pressed = pressed
+	event.double_click = double_click
+	root.push_input(event, true)
+
+
+func _test_inventory(game: Game) -> void:
+	game.selected_weapon = Encounter.Weapon.STAFF
+	game.start_forest()
+	var player := game.encounter
+	_expect(game.view.find_child("FieldObjective", true, false) == null, "The field has no top-right objective overlay")
+	game._toggle_inventory()
+	_expect(game._inventory.visible and not game._inventory._quest.text.contains("狼牙 ×1"),
+		"Inventory shows equipped gear before any quest item is earned")
+	for key in [&"strength", &"vitality", &"agility", &"intelligence", &"spirit"]:
+		_expect(game._inventory._profile_values[key].text == "1", "Each starting attribute displays one: %s" % key)
+	_expect(game._inventory._detail_title.text == "新手法杖" and game._inventory._detail_stats.text.contains("武器耐久　50 / 50"),
+		"Inventory shows the selected weapon and actual durability")
+	game._terrain_clicked(player.player - Vector2(50, 0))
+	_expect(player.current_route().is_empty(), "An open inventory prevents clicks from moving the player")
+	player._enter_battle(false)
+	game._sync_field()
+	_expect(not game._inventory.visible and game._inventory_button.disabled,
+		"Entering combat closes the inventory immediately")
+	player._damage_wolf(Encounter.WOLF_MAX_HP, "magic_bolt", "魔力彈", "身體")
+	player.step(Encounter.DISENGAGE_SECONDS)
+	game._sync_field()
+	game._toggle_inventory()
+	_expect(game._inventory._quest.text.contains("狼牙 ×1"), "A defeated wolf grants one quest tooth after disengagement")
+	game._toggle_inventory()
+	player.player = Arena.CAMP
+	game._try_report()
+	_expect(game.screen == "report" and not player.quest_ready, "Turning the quest in consumes the item")
 
 
 func _has_label(view: Control, text: String) -> bool:

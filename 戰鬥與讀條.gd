@@ -4,8 +4,12 @@ signal feedback(message: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
 const Arena = preload("res://戰場座標與路徑.gd")
+const Gear = preload("res://裝備配置.gd")
 const PLAYER_MAX_HP := 100.0
 const WOLF_MAX_HP := 75.0
+const MAX_DURABILITY := 50
+const STARTING_ATTRIBUTE := 1.0
+const STARTING_MANA := 40.0
 const PLAYER_MOVE_SPEED := 2.5 * Arena.UNIT
 const WOLF_MOVE_SPEED := 3.0 * Arena.UNIT
 const WOLF_CLEARANCE := 0.72 * Arena.UNIT
@@ -41,17 +45,20 @@ const TIME_EPS := 0.00001
 enum Phase { IDLE, PLACE, WALK, FOLLOW, AIM }
 enum Wolf { ROAM, WATCH, ALERT, HOSTILE, RETREAT, DOWN }
 enum Parts { BODY, HEAD, LEGS }
-enum Weapon { GREATSWORD, BOW, STAFF }
+enum Weapon { GREATSWORD, BOW, STAFF, UNARMED }
 enum Defense { BLOCK, DODGE, WARD }
 
-var weapon: Weapon
+const WEAPON_NAMES := ["大劍", "弓", "法杖", "徒手"]
+
+var loadout := Gear.new()
+var weapon := Weapon.UNARMED
 var strength_points := 0
 var intelligence_points := 0
 var equipment_strength_bonus := 0.0
 var equipment_intelligence_bonus := 0.0
 var equipment_physical_attack := 0.0
 var equipment_magic_attack := 0.0
-var agility := 1.0
+var agility := STARTING_ATTRIBUTE
 var move_talent_multiplier := 1.0
 var max_mana := 0.0
 var mana := 0.0
@@ -63,7 +70,14 @@ var health := max_health
 var wolf_health := WOLF_MAX_HP
 var charge := MAX_CHARGE
 var wolf_charge := 0.0
-var durability := 50
+var durability: int:
+	get:
+		var item := loadout.item_at(Gear.Slot.WEAPON)
+		return item.durability if item != null else 0
+	set(value):
+		var item := loadout.item_at(Gear.Slot.WEAPON)
+		if item != null:
+			item.durability = value
 var weapon_drawn := false
 var weapon_draw_cooldown := 0.0
 var in_battle := false
@@ -91,6 +105,8 @@ var _rng := RandomNumberGenerator.new()
 var _recharge := BASE_RECHARGE_SECONDS
 var _guard_hit := false
 var _mana_recovery_time := 0.0
+var _stored_mana := STARTING_MANA
+var _stored_mana_limit := STARTING_MANA
 var _battle_exit := -1.0
 var _player_route := PackedVector2Array()
 var _walk_remaining := 0.0
@@ -107,17 +123,54 @@ var _ambushed := false
 
 
 func _init(equipped: Weapon = Weapon.GREATSWORD) -> void:
-	weapon = equipped
-	match weapon:
-		Weapon.GREATSWORD:
-			equipment_physical_attack = 5.0
-		Weapon.BOW:
-			equipment_physical_attack = 3.0
-		Weapon.STAFF:
-			equipment_magic_attack = 5.0
-			max_mana = 40.0
-			mana = max_mana
+	if equipped != Weapon.UNARMED:
+		move_equipment(loadout.store(_starter_weapon(equipped)), Gear.Slot.WEAPON)
 	_rng.randomize()
+
+
+func _starter_weapon(kind: Weapon) -> Gear.Item:
+	var stat := Gear.Stat.MAGIC_ATTACK if kind == Weapon.STAFF else Gear.Stat.PHYSICAL_ATTACK
+	var bonus := 3.0 if kind == Weapon.BOW else 5.0
+	return Gear.Item.new("新手" + WEAPON_NAMES[kind], Gear.Slot.WEAPON, {stat: bonus}, kind, MAX_DURABILITY)
+
+
+func can_move_equipment(source: int, target: int) -> bool:
+	return not defeated and not in_battle and loadout.can_move(source, target)
+
+
+func move_equipment(source: int, target: int) -> bool:
+	if not can_move_equipment(source, target):
+		return false
+	var previous := loadout.equipped_stats()
+	var last_weapon := loadout.item_at(Gear.Slot.WEAPON)
+	loadout.move(source, target)
+	var current := loadout.equipped_stats()
+	equipment_physical_attack += current.get(Gear.Stat.PHYSICAL_ATTACK, 0.0) - previous.get(Gear.Stat.PHYSICAL_ATTACK, 0.0)
+	equipment_magic_attack += current.get(Gear.Stat.MAGIC_ATTACK, 0.0) - previous.get(Gear.Stat.MAGIC_ATTACK, 0.0)
+	equipment_strength_bonus += current.get(Gear.Stat.STRENGTH, 0.0) - previous.get(Gear.Stat.STRENGTH, 0.0)
+	equipment_intelligence_bonus += current.get(Gear.Stat.INTELLIGENCE, 0.0) - previous.get(Gear.Stat.INTELLIGENCE, 0.0)
+	var health_bonus: float = current.get(Gear.Stat.MAX_HEALTH, 0.0) - previous.get(Gear.Stat.MAX_HEALTH, 0.0)
+	if not is_zero_approx(health_bonus):
+		var health_fraction := health / max_health
+		max_health += health_bonus
+		health = health_fraction * max_health
+	var next_weapon := loadout.item_at(Gear.Slot.WEAPON)
+	if next_weapon != last_weapon:
+		_change_weapon(next_weapon.weapon_id as Weapon if next_weapon != null else Weapon.UNARMED)
+	return true
+
+
+func _change_weapon(next: Weapon) -> void:
+	if weapon == Weapon.STAFF and next != Weapon.STAFF:
+		_stored_mana = mana
+		_stored_mana_limit = max_mana
+		mana = 0.0
+		max_mana = 0.0
+	elif weapon != Weapon.STAFF and next == Weapon.STAFF:
+		max_mana = _stored_mana_limit
+		mana = _stored_mana
+	weapon = next
+	weapon_drawn = false
 
 
 static func effective_investment(points: int) -> float:
@@ -125,14 +178,20 @@ static func effective_investment(points: int) -> float:
 	return invested * (1.0 + 0.5 * invested / (50.0 + invested))
 
 
+func base_physical_attack() -> float:
+	return 7.0 + 0.12 * effective_investment(strength_points)
+
+
 func panel_physical_attack() -> float:
-	var strength_above_start := effective_investment(strength_points) + equipment_strength_bonus
-	return 7.0 + 0.12 * strength_above_start + equipment_physical_attack
+	return base_physical_attack() + 0.12 * equipment_strength_bonus + equipment_physical_attack
+
+
+func base_magic_attack() -> float:
+	return 7.0 + 0.15 * effective_investment(intelligence_points)
 
 
 func panel_magic_attack() -> float:
-	var intelligence_above_start := effective_investment(intelligence_points) + equipment_intelligence_bonus
-	return 7.0 + 0.15 * intelligence_above_start + equipment_magic_attack
+	return base_magic_attack() + 0.15 * equipment_intelligence_bonus + equipment_magic_attack
 
 
 func magic_bolt_description() -> String:
@@ -140,11 +199,15 @@ func magic_bolt_description() -> String:
 
 
 func weapon_name() -> String:
-	return ["大劍", "弓", "法杖"][weapon]
+	return WEAPON_NAMES[weapon]
+
+
+func has_weapon() -> bool:
+	return weapon != Weapon.UNARMED
 
 
 func has_attack(use_heavy: bool) -> bool:
-	return weapon != Weapon.STAFF or use_heavy
+	return has_weapon() and (weapon != Weapon.STAFF or use_heavy)
 
 
 func attack_name(use_heavy: bool) -> String:
@@ -153,6 +216,8 @@ func attack_name(use_heavy: bool) -> String:
 			return "狙擊" if use_heavy else "普通射擊"
 		Weapon.STAFF:
 			return "魔力彈" if use_heavy else ""
+		Weapon.UNARMED:
+			return ""
 		_:
 			return "重擊" if use_heavy else "普通攻擊"
 
@@ -169,6 +234,8 @@ func attack_range(use_heavy: Variant = null) -> float:
 			return SNIPE_RANGE if _uses_special(use_heavy) else BOW_RANGE
 		Weapon.STAFF:
 			return MAGIC_RANGE
+		Weapon.UNARMED:
+			return 0.0
 		_:
 			return SWORD_RANGE
 
@@ -221,7 +288,7 @@ func wolf_is_withdrawn() -> bool:
 
 
 func can_draw_weapon() -> bool:
-	return not weapon_drawn and not defeated and weapon_draw_cooldown <= EPS
+	return has_weapon() and not weapon_drawn and not defeated and weapon_draw_cooldown <= EPS
 
 
 func draw_weapon() -> bool:
@@ -298,7 +365,7 @@ func walk_free(direction: Vector2, delta: float) -> void:
 
 func set_free_destination(goal: Vector2) -> void:
 	if not in_battle and not defeated:
-		_player_route = plan_path(goal)
+		_player_route = PackedVector2Array() if goal.is_equal_approx(player) else plan_path(goal)
 
 
 func plan_path(goal: Vector2) -> PackedVector2Array:
@@ -390,6 +457,8 @@ func attack_block_reason_at(origin: Vector2, available_charge: float, use_heavy:
 		return "正在脫戰"
 	if wolf_health <= 0.0:
 		return "野狼已倒下"
+	if not has_weapon():
+		return "需要先裝備武器"
 	if not weapon_drawn:
 		return "按 F 備好武器"
 	if durability <= 0:
@@ -442,7 +511,7 @@ func finish_attack() -> bool:
 	var hit := _hit_part(selected, heavy)
 	var action := attack_name(heavy)
 	var effect := _attack_effect(heavy)
-	var damage := _attack_damage(heavy)
+	var damage := attack_damage_at(find_distance(), charge, heavy)
 	var knockback := weapon == Weapon.GREATSWORD and heavy
 	_recharge = 6.0 if knockback else BASE_RECHARGE_SECONDS
 	if weapon == Weapon.BOW and heavy:
@@ -477,38 +546,52 @@ func _attack_effect(use_heavy: bool) -> String:
 			return "heavy" if use_heavy else "attack"
 
 
-func _attack_damage(use_heavy: bool) -> float:
-	var distance := find_distance()
+func attack_base_damage(use_heavy: bool) -> float:
+	match weapon:
+		Weapon.BOW:
+			return 13.0 if use_heavy else 9.0
+		Weapon.STAFF:
+			return panel_magic_attack()
+		Weapon.UNARMED:
+			return 0.0
+		_:
+			return 16.0 if use_heavy else 12.0
+
+
+func attack_damage_at(distance: float, available_charge: float, use_heavy: bool) -> float:
+	return attack_base_damage(use_heavy) * _charge_damage_multiplier(available_charge, use_heavy) \
+		* _distance_damage_multiplier(distance, use_heavy)
+
+
+func attack_damage_details(distance: float, available_charge: float, use_heavy: bool) -> String:
+	var base := fmt_skill_value(attack_base_damage(use_heavy))
+	var details := "面板魔攻 %s × 100%%" % base if weapon == Weapon.STAFF else "招式基礎傷害 %s" % base
+	if _scales_with_charge(use_heavy):
+		details += "\n讀條倍率（0.5 ＋ %s ÷ 200）→ %s%%" % [
+			fmt_skill_value(available_charge), fmt_skill_value(_charge_damage_multiplier(available_charge, use_heavy) * 100.0)
+		]
+	return details + "\n距離 %s 身位　×%s%%" % [
+		fmt_skill_value(distance), fmt_skill_value(_distance_damage_multiplier(distance, use_heavy) * 100.0)]
+
+
+func _scales_with_charge(use_heavy: bool) -> bool:
+	return weapon == Weapon.STAFF or (weapon == Weapon.GREATSWORD and use_heavy)
+
+
+func _charge_damage_multiplier(available_charge: float, use_heavy: bool) -> float:
+	return 0.5 + available_charge / 200.0 if _scales_with_charge(use_heavy) else 1.0
+
+
+func _distance_damage_multiplier(distance: float, use_heavy: bool) -> float:
 	match weapon:
 		Weapon.BOW:
 			if use_heavy:
-				return 13.0 * (0.95 if distance > 4.5 + EPS else 1.0)
-			return 9.0 * (0.85 if distance > 3.0 + EPS else 1.0)
+				return 0.95 if distance > 4.5 + EPS else 1.0
+			return 0.85 if distance > 3.0 + EPS else 1.0
 		Weapon.STAFF:
-			return magic_bolt_damage(distance)
+			return MAGIC_BOLT_LONG_RANGE_MULTIPLIER if distance > MAGIC_BOLT_FULL_DAMAGE_RANGE + EPS else 1.0
 		_:
-			var damage := 16.0 * _charge_damage_multiplier() if use_heavy else 12.0
-			return damage * (0.9 if distance <= 1.1 + EPS else 1.0)
-
-
-func magic_bolt_damage(distance: float) -> float:
-	return panel_magic_attack() * _charge_damage_multiplier() * _magic_bolt_distance_multiplier(distance)
-
-
-func magic_bolt_damage_details(distance: float) -> String:
-	return "面板魔攻 %s × 100%%\n讀條倍率（0.5 ＋ %s ÷ 200）→ %s%%\n距離 %s 身位　×%s%%" % [
-		fmt_skill_value(panel_magic_attack()), fmt_skill_value(charge),
-		fmt_skill_value(_charge_damage_multiplier() * 100.0), fmt_skill_value(distance),
-		fmt_skill_value(_magic_bolt_distance_multiplier(distance) * 100.0)
-	]
-
-
-func _charge_damage_multiplier() -> float:
-	return 0.5 + charge / 200.0
-
-
-func _magic_bolt_distance_multiplier(distance: float) -> float:
-	return MAGIC_BOLT_LONG_RANGE_MULTIPLIER if distance > MAGIC_BOLT_FULL_DAMAGE_RANGE + EPS else 1.0
+			return 0.9 if distance <= 1.1 + EPS else 1.0
 
 
 func _hit_part(selected: int, use_heavy: bool) -> int:
@@ -579,6 +662,11 @@ func end_counter() -> void:
 	counter_left = 0.0
 
 
+func counter_damage() -> float:
+	var base_attack := panel_magic_attack() if weapon == Weapon.STAFF else panel_physical_attack()
+	return base_attack * COUNTER_DAMAGE_RATE
+
+
 func counterattack() -> bool:
 	if counter_left <= EPS or durability <= 0 or not can_counter_reach():
 		return false
@@ -588,8 +676,7 @@ func counterattack() -> bool:
 	_recharge = BASE_RECHARGE_SECONDS
 	durability -= 1
 	var location := part_name(_rng.randi_range(0, 2))
-	var base_attack := panel_magic_attack() if weapon == Weapon.STAFF else panel_physical_attack()
-	var damage := base_attack * COUNTER_DAMAGE_RATE
+	var damage := counter_damage()
 	match weapon:
 		Weapon.BOW:
 			_damage_wolf(damage, "bow_shot", "反擊射擊", location)
@@ -928,9 +1015,10 @@ func _reset_wolf() -> void:
 func _damage_wolf(amount: float, kind: String, action: String, location: String, aimed_location: String = "") -> void:
 	wolf_health = maxf(0.0, wolf_health - amount)
 	lost_target = 0.0
-	var result := "%s命中%s，傷害 %s。" % [action, location, fmt(amount)]
+	var displayed_damage := fmt_skill_value(amount)
+	var result := "%s命中%s，傷害 %s。" % [action, location, displayed_damage]
 	if not aimed_location.is_empty():
-		result = "%s偏離%s，命中%s，傷害 %s。" % [action, aimed_location, location, fmt(amount)]
+		result = "%s偏離%s，命中%s，傷害 %s。" % [action, aimed_location, location, displayed_damage]
 	feedback.emit(result)
 	impact.emit(kind, player, wolf, amount)
 	if wolf_health <= 0.0:
@@ -951,15 +1039,16 @@ func _hurt_player(amount: float, kind: String) -> void:
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
 		_defeat_player()
-	var action := "承受 %s 點傷害。" % fmt(amount)
+	var displayed_damage := fmt_skill_value(amount)
+	var action := "承受 %s 點傷害。" % displayed_damage
 	if kind == "blocked":
-		action = "格擋成功，承受 %s 點傷害。" % fmt(amount)
+		action = "格擋成功，承受 %s 點傷害。" % displayed_damage
 	elif kind == "ward_hit":
-		action = "魔力防禦減輕傷害，承受 %s 點傷害。" % fmt(amount)
+		action = "魔力防禦減輕傷害，承受 %s 點傷害。" % displayed_damage
 	elif kind == "dodge_fail":
-		action = "閃避失敗，承受 %s 點傷害。" % fmt(amount)
+		action = "閃避失敗，承受 %s 點傷害。" % displayed_damage
 	elif kind == "bleed":
-		action = "流血扣除 %s 點生命。" % fmt(amount)
+		action = "流血扣除 %s 點生命。" % displayed_damage
 	feedback.emit(action)
 	impact.emit(kind, wolf, player, amount)
 

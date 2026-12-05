@@ -23,6 +23,8 @@ const MANA_TINT := Color("#cccccc")
 const PAPER := Color("#eeeeee")
 const QUIET := Color("#a4a4a4")
 const LANDMARK := Color("#454545")
+const GUIDE_ACCENT := Color("#e2ca9e")
+const GUIDE_EDGE := Color("#685a43")
 const TARGET_PART_Y := [-6.0, -44.0, 25.0]
 
 enum Phase {
@@ -101,7 +103,8 @@ func _ready() -> void:
 	_build_review()
 	var title := _label("%s練習場" % _practice.weapon_name(), Vector2(47, 14), 550, 34)
 	title.theme_type_variation = &"JourneyHeading"
-	_instruction = _label("", Vector2(48, 64), 590, 22)
+	_instruction = _label("", Vector2(48, 62), 590, 24)
+	_instruction.name = "LessonInstruction"
 	_instruction.theme_type_variation = &"JourneyHeading"
 	var names := ["移動", "走位", "攻擊", "防禦"]
 	for i in range(4):
@@ -119,14 +122,22 @@ func _ready() -> void:
 	_meter.add_theme_stylebox_override("fill", _bar_style(MOSS))
 	add_child(_meter)
 	_meter.size = Vector2(185, 5)
+	_meter.draw.connect(func():
+		if phase >= Phase.MOVE_READY and phase <= Phase.MOVE_RECOVER:
+			var x := _meter.size.x * Encounter.MIN_FOLLOW_CHARGE / Encounter.MAX_CHARGE
+			_meter.draw_line(Vector2(x, -3), Vector2(x, 8), GUIDE_ACCENT, 1.0)
+	)
 	if weapon == Encounter.Weapon.STAFF:
 		_mana_label = _label("", Vector2(58, 637), 193, 16, MANA_TINT)
 	_time_label = _label("", Vector2(58, 666), 193, 15, QUIET)
-	_subtext = _label("", Vector2(270, 589), 599, 17, PAPER)
+	_subtext = _label("", Vector2(270, 622), 599, 17, PAPER)
+	_subtext.name = "LessonControls"
 	_subtext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail = _label("", Vector2(270, 615), 599, 16, Color("#c5c5c5"))
+	_detail = _label("", Vector2(270, 651), 599, 15, Color("#bdb8ad"))
+	_detail.name = "LessonRule"
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_result = _label("", Vector2(270, 667), 599, 16, MOSS)
+	_result = _label("", Vector2(270, 590), 599, 20, GUIDE_ACCENT)
+	_result.name = "LessonStatus"
 	_result.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var back := _button("LessonBack", "‹　返回創角", Vector2(1123, 25), Vector2(119, 40),
 		func(): back_requested.emit())
@@ -519,8 +530,9 @@ func _refresh() -> void:
 	var stage := 0 if phase == Phase.FREE else 1 if phase <= Phase.MOVE_RECOVER else \
 		2 if phase <= Phase.AIM_RESULT else 3
 	for i in range(_steps.size()):
-		_steps[i].modulate = GOLD if i == stage else MOSS if i < stage else QUIET
+		_steps[i].modulate = GUIDE_ACCENT if i == stage else MOSS if i < stage else QUIET
 	_refresh_charge()
+	_meter.queue_redraw()
 	if _mana_label != null:
 		_mana_label.text = "魔力  %s／%s MP" % [
 			Encounter.fmt_available_points(_practice.mana), Encounter.fmt(_practice.max_mana)
@@ -548,14 +560,14 @@ func _refresh() -> void:
 	var opening_attack := _practice.attack_name(weapon == Encounter.Weapon.STAFF)
 	match phase:
 		Phase.FREE:
-			_help("白圈是練習起點。", "先走到練習起點",
-				"用 WASD 或方向鍵移動，也可以左鍵點地。",
-				"探索時可以直接移動。接戰後，行動讀條滿 100 才能開始走位、攻擊或防禦。")
+			_help("靠近地上的白圈", "前往練習起點",
+				"左鍵點白圈，或用 WASD／方向鍵走過去。",
+				"探索時可以自由走動。接戰後，先蓄滿 100 讀條才能開始一般行動。")
 		Phase.MOVE_READY:
 			var remaining_charge := Encounter.MAX_CHARGE - _practice.player_move_cost_per_unit()
-			_help("走 1 身位，讀條會從 100 扣到 %s。" % Encounter.fmt(remaining_charge),
-				"用行動讀條走一身位", "按 1 開始走位，試著選右側白圈。",
-				"實戰一進入選擇，戰場慢到 %d%%，敵人仍在行動。你有 %s 秒決定。演練可慢慢選。" % [
+			_help("走 1 身位　100 → %s 讀條" % Encounter.fmt(remaining_charge),
+				"試一次戰鬥中的走位", "按 1 開始選點，再選右側白圈。",
+				"實戰選點時，戰場慢到 %d%%，你有 %s 秒決定。練習可以慢慢看。" % [
 					roundi(100.0 * Encounter.CHOICE_RATE), Encounter.fmt(Encounter.CHOICE_SECONDS)])
 			_act("LessonMove", "選擇走位 [1]")
 		Phase.MOVE_PICK:
@@ -570,14 +582,14 @@ func _refresh() -> void:
 				next = "讀條不足以走到這裡"
 			elif projected >= Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS:
 				next = "可接%s" % opening_attack
-			_help("%s　｜　%s 身位・耗 %s・剩 %s" % [
+			_help("%s　｜　%s 身位　耗 %s　剩 %s" % [
 				next, Encounter.fmt(amount), Encounter.fmt(cost), Encounter.fmt_charge(projected)
-			], "選擇落點", "左鍵點落點，或用方向鍵移準星再按空白鍵。",
-				"看預覽的距離、花費和剩餘讀條。想接招至少留 %s 點。按 Esc 或右鍵可取消，讀條照舊。" % minimum)
+			], "先看落點，再決定要走多遠", "點地確認，或用方向鍵移準星後按空白鍵。",
+				"到位至少留 %s 讀條才可能接招。按 Esc 可取消這次選點。" % minimum)
 			_act("LessonConfirmMove", "確認落點 [空白鍵]", cost > charge + Encounter.EPS or too_close)
 		Phase.MOVE_WALK:
-			_help("", "沿虛線走到落點", "讀條隨行走距離扣除。抵達後再決定是否接招。",
-				"選擇倒數暫停，敵人恢復原速。")
+			_help("", "角色正在走向落點", "讀條按實際走過的距離扣除。",
+				"腳步移動時，操作倒數暫停，敵人照常行動。")
 			_show_walk_cost()
 		Phase.MOVE_RESULT:
 			_help("走了 %s 身位    耗 %s    剩 %s" % [
@@ -585,7 +597,7 @@ func _refresh() -> void:
 			], "走位後接一招" if _can_follow() else "讀條不足，還不能接招",
 				"按空白鍵接%s，或按 Esc 收手並保留讀條。" % opening_attack if _can_follow()
 					else "按空白鍵收手續蓄，或按 1 重走。",
-				"走位時，實戰倒數暫停，敵人恢復原速。抵達後接續原有倒數。\n接招須有 %s 點讀條，目標在射程內且路線暢通。" % minimum)
+				"實戰抵達後接著使用剩餘時間。接招需至少 %s 讀條，目標也要在射程內。" % minimum)
 			_act("LessonNext", "接%s [空白鍵]" % opening_attack if _can_follow() else "收手續蓄 [空白鍵]")
 			_alternate.text = "收手續蓄 [Esc]"
 			_alternate.disabled = false
@@ -595,9 +607,9 @@ func _refresh() -> void:
 		Phase.MOVE_RECOVER:
 			var full := charge >= Encounter.MAX_CHARGE
 			var saved := Encounter.fmt_charge(Encounter.MAX_CHARGE - _cost)
-			_help("讀條從 %s 點開始續蓄。" % saved, "收手，保留讀條",
+			_help("保留 %s 點，蓄到 100" % saved, "收手後，準備下一次行動",
 				"讀條已滿，按空白鍵繼續。" if full else "稍等讀條蓄滿，才能開始下一個行動。",
-				"當敵人快要出手，可以走位後先收手，提早蓄到 100，留給接下來的防禦。")
+				"敵人快出手時，收手可保留讀條，提高下一次及時防禦的機會。")
 			_act("LessonNext", "練習攻擊 [空白鍵]", not full)
 		Phase.AIM_READY, Phase.AIM_PICK, Phase.AIM_CONFIRM, Phase.AIM_RESULT:
 			_refresh_aim()
@@ -627,16 +639,18 @@ func _refresh_aim() -> void:
 			], "練習%s" % attack, details, note)
 			_act("LessonHeavy" if signature else "LessonNormal", "%s [%d]" % [attack, 3 if signature else 2])
 		Phase.AIM_PICK:
-			_help("%s準備中。選好部位後，再決定是否出手。" % attack,
-				"選擇瞄準部位", "左鍵點木靶，或按 Z 選身體、X 選頭部、C 選腿部。",
-				"實戰從走位接瞄準時，沿用同一個倒數。按 Esc 或右鍵收手，讀條從現值續蓄。")
+			_help("%s　等待選擇部位" % attack,
+				"選一個要打的部位", "點木靶，或按 Z 身體、X 頭部、C 腿部。",
+				"走位後接瞄準會沿用剩餘倒數。按 Esc 收手可保留讀條。")
 		Phase.AIM_CONFIRM:
 			var name := Encounter.part_name(selected_part)
+			var distance := player.distance_to(_dummy) / Arena.UNIT
+			var expected_damage := Encounter.fmt_skill_value(_practice.attack_damage_at(distance, charge, signature))
 			var note := "實戰倒數歸零時，若已瞄準且目標仍可攻擊，就會自動出手。"
 			if weapon != Encounter.Weapon.GREATSWORD:
 				note = "這招可能打偏到別處或落空。\n實戰倒數歸零時，若已瞄準且仍可攻擊，就會自動出手。"
-			_help("已選中%s。Esc 或右鍵可收手。" % name, "%s已瞄準%s" % [attack, name],
-				"按空白鍵出手，或再點其他部位調整瞄準。", note)
+			_help("%s　命中預估 %s 點" % [name, expected_damage], "%s已瞄準%s" % [attack, name],
+				"按空白鍵出手。想改部位時，再點木靶或按部位鍵。", note)
 			_act("LessonConfirm", "出手 [空白鍵]")
 		Phase.AIM_RESULT:
 			var status := _strike_feedback if not _strike_feedback.is_empty() else "%s已出手。" % attack
@@ -644,8 +658,8 @@ func _refresh_aim() -> void:
 			var details := "出手後讀條歸零，接著開始重新蓄條。"
 			if weapon == Encounter.Weapon.STAFF:
 				details = "這發消耗 %s MP，讀條也用完了。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
-			_help(status, "查看%s的結果" % attack, details,
-				"實戰要等到讀條滿 100 才能再走位或防禦。進下一項練習時，會先替你補滿。")
+			_help(status, "看命中結果與消耗", details,
+				"實戰蓄到 100 才能開始下一次走位或防禦。下一項練習會先補滿讀條。")
 			_act("LessonNext", "練習%s [空白鍵]" % next)
 			_show_review(attack + ("命中" if damage > 0.0 else "落空"),
 				"瞄準　%s" % Encounter.part_name(selected_part), "實際結果\n" + status,
@@ -663,13 +677,14 @@ func _refresh_defense() -> void:
 				note = "魔力防禦消耗 %s MP，維持 %s 秒。也可等閃避亮起後按 5，有效 %s 秒。" % [
 					Encounter.fmt(Encounter.WARD_COST), Encounter.fmt(Encounter.WARD_DURATION),
 					Encounter.fmt(Encounter.DODGE_DURATION)]
-			_help("防禦要有 100 點讀條，戰場維持原速。", "練習%s" % defense, details, note)
+			_help("防禦起手需要 100 讀條", "看清楚木靶即將出手的時刻", details, note)
 			_act("LessonTestGuard", "開始練習 [空白鍵]")
 		Phase.GUARD_TELL:
 			var raised := _practice.guard_left > 0.0
 			var available := _can_start_defense(false)
 			var instruction := "防禦中" if raised else "現在按 4 %s" % defense if available else "等防禦指令亮起"
-			var details := "在木靶倒數結束前發動%s。" % defense if available else "太早發動的話，防禦可能在攻擊到達前結束。"
+			var details := "趁木靶的指令亮起，在出手前發動%s。" % defense if available \
+				else "看木靶頭上的倒數。防禦太早開始，可能在出手前到期。"
 			if raised:
 				details = "已發動%s，等木靶出手後查看結果。" % _practice.defense_name(_practice.guard_mode == Encounter.Defense.DODGE)
 			elif weapon == Encounter.Weapon.STAFF:
@@ -679,15 +694,14 @@ func _refresh_defense() -> void:
 				details = "剛才按得太早。等指令亮起，再按 %d。" % _early_defense_key
 			var status := "木靶剩 %.1f 秒　｜　防禦剩 %.1f 秒" % [_practice.windup, _practice.guard_left] \
 				if raised else "木靶將在 %.1f 秒後出手。" % _practice.windup
-			_help(status, instruction, details,
-				"防禦時戰場照原速行動。讓敵人在防禦的有效時間內打中你。")
+			_help(status, instruction, details, "敵人命中時，防禦仍有效才會進入判定。")
 			_act("LessonGuard", "%s [4]" % defense, not available)
 		Phase.GUARD_RESULT:
 			_show_defense_result()
 
 
 func _show_defense_result() -> void:
-	var damage_text := "承受 %s 點傷害" % Encounter.fmt(damage)
+	var damage_text := "承受 %s 點傷害" % Encounter.fmt_skill_value(damage)
 	var heading := "沒有發動防禦"
 	var timing := "尚未啟動\n木靶出手時，防禦的有效時間還沒有開始。"
 	if _early_defense_key != 0:
@@ -726,8 +740,8 @@ func _build_review() -> void:
 	_review.name = "LessonCloseup"
 	_review.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("#141414f5")
-	plate.border_color = Color("#686868")
+	plate.bg_color = Color("#181614f5")
+	plate.border_color = GUIDE_EDGE
 	plate.set_corner_radius_all(4)
 	plate.set_border_width_all(1)
 	_review.add_theme_stylebox_override("panel", plate)
@@ -736,12 +750,13 @@ func _build_review() -> void:
 	_review.size = REVIEW.size
 	_review_title = _label("", Vector2(25, 19), 413, 31, PAPER, _review)
 	_review_title.theme_type_variation = &"JourneyHeading"
-	_review_summary = _label("", Vector2(26, 65), 411, 21, PAPER, _review)
+	_review_summary = _label("", Vector2(26, 65), 411, 23, GUIDE_ACCENT, _review)
 	_review_context = _label("", Vector2(26, 121), 411, 18, Color("#d7d7d7"), _review)
 	_review_outcome = _label("", Vector2(26, 217), 411, 18, Color("#e6e6e6"), _review)
 	_review_context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_review_outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_review.draw.connect(func():
+		_review.draw_line(Vector2(25, 10), Vector2(138, 10), GUIDE_ACCENT, 2.0)
 		for y: float in [110.0, 205.0]:
 			_review.draw_line(Vector2(26, y), Vector2(437, y), RULE))
 	_review.hide()
@@ -757,6 +772,8 @@ func _show_review(heading: String, summary: String, context: String, outcome: St
 func _help(status: String, instruction: String, details: String, note: String) -> void:
 	_result.text = status
 	_instruction.text = instruction
+	_subtext.position.y = 601.0 if status.is_empty() else 622.0
+	_detail.position.y = 635.0 if status.is_empty() else 651.0
 	_subtext.text = details
 	_detail.text = note
 
@@ -812,27 +829,29 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), INK)
 	draw_rect(FIELD, GROUND)
 	draw_rect(FIELD, RULE, false, 1.0)
-	draw_rect(ACTION_BAR, Color("#111111"))
-	draw_line(ACTION_BAR.position, Vector2(ACTION_BAR.end.x, ACTION_BAR.position.y), RULE)
+	draw_rect(ACTION_BAR, Color("#151412"))
+	draw_line(ACTION_BAR.position, Vector2(ACTION_BAR.end.x, ACTION_BAR.position.y), GUIDE_EDGE)
 	for x: float in [253.0, 880.0]:
 		draw_line(Vector2(x, 592), Vector2(x, 686), RULE)
 	for i in range(_steps.size()):
 		var center := Vector2(709.5 + i * 103, 68)
-		var active := _steps[i].modulate == GOLD
+		var active := _steps[i].modulate == GUIDE_ACCENT
+		if active:
+			draw_rect(Rect2(center + Vector2(-44, -42), Vector2(88, 42)), Color("#211d17"))
 		draw_line(center - Vector2(42, 0), center + Vector2(42, 0),
-			GOLD if active else RULE, 2.0 if active else 1.0)
+			GUIDE_ACCENT if active else RULE, 2.0 if active else 1.0)
 
 
 func _draw_stage() -> void:
 	_draw_clearing()
 	if phase == Phase.FREE:
-		_marker(walk_marker, GOLD, "練習起點")
+		_marker(walk_marker, GUIDE_ACCENT, "練習起點")
 		if _goal.is_finite():
 			_stage_world.draw_dashed_line(player, _goal, Color(GOLD, .45), 1.5, 7.0, true, true)
 	elif phase in [Phase.MOVE_READY, Phase.MOVE_PICK, Phase.MOVE_WALK]:
 		if phase != Phase.MOVE_WALK:
 			_stage_world.draw_arc(player, Arena.UNIT, 0.0, TAU, 64, Color(MOSS, .35), 1.15, true)
-			_marker(move_marker, GOLD, "一身位")
+			_marker(move_marker, GUIDE_ACCENT, "一身位")
 			_draw_measure(player, move_marker)
 		if phase == Phase.MOVE_PICK and candidate.is_finite():
 			_draw_move_preview()
@@ -895,17 +914,20 @@ func _draw_move_preview() -> void:
 	var distance := player.distance_to(candidate) / Arena.UNIT
 	var projected := charge - distance * _practice.player_move_cost_per_unit()
 	var reachable := projected >= -Encounter.EPS and distance * Arena.UNIT >= 1.0
-	var tint := PAPER if projected >= Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS else QUIET
+	var can_follow := projected >= Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS
+	var tint := GUIDE_ACCENT if can_follow else PAPER
 	_stage_world.draw_dashed_line(player, candidate, Color(tint, .78 if reachable else .42), 1.45, 7.0, true, true)
 	if reachable:
 		_stage_world.draw_circle(candidate, 7.0, tint, false, 1.6, true)
 	else:
 		_stage_world.draw_line(candidate + Vector2(-4, -4), candidate + Vector2(4, 4), QUIET, 1.3, true)
 		_stage_world.draw_line(candidate + Vector2(-4, 4), candidate + Vector2(4, -4), QUIET, 1.3, true)
-	var note := "%s 身位  ·  剩 %s" % [Encounter.fmt(distance), Encounter.fmt_charge(projected)] \
+	var note := "%s　剩 %s" % ["可接招" if can_follow else "可走位", Encounter.fmt_charge(projected)] \
 		if reachable else ("超出走位距離" if projected < -Encounter.EPS else "選擇另一個落點")
 	var at := (candidate + Vector2(13, 33)).clamp(FIELD.position + Vector2(10, 24), FIELD.end - Vector2(182, 8))
-	_stage_world.draw_rect(Rect2(at + Vector2(-5, -17), Vector2(175, 25)), GROUND)
+	var readout := Rect2(at + Vector2(-7, -18), Vector2(158, 26))
+	_stage_world.draw_rect(readout, Color("#171512"))
+	_stage_world.draw_rect(readout, GUIDE_EDGE if reachable else RULE, false, 1.0)
 	_caption(at, note, tint if reachable else QUIET, 15)
 
 
@@ -915,27 +937,28 @@ func _draw_guard_clock() -> void:
 	var main_ready := _can_start_defense(false)
 	var alternate_ready := _can_start_defense(true)
 	var active := raised or main_ready or alternate_ready
-	var tint := PAPER if active else QUIET
-	var left := _dummy + Vector2(-81, -82)
-	var bar := Rect2(left, Vector2(162, 5))
-	var readout := Rect2(left + Vector2(-8, -43), Vector2(178, 57))
-	_stage_world.draw_rect(readout, Color("#141414"))
-	_stage_world.draw_rect(readout, RULE if not active else QUIET if raised else PAPER, false, 1.0)
+	var tint := GUIDE_ACCENT if active else QUIET
+	var left := _dummy + Vector2(-102, -85)
+	var bar := Rect2(left, Vector2(204, 6))
+	var readout := Rect2(left + Vector2(-9, -57), Vector2(222, 72))
+	_stage_world.draw_rect(readout, Color("#181613"))
+	_stage_world.draw_rect(readout, tint if active else RULE, false, 1.0)
 	_stage_world.draw_rect(bar, RULE)
-	_stage_world.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y)), tint)
 	var opening := clampf((_defense_duration(weapon == Encounter.Weapon.STAFF) - .04) / GUARD_WINDUP, 0.0, 1.0)
+	_stage_world.draw_rect(Rect2(bar.position, Vector2(bar.size.x * opening, bar.size.y)), Color("#574a35"))
+	_stage_world.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y)), tint)
 	if opening < 1.0:
 		var mark := left + Vector2(bar.size.x * opening, 0.0)
 		_stage_world.draw_line(mark - Vector2(0, 4), mark + Vector2(0, 6), PAPER, 1.1, true)
-	var prompt := "等待指令亮起"
+	var prompt := "等亮起再按"
 	if raised:
 		prompt = "防禦有效中"
 	elif alternate_ready:
-		prompt = "可防禦 [4]／閃避 [5]"
+		prompt = "防禦 [4]　閃避 [5]"
 	elif main_ready:
-		prompt = "可%s [4]" % _practice.defense_name()
-	_caption(left + Vector2(2, -23), prompt, tint, 17)
-	_caption(left + Vector2(2, -7), "出手 %.1f 秒" % _practice.windup, tint, 13)
+		prompt = "現在按 4　%s" % _practice.defense_name()
+	_caption(left + Vector2(2, -31), prompt, tint, 19)
+	_caption(left + Vector2(2, -8), "木靶剩 %.1f 秒" % _practice.windup, PAPER, 15)
 	var direction := _dummy.direction_to(player)
 	_stage_world.draw_line(_dummy + direction * 27.0, player - direction * 25.0, Color(tint, .48), 1.55, true)
 
@@ -958,8 +981,8 @@ func _draw_attack_reach(signature: bool) -> void:
 func _draw_dummy() -> void:
 	var aiming := phase in [Phase.AIM_PICK, Phase.AIM_CONFIRM]
 	var selected := selected_part if aiming else -1
-	var bands := [PAPER if selected == 0 else QUIET, PAPER if selected == 1 else QUIET,
-		PAPER if selected == 2 else QUIET]
+	var bands := [GUIDE_ACCENT if selected == 0 else QUIET, GUIDE_ACCENT if selected == 1 else QUIET,
+		GUIDE_ACCENT if selected == 2 else QUIET]
 	_stage_world.draw_set_transform(_dummy)
 	_stage_world.draw_polyline(PackedVector2Array([
 		Vector2(-29, 37), Vector2(-19, 35), Vector2(-6, 36), Vector2(11, 35), Vector2(26, 37),
@@ -996,12 +1019,14 @@ func _draw_dummy() -> void:
 			var tint: Color = bands[i]
 			_stage_world.draw_circle(point, 4.0 if selected == i else 2.3, tint, true, -1, true)
 			_stage_world.draw_line(point + Vector2(27, 0), point + Vector2(37, 0), tint, 1, true)
-			_caption(point + Vector2(43, 5), Encounter.part_name(i), tint, 15)
+			_caption(point + Vector2(43, 5), "%s [%s]" % [Encounter.part_name(i), ["Z", "X", "C"][i]], tint, 15)
 	else:
 		_caption(_dummy + Vector2(-20, 60), "木靶", QUIET, 15)
 
 
 func _marker(point: Vector2, tint: Color, word: String) -> void:
+	_stage_world.draw_circle(point, 19, Color(tint, .10), true, -1, true)
+	_stage_world.draw_arc(point, 20, .25, TAU - .25, 36, Color(tint, .36), 1.0, true)
 	_stage_world.draw_arc(point, 15, .25, TAU - .25, 32, tint, 1.5, true)
 	_stage_world.draw_circle(point, 2.4, tint, true, -1, true)
 	var width := get_theme_default_font().get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x

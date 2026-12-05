@@ -36,6 +36,42 @@ static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, 
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
+static func equipment_outline(canvas: CanvasItem, at: Vector2, ink: Color) -> void:
+	var side := PackedVector2Array([
+		Vector2(0, -139), Vector2(7, -138), Vector2(12, -134), Vector2(14, -127),
+		Vector2(14, -119), Vector2(12, -112), Vector2(8, -107), Vector2(7, -102),
+		Vector2(8, -97), Vector2(16, -93), Vector2(24, -91), Vector2(29, -86),
+		Vector2(32, -77), Vector2(33, -60), Vector2(35, -41), Vector2(38, -20),
+		Vector2(39, 6), Vector2(42, 16), Vector2(43, 25), Vector2(41, 31),
+		Vector2(38, 30), Vector2(35, 22), Vector2(33, 9), Vector2(31, -12),
+		Vector2(27, -34), Vector2(24, -51), Vector2(23, -63), Vector2(21, -48),
+		Vector2(19, -32), Vector2(19, -21), Vector2(22, -9), Vector2(23, 6),
+		Vector2(22, 23), Vector2(20, 44), Vector2(17, 66), Vector2(18, 82),
+		Vector2(17, 103), Vector2(15, 123), Vector2(17, 131), Vector2(20, 136),
+		Vector2(17, 139), Vector2(8, 139), Vector2(6, 136), Vector2(8, 124),
+		Vector2(8, 105), Vector2(8, 84), Vector2(7, 66), Vector2(5, 43),
+		Vector2(3, 23), Vector2(2, 12), Vector2(0, 8),
+	])
+	var points := side.duplicate()
+	for index in range(side.size() - 2, 0, -1):
+		points.append(Vector2(-side[index].x, side[index].y))
+	var curve := Curve2D.new()
+	curve.bake_interval = 2.0
+	var count := points.size()
+	for index in range(count + 1):
+		var previous := points[posmod(index - 1, count)]
+		var following := points[(index + 1) % count]
+		var handle := (following - previous) * .12
+		curve.add_point(points[index % count], -handle, handle)
+	var outline := curve.get_baked_points()
+	outline.remove_at(outline.size() - 1)
+	canvas.draw_set_transform(at)
+	canvas.draw_colored_polygon(outline, Color("#25221f"))
+	outline.append(outline[0])
+	canvas.draw_polyline(outline, ink, 1.35, true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
 static func wolf(canvas: CanvasItem, at: Vector2, facing: float, selection: int, tint: Color) -> void:
 	canvas.draw_set_transform(at, 0.0, Vector2(facing, 1.0))
 	var outline := PackedVector2Array([

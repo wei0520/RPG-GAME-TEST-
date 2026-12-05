@@ -1,6 +1,7 @@
 extends Control
 
 signal started
+signal fullscreen_requested
 
 const Land = preload("res://素材/主畫面風景.png")
 const Wordmark = preload("res://素材/魏碑遊戲標題.png")
@@ -23,6 +24,7 @@ var _air: Control
 var _start_button: Button
 var _start_flash: Panel
 var _motion_toggle: Button
+var _fullscreen_toggle: Button
 var _animation_enabled := true
 var _settle := 0.0
 var _wildlife := Wildlife.new()
@@ -102,23 +104,35 @@ func _ready() -> void:
 			Color("#ddc99e"), 1.6, true)
 	)
 
-	_motion_toggle = Button.new()
-	_motion_toggle.name = "MotionToggle"
+	_motion_toggle = _footer_button("MotionToggle", -133.0, -22.0)
 	_motion_toggle.text = "暫停動態"
-	_motion_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	add_child(_motion_toggle)
-	_motion_toggle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_motion_toggle.offset_left = -133.0
-	_motion_toggle.offset_right = -22.0
-	_motion_toggle.offset_top = -52.0
-	_motion_toggle.offset_bottom = -20.0
 	_motion_toggle.pressed.connect(func():
 		_animation_enabled = not _animation_enabled
 		_motion_toggle.text = "暫停動態" if _animation_enabled else "播放動態"
 	)
+	_fullscreen_toggle = _footer_button("FullscreenToggle", -296.0, -143.0)
+	set_fullscreen_label(get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN])
+	_fullscreen_toggle.pressed.connect(func(): fullscreen_requested.emit())
 	_start_button.grab_focus()
 	resized.connect(_layout_layers)
 	_layout_layers()
+
+
+func _footer_button(id: String, left: float, right: float) -> Button:
+	var button := Button.new()
+	button.name = id
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	add_child(button)
+	button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	button.offset_left = left
+	button.offset_right = right
+	button.offset_top = -52.0
+	button.offset_bottom = -20.0
+	return button
+
+
+func set_fullscreen_label(enabled: bool) -> void:
+	_fullscreen_toggle.text = "視窗模式 [F11]" if enabled else "全螢幕 [F11]"
 
 
 func _start_surface(fill: Color, edge: Color) -> StyleBoxFlat:
@@ -146,9 +160,11 @@ func _confirm_start() -> void:
 		return
 	_start_button.disabled = true
 	_motion_toggle.disabled = true
+	_fullscreen_toggle.disabled = true
 	var settle := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	settle.tween_method(_set_settle, 0.0, 1.0, 0.64)
 	settle.tween_property(_motion_toggle, "modulate:a", 0.0, 0.36)
+	settle.tween_property(_fullscreen_toggle, "modulate:a", 0.0, 0.36)
 	var rest_y := _start_button.position.y
 	var feedback := create_tween()
 	feedback.tween_property(_start_button, "scale", Vector2(0.975, 0.93), 0.07)
