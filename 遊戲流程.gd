@@ -10,7 +10,9 @@ const Tutorial = preload("res://武器教學.gd")
 const Inventory = preload("res://物品欄.gd")
 const DeathOverlay = preload("res://死亡畫面.gd")
 const StoryFont = preload("res://素材/字型/芫荽.ttf")
+const StoryFontSupplement = preload("res://素材/字型/芫荽 補字.ttf")
 const InterfaceFont = preload("res://素材/字型/Noto Sans TC.ttf")
+const InterfaceFontSupplement = preload("res://素材/字型/Noto Sans TC 補字.ttf")
 const PAPER := Color("#eeeeee")
 const QUIET := Color("#a6a6a6")
 const GOLD := Color("#f5f5f5")
@@ -1076,28 +1078,31 @@ func _field_command_surface(fill: Color, border: Color) -> StyleBoxFlat:
 
 func _make_theme() -> Theme:
 	var interface := Theme.new()
-	var system_font := SystemFont.new()
-	system_font.font_names = PackedStringArray([
-		"Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "PingFang TC"
-	])
 	var text_server := TextServerManager.get_primary_interface()
 	var weight := text_server.name_to_tag("wght")
 	var font := FontVariation.new()
 	font.base_font = InterfaceFont
 	font.variation_opentype = {weight: 450}
-	font.fallbacks = [system_font]
+	var interface_fallback := font.duplicate() as FontVariation
+	interface_fallback.base_font = InterfaceFontSupplement
+	font.fallbacks = [interface_fallback]
 	interface.default_font = font
 	interface.default_font_size = 17
 	var number_font := FontVariation.new()
 	number_font.base_font = InterfaceFont
 	number_font.variation_opentype = {weight: 500}
 	number_font.opentype_features = {text_server.name_to_tag("tnum"): 1}
+	var number_fallback := number_font.duplicate() as FontVariation
+	number_fallback.base_font = InterfaceFontSupplement
+	number_font.fallbacks = [number_fallback]
 	interface.set_type_variation("FieldNumber", "Label")
 	interface.set_font("font", "FieldNumber", number_font)
 	var display_font := FontVariation.new()
 	display_font.base_font = StoryFont
 	display_font.variation_embolden = 0.25
-	display_font.fallbacks = [font]
+	var display_fallback := display_font.duplicate() as FontVariation
+	display_fallback.base_font = StoryFontSupplement
+	display_font.fallbacks = [display_fallback, font]
 	interface.set_type_variation("JourneyHeading", "Label")
 	interface.set_font("font", "JourneyHeading", display_font)
 	interface.set_type_variation("JourneyCommand", "Button")
