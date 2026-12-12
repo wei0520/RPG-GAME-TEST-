@@ -4,32 +4,69 @@ signal finished
 
 const BurningStreet = preload("res://素材/序章/門框外的火街（夜色）.jpg")
 const WoodpileGap = preload("res://素材/序章/柴堆縫隙（夜色）.jpg")
+const ClawLunge = preload("res://素材/序章/縫外撲近的暗影.png")
+const WakingRoom = preload("res://序章木屋.gd")
 const NightSound = preload("res://素材/序章/夜火與哭聲.ogg")
 const Footsteps = preload("res://素材/序章/腳步接近.ogg")
+const Collapse = preload("res://素材/序章/木構倒塌.ogg")
+const Fright = preload("res://素材/序章/藏身時的心跳與喘息.ogg")
+const Swallow = preload("res://素材/序章/吞嚥聲.ogg")
+const Impact = preload("res://素材/序章/近撲撞擊.ogg")
+const WakingBreath = preload("res://素材/序章/驚醒音效.ogg")
 const Firelight = preload("res://開場火光.gdshader")
+const Blink = preload("res://開場眨眼.gdshader")
+const LungeEffect = preload("res://開場近撲.gdshader")
 const DARK_HOLD := 3.8
+const COLLAPSE_START := 8.65
 const STREET_END := 15.8
 const SCREAMS_CUE := Vector2(20.2, 23.1)
-const FOOTSTEPS_CUE := Vector2(23.45, 25.7)
-const FOOTSTEPS_START := 22.4
+const FOOTSTEPS_CUE := Vector2(23.45, 27.50)
+const FOOTSTEPS_START := FOOTSTEPS_CUE.x
+const FOOTSTEPS_DISTANT_DB := -23.5
+const FOOTSTEPS_NEAR_DB := -6.5
 const CAPTION_FADE := .42
-const HIDING_START := 26.35
-const HIDING_END := 30.65
-const FINAL_FADE := 1.3
-const DURATION := HIDING_END + .25
-const SCREAMS := "街道充斥著 尖叫 哭喊 與血腥。"
+const FRIGHT_START := 25.90
+const HIDING_START := 28.32
+const BLINK_HOLD := .045
+# Each blink lists the start, closing time, and reopening time in seconds.
+const BLINKS := [
+	Vector3(29.56, .092, .169),
+	Vector3(31.36, .080, .139),
+	Vector3(32.98, .101, .154),
+	Vector3(34.56, .115, .170),
+]
+const FOOTSTEPS_STOP := 34.89
+const SWALLOW_START := 36.16
+const LUNGE_START := 36.90
+const LUNGE_END := LUNGE_START + .27
+const CAUGHT_CUE := Vector2(LUNGE_START + .78, LUNGE_START + 2.95)
+const WAKE_START := LUNGE_START + 3.33
+const WAKE_BREATH_START := WAKE_START - .10
+const WAKE_CONTROLS := WAKE_START + .42
+const WAKE_AUDIO_END := WAKE_START + 3.07
+const SCREAMS := "街道上 只剩尖叫 哭喊 和揮之不去的血腥味。"
 const FOOTSTEPS := "腳步聲越來越近了。"
+const CAUGHT := "抓到你了。"
 
 var _elapsed := 0.0
 var _ending := false
 var _street: TextureRect
 var _hiding_place: TextureRect
+var _lunge: ColorRect
+var _lunge_material := ShaderMaterial.new()
+var _waking: WakingRoom
 var _caption: Label
 var _skip: Button
+var _eyelids: ColorRect
 var _blackout: ColorRect
 var _sound: AudioStreamPlayer
 var _footsteps: AudioStreamPlayer
-var _footsteps_played := false
+var _collapse: AudioStreamPlayer
+var _fright: AudioStreamPlayer
+var _swallow: AudioStreamPlayer
+var _impact: AudioStreamPlayer
+var _waking_breath: AudioStreamPlayer
+var _audio_players: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
@@ -40,6 +77,17 @@ func _ready() -> void:
 	firelight.shader = Firelight
 	_street.material = firelight
 	_hiding_place = _make_shot("WoodpileGap", WoodpileGap)
+	_lunge = _fill(Color.WHITE)
+	_lunge.name = "ClawLunge"
+	_lunge_material.shader = LungeEffect
+	_lunge_material.set_shader_parameter("shot", ClawLunge)
+	_lunge.material = _lunge_material
+	_waking = WakingRoom.new()
+	_waking.name = "WakingRoom"
+	_waking.hide()
+	_waking.exit_requested.connect(_close_story)
+	add_child(_waking)
+	_waking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_caption = Label.new()
 	_caption.name = "BlackScreenCaption"
 	_caption.theme_type_variation = &"JourneyHeading"
@@ -60,42 +108,52 @@ func _ready() -> void:
 	_skip.flat = true
 	_skip.add_theme_font_size_override("font_size", 17)
 	_skip.add_theme_color_override("font_color", Color("#c8bbab"))
-	_skip.pressed.connect(_skip_story)
+	_skip.pressed.connect(_close_story)
 	add_child(_skip)
 	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_skip.offset_left = -170.0
 	_skip.offset_right = -25.0
 	_skip.offset_top = -57.0
 	_skip.offset_bottom = -24.0
+	_eyelids = _fill(Color.WHITE)
+	var eyelid_material := ShaderMaterial.new()
+	eyelid_material.shader = Blink
+	_eyelids.material = eyelid_material
 	_blackout = _fill(Color.TRANSPARENT)
 
-	_sound = AudioStreamPlayer.new()
-	_sound.name = "NightAmbience"
-	_sound.stream = NightSound
-	add_child(_sound)
+	_sound = _make_player("NightAmbience", NightSound, 0.0)
+	_footsteps = _make_player("Footsteps", Footsteps, FOOTSTEPS_DISTANT_DB)
+	_collapse = _make_player("Collapse", Collapse, 4.5)
+	_fright = _make_player("Fright", Fright, -1.0)
+	_swallow = _make_player("Swallow", Swallow, -1.6)
+	_impact = _make_player("ClawImpact", Impact, -.35)
+	_waking_breath = _make_player("WakingBreath", WakingBreath, -1.0)
 	_sound.play()
-
-	_footsteps = AudioStreamPlayer.new()
-	_footsteps.name = "Footsteps"
-	_footsteps.stream = Footsteps
-	_footsteps.volume_db = -2.0
-	add_child(_footsteps)
-
 	_update_frame()
 
 
 func _process(delta: float) -> void:
-	_elapsed = minf(_elapsed + delta, DURATION)
+	var previous := _elapsed
+	_elapsed = minf(_elapsed + delta, WAKE_AUDIO_END)
 	_update_frame()
-	if _elapsed >= DURATION:
-		_complete()
+	_play_cue(_collapse, COLLAPSE_START, previous)
+	_play_cue(_footsteps, FOOTSTEPS_START, previous)
+	_play_cue(_fright, FRIGHT_START, previous)
+	_play_cue(_swallow, SWALLOW_START, previous)
+	if previous < LUNGE_START and _elapsed >= LUNGE_START and _elapsed < LUNGE_END:
+		_impact.play()
+	_play_cue(_waking_breath, WAKE_BREATH_START, previous)
+	if previous < WAKE_CONTROLS and _elapsed >= WAKE_CONTROLS:
+		_waking.set_active(true)
+	if _elapsed >= WAKE_AUDIO_END:
+		set_process(false)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if not _ending:
 			get_viewport().set_input_as_handled()
-			_skip_story()
+			_close_story()
 
 
 func _update_frame() -> void:
@@ -103,15 +161,12 @@ func _update_frame() -> void:
 	_update_shot(_street, DARK_HOLD, STREET_END - .25, 1.4, 1.55)
 	if _street.visible:
 		(_street.material as ShaderMaterial).set_shader_parameter("elapsed", _elapsed - DARK_HOLD)
-	_update_shot(_hiding_place, HIDING_START, HIDING_END, .85, FINAL_FADE)
+	_update_final_shots()
+	_update_blinks()
 	_update_caption()
-	var sound_fade := 1.0 - smoothstep(HIDING_END - FINAL_FADE, HIDING_END, _elapsed)
-	_sound.volume_db = linear_to_db(maxf(.0001, sound_fade))
-	if not _footsteps_played and _elapsed >= FOOTSTEPS_START:
-		_footsteps_played = true
-		_footsteps.play()
+	_update_audio_levels()
 	var skip_alpha := maxf(_opacity_between(DARK_HOLD + .7, STREET_END - 1.8, .75, .22),
-		_opacity_between(HIDING_START + .55, DURATION - 1.45, .55, .24))
+		_opacity_between(HIDING_START + .55, FOOTSTEPS_STOP - .44, .55, .24))
 	_skip.modulate.a = skip_alpha * .78
 	_skip.visible = skip_alpha > .001
 
@@ -134,14 +189,55 @@ func _update_shot(picture: TextureRect, start: float, end: float, fade_in: float
 	picture.visible = opacity > .001
 
 
+func _update_final_shots() -> void:
+	var gap_reveal := smoothstep(HIDING_START, HIDING_START + .85, _elapsed)
+	_hiding_place.modulate.a = gap_reveal
+	_hiding_place.visible = gap_reveal > .001 and _elapsed < LUNGE_START
+
+	_lunge.visible = _elapsed >= LUNGE_START and _elapsed < LUNGE_END
+	if _lunge.visible:
+		_lunge_material.set_shader_parameter("elapsed", _elapsed - LUNGE_START)
+
+	_waking.visible = _elapsed >= WAKE_START
+	if _waking.visible:
+		_waking.modulate.a = smoothstep(WAKE_START, WAKE_START + .62, _elapsed)
+
+
+func _update_blinks() -> void:
+	var closure := 0.0
+	for blink: Vector3 in BLINKS:
+		var end := blink.x + blink.y + BLINK_HOLD + blink.z
+		closure = maxf(closure, _opacity_between(blink.x, end, blink.y, blink.z))
+	_eyelids.visible = closure > .001
+	if _eyelids.visible:
+		(_eyelids.material as ShaderMaterial).set_shader_parameter("closure", closure)
+
+
+func _update_audio_levels() -> void:
+	var ambience_end := NightSound.get_length()
+	var ambience_fade := 1.0 - smoothstep(ambience_end - 1.1, ambience_end, _elapsed)
+	_sound.volume_db = linear_to_db(maxf(.0001, ambience_fade))
+	var approach := smoothstep(FOOTSTEPS_START, FOOTSTEPS_STOP - .12, _elapsed)
+	var cut := 1.0 - smoothstep(FOOTSTEPS_STOP - .12, FOOTSTEPS_STOP, _elapsed)
+	_footsteps.volume_db = lerpf(FOOTSTEPS_DISTANT_DB, FOOTSTEPS_NEAR_DB, approach) + linear_to_db(maxf(.0001, cut))
+
+
 func _update_caption() -> void:
-	var footsteps := _elapsed >= FOOTSTEPS_CUE.x
-	var cue := FOOTSTEPS_CUE if footsteps else SCREAMS_CUE
-	var opacity := _opacity_between(cue.x, cue.y, CAPTION_FADE, CAPTION_FADE)
+	var cue := SCREAMS_CUE
+	var line := SCREAMS
+	var fade := CAPTION_FADE
+	if _elapsed >= CAUGHT_CUE.x:
+		cue = CAUGHT_CUE
+		line = CAUGHT
+		fade = .25
+	elif _elapsed >= FOOTSTEPS_CUE.x:
+		cue = FOOTSTEPS_CUE
+		line = FOOTSTEPS
+	var opacity := _opacity_between(cue.x, cue.y, fade, fade)
 	_caption.modulate.a = opacity
 	_caption.visible = opacity > .001
-	if _caption.visible:
-		_caption.text = FOOTSTEPS if footsteps else SCREAMS
+	if _caption.visible and _caption.text != line:
+		_caption.text = line
 
 
 func _opacity_between(start: float, end: float, fade_in: float, fade_out: float) -> float:
@@ -157,24 +253,43 @@ func _fill(tint: Color) -> ColorRect:
 	return fill
 
 
-func _skip_story() -> void:
+func _make_player(node_name: String, stream: AudioStream, gain_db: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.name = node_name
+	player.stream = stream
+	player.volume_db = gain_db
+	add_child(player)
+	_audio_players.append(player)
+	return player
+
+
+func _play_cue(player: AudioStreamPlayer, cue: float, previous: float) -> void:
+	if previous < cue and _elapsed >= cue:
+		var offset := _elapsed - cue
+		if offset < player.stream.get_length():
+			player.play(offset)
+
+
+func _close_story() -> void:
 	if _ending:
 		return
 	_ending = true
 	_skip.hide()
+	_waking.set_active(false)
 	set_process(false)
 	var fade := create_tween().set_parallel(true)
 	fade.tween_property(_blackout, "color:a", 1.0, .42)
-	fade.tween_property(_sound, "volume_db", -42.0, .42)
-	if _footsteps.playing:
-		fade.tween_property(_footsteps, "volume_db", -42.0, .42)
+	for player in _audio_players:
+		if player.playing:
+			fade.tween_property(player, "volume_db", minf(player.volume_db, -48.0), .42)
 	fade.chain().tween_callback(_complete)
 
 
 func _complete() -> void:
+	_ending = true
 	set_process(false)
 	set_process_unhandled_key_input(false)
-	_sound.stop()
-	_footsteps.stop()
+	for player in _audio_players:
+		player.stop()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	finished.emit()

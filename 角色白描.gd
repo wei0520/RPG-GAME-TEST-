@@ -6,19 +6,47 @@ const UNARMED := -1
 
 static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, facing := 1.0, fallen := false) -> void:
 	canvas.draw_set_transform(at, -PI / 2.0 if fallen else 0.0, Vector2(facing, 1.0))
-	var cape := PackedVector2Array([
-		Vector2(-6, -7), Vector2(1, -7), Vector2(6, 0), Vector2(6, 10), Vector2(2, 8),
-		Vector2(-2, 11), Vector2(-6, 9), Vector2(-13, 10), Vector2(-9, 4),
+	var silhouette := PackedVector2Array([
+		Vector2(-6, -13), Vector2(-4.8, -16.5), Vector2(-1.4, -18), Vector2(2.8, -17.7),
+		Vector2(5.7, -14.8), Vector2(6.2, -11.4), Vector2(3.5, -8),
+		Vector2(7.2, -5.8), Vector2(9.4, 2.4), Vector2(7.6, 5.6),
+		Vector2(5.3, 4), Vector2(6.2, 8.3), Vector2(4.7, 9.5),
+		Vector2(5.5, 14.1), Vector2(8, 15.4), Vector2(7.7, 17.4), Vector2(1.5, 17.4),
+		Vector2(-.4, 10), Vector2(-2.7, 9.8), Vector2(-4, 17), Vector2(-9.4, 17),
+		Vector2(-9.8, 15.2), Vector2(-7.6, 13.5), Vector2(-7.5, 9), Vector2(-10.9, 7.8),
+		Vector2(-8.8, 2), Vector2(-10.7, 3.3), Vector2(-11.7, 1.9), Vector2(-9.7, -3.8),
+		Vector2(-7, -6.6), Vector2(-3.9, -8.2), Vector2(-5.5, -10.4),
 	])
-	canvas.draw_colored_polygon(cape, Color(Color("#0b0b0b"), tint.a))
-	cape.append(cape[0])
-	canvas.draw_polyline(cape, tint, 1.25, true)
-	canvas.draw_polyline(PackedVector2Array([
-		Vector2(-5, -7), Vector2(-5, -12), Vector2(-1, -16), Vector2(3, -15),
-		Vector2(6, -11), Vector2(2, -6), Vector2(-2, -6), Vector2(-5, -7),
-	]), tint, 1.25, true)
-	canvas.draw_line(Vector2(-2, 7), Vector2(-6, 10), Color(tint, tint.a * .55), 1.0, true)
-	canvas.draw_polyline(PackedVector2Array([Vector2(3, -4), Vector2(6, 0), Vector2(10, -1)]), tint, 1.2, true)
+	canvas.draw_colored_polygon(silhouette, Color(Color("#181818"), tint.a))
+	silhouette.append(silhouette[0])
+	var outline := tint.darkened(.27)
+	var lit_edge := tint.darkened(.065)
+	var stitching := Color(tint.darkened(.14), tint.a * .61)
+	canvas.draw_polyline(silhouette, outline, 1.08, true)
+	canvas.draw_polyline(silhouette.slice(1, 6), lit_edge, 1.38, true)
+	canvas.draw_polyline(silhouette.slice(6, 11), tint.darkened(.16), 1.25, true)
+	canvas.draw_line(silhouette[15], silhouette[16], lit_edge, 1.36, true)
+	canvas.draw_line(silhouette[19], silhouette[20], tint.darkened(.15), 1.26, true)
+	canvas.draw_colored_polygon(PackedVector2Array([
+		Vector2(-3.0, -6.2), Vector2(3.1, -6.9), Vector2(4.2, -.2),
+		Vector2(3.2, 4.5), Vector2(-1.2, 4.4),
+	]), Color(Color("#5a5a5a"), tint.a * .26))
+	canvas.draw_polygon(PackedVector2Array([
+		Vector2(-1.5, -14), Vector2(2.6, -15.1), Vector2(4.7, -13.8), Vector2(4.8, -11.5),
+		Vector2(2.8, -9.3), Vector2(-.6, -10.3),
+	]), PackedColorArray([
+		Color(tint.darkened(.22), tint.a * .61), Color(tint, tint.a * .75),
+		Color(tint, tint.a * .68), Color(tint.darkened(.14), tint.a * .63),
+		Color(tint.darkened(.27), tint.a * .60), Color(tint.darkened(.32), tint.a * .48),
+	]))
+	canvas.draw_polyline(PackedVector2Array([Vector2(-5.2, -7.4), Vector2(.1, -5.5), Vector2(4.1, -7.1)]),
+		tint.darkened(.12), 1.1, true)
+	canvas.draw_polyline(PackedVector2Array([Vector2(4.4, -5), Vector2(4.5, -.5), Vector2(7.5, 2.8)]),
+		stitching, 1.05, true)
+	canvas.draw_line(Vector2(-5.7, -4.3), Vector2(-7.7, 6.9), stitching, 1.0, true)
+	canvas.draw_line(Vector2(-6.5, 4.9), Vector2(3.5, 5.2), stitching, .86, true)
+	canvas.draw_line(Vector2(-7.4, 13.7), Vector2(-4.1, 14), stitching, .9, true)
+	canvas.draw_line(Vector2(1.6, 14.1), Vector2(5.1, 14), stitching, .9, true)
 	match weapon:
 		Encounter.Weapon.BOW:
 			canvas.draw_arc(Vector2(10, -1), 9.0, -1.32, 1.32, 20, tint, 1.35, true)
