@@ -325,7 +325,7 @@ func _confirm_name() -> void:
 	tear.parallel().tween_property(first, "modulate:a", 0.0, .40).set_delay(.17)
 	tear.parallel().tween_property(second, "modulate:a", 0.0, .32).set_delay(.25)
 	tear.tween_callback(strip.queue_free)
-	tear.tween_callback(_show_story)
+	tear.tween_callback(_show_story.bind(label))
 	if not _story_seen:
 		_blow_out_candle(strip)
 
@@ -419,11 +419,12 @@ func _draw_name_etching(canvas: CanvasItem, bounds: Rect2) -> void:
 		canvas.draw_line(Vector2(x, y), Vector2(x + 8.0 + index % 4 * 2.0, y + .4), Color(NAME_ACCENT, .11), .75, true)
 
 
-func _show_story() -> void:
+func _show_story(player_name: String) -> void:
 	if _story_seen:
 		_reveal_weapon_page()
 		return
 	var story := OpeningStory.new()
+	story.player_name = player_name
 	story.name = "OpeningStory"
 	story.finished.connect(_leave_story.bind(story), CONNECT_ONE_SHOT)
 	add_child(story)

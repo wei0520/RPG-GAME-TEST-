@@ -1,0 +1,15 @@
+勇者之路　房間材質
+
+房間紙紋.jpg 取自 ambientCG 的 Paper 001（Paper001_1K-JPG_Color.jpg）。
+遊戲取用其淺淡紋理作為黑白房間的紙面質感。
+
+素材頁面 https://ambientcg.com/a/Paper001
+授權說明 https://docs.ambientcg.com/license/
+Creative Commons CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+
+房間舊木地板.jpg 取自 Poly Haven 的 Wood Floor Worn（wood_floor_worn_diff_1k.jpg）。
+作者 Dimitrios Savva。遊戲以灰階呈現木紋及窗光下的地板細節。
+
+素材頁面 https://polyhaven.com/a/wood_floor_worn
+授權說明 https://polyhaven.com/license
+Creative Commons CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/

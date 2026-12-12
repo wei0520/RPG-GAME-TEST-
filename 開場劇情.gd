@@ -42,12 +42,13 @@ const LUNGE_END := LUNGE_START + .27
 const CAUGHT_CUE := Vector2(LUNGE_START + .78, LUNGE_START + 2.95)
 const WAKE_START := LUNGE_START + 3.33
 const WAKE_BREATH_START := WAKE_START - .10
-const WAKE_CONTROLS := WAKE_START + .42
+const WAKE_GREETING := WAKE_START + 1.12
 const WAKE_AUDIO_END := WAKE_START + 3.07
 const SCREAMS := "街道上 只剩尖叫 哭喊 和揮之不去的血腥味。"
 const FOOTSTEPS := "腳步聲越來越近了。"
 const CAUGHT := "抓到你了。"
 
+var player_name := "旅人"
 var _elapsed := 0.0
 var _ending := false
 var _street: TextureRect
@@ -73,10 +74,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_fill(Color.BLACK)
 	_street = _make_shot("BurningStreet", BurningStreet)
-	var firelight := ShaderMaterial.new()
-	firelight.shader = Firelight
-	_street.material = firelight
 	_hiding_place = _make_shot("WoodpileGap", WoodpileGap)
+	(_hiding_place.material as ShaderMaterial).set_shader_parameter("woodpile", true)
 	_lunge = _fill(Color.WHITE)
 	_lunge.name = "ClawLunge"
 	_lunge_material.shader = LungeEffect
@@ -143,8 +142,8 @@ func _process(delta: float) -> void:
 	if previous < LUNGE_START and _elapsed >= LUNGE_START and _elapsed < LUNGE_END:
 		_impact.play()
 	_play_cue(_waking_breath, WAKE_BREATH_START, previous)
-	if previous < WAKE_CONTROLS and _elapsed >= WAKE_CONTROLS:
-		_waking.set_active(true)
+	if previous < WAKE_GREETING and _elapsed >= WAKE_GREETING:
+		_waking.greet_after_waking(player_name)
 	if _elapsed >= WAKE_AUDIO_END:
 		set_process(false)
 
@@ -176,7 +175,11 @@ func _make_shot(node_name: String, texture: Texture2D) -> TextureRect:
 	picture.name = node_name
 	picture.texture = texture
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	# 兩幕各自以畫中的焦點裁切，窄視窗也看得到牆上的爪影。
+	picture.stretch_mode = TextureRect.STRETCH_SCALE
+	var lighting := ShaderMaterial.new()
+	lighting.shader = Firelight
+	picture.material = lighting
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(picture)
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -201,6 +204,7 @@ func _update_final_shots() -> void:
 	_waking.visible = _elapsed >= WAKE_START
 	if _waking.visible:
 		_waking.modulate.a = smoothstep(WAKE_START, WAKE_START + .62, _elapsed)
+		_waking.sit_up(_elapsed - WAKE_START)
 
 
 func _update_blinks() -> void:
