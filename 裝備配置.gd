@@ -4,7 +4,8 @@ enum Slot { WEAPON, HEAD, TORSO, HANDS, WAIST, LEGS, FEET, NECK, RING_ONE, RING_
 enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK }
 
 const BAG_START := Slot.RING_TWO + 1
-const BAG_CAPACITY := 10
+const Rules = preload("res://遊戲數值.gd")
+const BAG_CAPACITY := Rules.BAG_CAPACITY
 const CELL_COUNT := BAG_START + BAG_CAPACITY
 const SLOT_NAMES := ["武器", "頭部", "身體", "手部", "腰部", "腿部", "足部", "項鍊", "戒指一", "戒指二"]
 const STAT_NAMES := {

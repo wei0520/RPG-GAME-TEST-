@@ -13,7 +13,7 @@ const REVIEW := Rect2(738, 171, 463, 324)
 const ACTION_BAR := Rect2(38, 578, 1204, 121)
 const WALK_LIMITS := Rect2(105, 210, 1070, 283)
 const SPAWN := Vector2(382, 388)
-const GUARD_WINDUP := 1.45
+const GUARD_WINDUP := Encounter.Rules.PRACTICE_WINDUP
 const INK := Color("#080808")
 const GROUND := Color("#0c0c0c")
 const RULE := Color("#343434")
@@ -116,6 +116,7 @@ func _ready() -> void:
 	_charge_label = _label("", Vector2(58, 593), 193, 17, MOSS)
 	_meter = ProgressBar.new()
 	_meter.position = Vector2(59, 624)
+	_meter.max_value = Encounter.MAX_CHARGE
 	_meter.show_percentage = false
 	_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_meter.add_theme_stylebox_override("background", _bar_style(Color("#303030")))
@@ -448,7 +449,11 @@ func _begin_guard_lesson() -> void:
 func _can_start_defense(use_dodge: bool) -> bool:
 	if use_dodge and weapon != Encounter.Weapon.STAFF:
 		return false
-	return _practice.windup <= _defense_duration(use_dodge) - .04 and _practice.can_guard(use_dodge)
+	return _practice.windup <= _guard_window(use_dodge) and _practice.can_guard(use_dodge)
+
+
+func _guard_window(use_dodge: bool) -> float:
+	return _defense_duration(use_dodge) - Encounter.Rules.PRACTICE_GUARD_MARGIN
 
 
 func _defense_duration(use_dodge: bool) -> float:
@@ -467,7 +472,7 @@ func _start_defense(use_dodge: bool) -> void:
 		if _practice.begin_guard(use_dodge):
 			_defense_started_at = _practice.windup
 		_refresh()
-	elif _practice.can_guard(use_dodge) and _practice.windup > _defense_duration(use_dodge) - .04:
+	elif _practice.can_guard(use_dodge) and _practice.windup > _guard_window(use_dodge):
 		_early_defense_key = 5 if use_dodge else 4
 		_refresh()
 
@@ -518,7 +523,7 @@ func _set_phase(next: Phase) -> void:
 
 
 func _refresh_charge() -> void:
-	_charge_label.text = "行動讀條  %s／100" % Encounter.fmt_charge(charge)
+	_charge_label.text = "行動讀條  %s／%s" % [Encounter.fmt_charge(charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	_meter.value = charge
 
 
@@ -562,10 +567,10 @@ func _refresh() -> void:
 		Phase.FREE:
 			_help("靠近地上的白圈", "前往練習起點",
 				"左鍵點白圈，或用 WASD／方向鍵走過去。",
-				"探索時可以自由走動。接戰後，先蓄滿 100 讀條才能開始一般行動。")
+				"探索時可以自由走動。接戰後，先蓄滿 %s 讀條才能開始一般行動。" % Encounter.fmt(Encounter.MAX_CHARGE))
 		Phase.MOVE_READY:
 			var remaining_charge := Encounter.MAX_CHARGE - _practice.player_move_cost_per_unit()
-			_help("走 1 身位　100 → %s 讀條" % Encounter.fmt(remaining_charge),
+			_help("走 1 身位　%s → %s 讀條" % [Encounter.fmt(Encounter.MAX_CHARGE), Encounter.fmt(remaining_charge)],
 				"試一次戰鬥中的走位", "按 1 開始選點，再選右側白圈。",
 				"實戰選點時，戰場慢到 %d%%，你有 %s 秒決定。練習可以慢慢看。" % [
 					roundi(100.0 * Encounter.CHOICE_RATE), Encounter.fmt(Encounter.CHOICE_SECONDS)])
@@ -607,7 +612,7 @@ func _refresh() -> void:
 		Phase.MOVE_RECOVER:
 			var full := charge >= Encounter.MAX_CHARGE
 			var saved := Encounter.fmt_charge(Encounter.MAX_CHARGE - _cost)
-			_help("保留 %s 點，蓄到 100" % saved, "收手後，準備下一次行動",
+			_help("保留 %s 點，蓄到 %s" % [saved, Encounter.fmt(Encounter.MAX_CHARGE)], "收手後，準備下一次行動",
 				"讀條已滿，按空白鍵繼續。" if full else "稍等讀條蓄滿，才能開始下一個行動。",
 				"敵人快出手時，收手可保留讀條，提高下一次及時防禦的機會。")
 			_act("LessonNext", "練習攻擊 [空白鍵]", not full)
@@ -629,7 +634,7 @@ func _refresh_aim() -> void:
 				details = "按 3 選重擊。在射程內，重擊必定命中指定部位。"
 				note = "重擊還會推開目標。出手後的讀條要蓄得更久，留意敵人何時能還擊。"
 			elif weapon == Encounter.Weapon.BOW and signature:
-				details = "按 3 選狙擊。狙擊需要站定，而且讀條要滿 100。"
+				details = "按 3 選狙擊。狙擊需要站定，而且讀條要滿 %s。" % Encounter.fmt(Encounter.MAX_CHARGE)
 				note = "狙擊射得比普通射擊遠，出手後冷卻 %s 秒。這一輪已先替你補滿讀條。" % Encounter.fmt(Encounter.SNIPE_COOLDOWN)
 			elif weapon == Encounter.Weapon.STAFF:
 				details = _practice.magic_bolt_description()
@@ -659,7 +664,7 @@ func _refresh_aim() -> void:
 			if weapon == Encounter.Weapon.STAFF:
 				details = "這發消耗 %s MP，讀條也用完了。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
 			_help(status, "看命中結果與消耗", details,
-				"實戰蓄到 100 才能開始下一次走位或防禦。下一項練習會先補滿讀條。")
+				"實戰蓄到 %s 才能開始下一次走位或防禦。下一項練習會先補滿讀條。" % Encounter.fmt(Encounter.MAX_CHARGE))
 			_act("LessonNext", "練習%s [空白鍵]" % next)
 			_show_review(attack + ("命中" if damage > 0.0 else "落空"),
 				"瞄準　%s" % Encounter.part_name(selected_part), "實際結果\n" + status,
@@ -677,7 +682,7 @@ func _refresh_defense() -> void:
 				note = "魔力防禦消耗 %s MP，維持 %s 秒。也可等閃避亮起後按 5，有效 %s 秒。" % [
 					Encounter.fmt(Encounter.WARD_COST), Encounter.fmt(Encounter.WARD_DURATION),
 					Encounter.fmt(Encounter.DODGE_DURATION)]
-			_help("防禦起手需要 100 讀條", "看清楚木靶即將出手的時刻", details, note)
+			_help("防禦起手需要 %s 讀條" % Encounter.fmt(Encounter.MAX_CHARGE), "看清楚木靶即將出手的時刻", details, note)
 			_act("LessonTestGuard", "開始練習 [空白鍵]")
 		Phase.GUARD_TELL:
 			var raised := _practice.guard_left > 0.0
@@ -944,7 +949,7 @@ func _draw_guard_clock() -> void:
 	_stage_world.draw_rect(readout, Color("#181613"))
 	_stage_world.draw_rect(readout, tint if active else RULE, false, 1.0)
 	_stage_world.draw_rect(bar, RULE)
-	var opening := clampf((_defense_duration(weapon == Encounter.Weapon.STAFF) - .04) / GUARD_WINDUP, 0.0, 1.0)
+	var opening := clampf(_guard_window(weapon == Encounter.Weapon.STAFF) / GUARD_WINDUP, 0.0, 1.0)
 	_stage_world.draw_rect(Rect2(bar.position, Vector2(bar.size.x * opening, bar.size.y)), Color("#574a35"))
 	_stage_world.draw_rect(Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y)), tint)
 	if opening < 1.0:

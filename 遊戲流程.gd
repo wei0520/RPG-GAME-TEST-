@@ -552,7 +552,7 @@ func _announce(message: String) -> void:
 
 
 func _at_camp() -> bool:
-	return encounter.player.distance_to(Arena.CAMP) <= 0.95 * Arena.UNIT
+	return encounter.player.distance_to(Arena.CAMP) <= Encounter.Rules.CAMP_REACH * Arena.UNIT
 
 
 func _try_report() -> void:
@@ -585,8 +585,8 @@ func _show_report() -> void:
 	_sync_resource_bar(health_bar, encounter.health, encounter.max_health)
 	_divider(stats, Vector2(30, 223), 394)
 	_text(stats, "%s耐久" % encounter.weapon_name(), Vector2(30, 248), 388, 17, QUIET)
-	_text(stats, "%d / 50" % encounter.durability, Vector2(30, 275), 388, 29, GOLD)
-	_bar(stats, Vector2(30, 323), GOLD, 394, 8).value = encounter.durability * 2.0
+	_text(stats, "%d / %d" % [encounter.durability, Encounter.MAX_DURABILITY], Vector2(30, 275), 388, 29, GOLD)
+	_sync_resource_bar(_bar(stats, Vector2(30, 323), GOLD, 394, 8), encounter.durability, Encounter.MAX_DURABILITY)
 	if encounter.weapon == Encounter.Weapon.STAFF:
 		_text(stats, "魔力　%s / %s" % [Encounter.fmt_available_points(encounter.mana), Encounter.fmt(encounter.max_mana)],
 			Vector2(30, 353), 390, 17, MANA)
@@ -665,12 +665,12 @@ func _sync_field() -> void:
 			hint += "　讀條回復中。"
 		_phase("自由探索", hint, "移動　WASD／方向鍵／點地")
 	elif game.counter_left > 0.0:
-		var can_counter := game.durability > 0 and game.can_counter_reach()
-		var hint := "暫時無法反擊，可保留防禦。" if game.durability > 0 else "耐久不足，無法反擊。"
+		var can_counter := game.durability >= Encounter.Rules.DURABILITY_COST and game.can_counter_reach()
+		var hint := "暫時無法反擊，可保留防禦。" if game.durability >= Encounter.Rules.DURABILITY_COST else "耐久不足，無法反擊。"
 		if can_counter:
 			hint = "命中預估　%s 點。反擊會結束防禦。" % Encounter.fmt_skill_value(game.counter_damage())
 		_phase("反擊機會", hint, "右鍵也可收手", GOLD)
-		_show_clock(game.counter_left, 1.0)
+		_show_clock(game.counter_left, Encounter.Rules.COUNTER_SECONDS)
 		_action(0, "counter", "反擊 [R]", can_counter, true)
 		_action(1, "no_counter", "收手 [Esc]")
 	elif game.phase == Encounter.Phase.PLACE:
@@ -825,8 +825,8 @@ func _attack_tooltip(special: bool, blocked: String) -> String:
 	var reach := Encounter.fmt(encounter.attack_range(special))
 	var text: String
 	if encounter.weapon == Encounter.Weapon.STAFF:
-		text = "%s\n消耗 %s MP、1 耐久　｜　射程 %s 身位\n出手後 %s 戰鬥秒回滿讀條。\n走位後至少剩 %s 讀條可接招。讀條與距離會影響傷害。" % [
-			encounter.magic_bolt_description(), Encounter.fmt(Encounter.MAGIC_BOLT_COST), reach,
+		text = "%s\n消耗 %s MP、%d 耐久　｜　射程 %s 身位\n出手後 %s 戰鬥秒回滿讀條。\n走位後至少剩 %s 讀條可接招。讀條與距離會影響傷害。" % [
+			encounter.magic_bolt_description(), Encounter.fmt(Encounter.MAGIC_BOLT_COST), Encounter.Rules.DURABILITY_COST, reach,
 			Encounter.fmt(Encounter.BASE_RECHARGE_SECONDS), Encounter.fmt(Encounter.MIN_FOLLOW_CHARGE)]
 	else:
 		text = "基礎物理傷害 %s 點　｜　射程 %s 身位" % [

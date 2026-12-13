@@ -6,45 +6,26 @@ signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
 const Arena = preload("res://戰場座標與路徑.gd")
 const Gear = preload("res://裝備配置.gd")
-const PLAYER_MAX_HP := 100.0
-const WOLF_MAX_HP := 75.0
-const MAX_DURABILITY := 50
-const STARTING_ATTRIBUTE := 1.0
-const STARTING_MANA := 40.0
-const PLAYER_MOVE_SPEED := 2.5 * Arena.UNIT
-const WOLF_MOVE_SPEED := 3.0 * Arena.UNIT
-const WOLF_CLEARANCE := 0.72 * Arena.UNIT
-const WOLF_SENSE_RANGE := 7.0
-const SWORD_RANGE := 1.5
-const BOW_RANGE := 4.0
-const SNIPE_RANGE := 5.0
-const MAGIC_RANGE := 4.5
-const MAGIC_BOLT_FULL_DAMAGE_RANGE := 3.5
-const MAGIC_BOLT_LONG_RANGE_MULTIPLIER := 0.90
-const SNIPE_COOLDOWN := 9.0
-const MAGIC_BOLT_COST := 5.0
-const WARD_COST := 3.0
-const COUNTER_DAMAGE_RATE := 0.70
-const WOLF_PHYSICAL_ATTACK := 8.0
-const BITE_RATE := 1.0
-const POUNCE_RATE := 1.75
-const BLEED_RATE := 0.02
-const BLOCK_DURATION := 2.0
-const DODGE_DURATION := 0.8
-const DODGE_CHANCE := 0.45
-const UNBALANCED_DODGE_CHANCE := 0.4
-const WARD_DURATION := 1.5
-const PLAYER_BASE_MOVE_COST := 25.0
-const WOLF_BASE_MOVE_COST := 22.0
-const SWORD_MOVE_WEIGHT := 1.2
-const MIN_FOLLOW_CHARGE := 70.0
-const MAX_CHARGE := 100.0
-const BASE_RECHARGE_SECONDS := 4.0
-const WOLF_RECHARGE_SECONDS := 6.2
-const WEAPON_DRAW_COOLDOWN := 7.0
-const CHOICE_SECONDS := 5.0
-const CHOICE_RATE := 0.25
-const DISENGAGE_SECONDS := 1.5
+const Rules = preload("res://遊戲數值.gd")
+
+# 保留原有教學、介面與測試使用的公開常數，數值只在遊戲數值.gd 定義。
+const WOLF_MAX_HP := Rules.WOLF_MAX_HP
+const MAX_DURABILITY := Rules.MAX_DURABILITY
+const STARTING_ATTRIBUTE := Rules.STARTING_ATTRIBUTE
+const PLAYER_MOVE_SPEED := Rules.PLAYER_MOVE_SPEED
+const SNIPE_COOLDOWN := Rules.SNIPE_COOLDOWN
+const MAGIC_BOLT_COST := Rules.MAGIC_BOLT_COST
+const WARD_COST := Rules.WARD_COST
+const BLOCK_DURATION := Rules.BLOCK_DURATION
+const DODGE_DURATION := Rules.DODGE_DURATION
+const DODGE_CHANCE := Rules.DODGE_CHANCE
+const WARD_DURATION := Rules.WARD_DURATION
+const MIN_FOLLOW_CHARGE := Rules.MIN_FOLLOW_CHARGE
+const MAX_CHARGE := Rules.MAX_CHARGE
+const BASE_RECHARGE_SECONDS := Rules.BASE_RECHARGE_SECONDS
+const CHOICE_SECONDS := Rules.CHOICE_SECONDS
+const CHOICE_RATE := Rules.CHOICE_RATE
+const DISENGAGE_SECONDS := Rules.DISENGAGE_SECONDS
 const EPS := 0.001
 const TIME_EPS := 0.00001
 
@@ -71,7 +52,7 @@ var mana := 0.0
 var snipe_cooldown := 0.0
 var player := Arena.PLAYER_START
 var wolf := Arena.WOLF_START
-var max_health := PLAYER_MAX_HP
+var max_health := Rules.PLAYER_MAX_HP
 var health := max_health
 var wolf_health := WOLF_MAX_HP
 var charge := MAX_CHARGE
@@ -111,8 +92,8 @@ var _rng := RandomNumberGenerator.new()
 var _recharge := BASE_RECHARGE_SECONDS
 var _guard_hit := false
 var _mana_recovery_time := 0.0
-var _stored_mana := STARTING_MANA
-var _stored_mana_limit := STARTING_MANA
+var _stored_mana := Rules.STARTING_MANA
+var _stored_mana_limit := Rules.STARTING_MANA
 var _battle_exit := -1.0
 var _player_route := PackedVector2Array()
 var _walk_remaining := 0.0
@@ -136,7 +117,11 @@ func _init(equipped: Weapon = Weapon.GREATSWORD) -> void:
 
 func _starter_weapon(kind: Weapon) -> Gear.Item:
 	var stat := Gear.Stat.MAGIC_ATTACK if kind == Weapon.STAFF else Gear.Stat.PHYSICAL_ATTACK
-	var bonus := 3.0 if kind == Weapon.BOW else 5.0
+	var bonus := Rules.STARTER_SWORD_ATTACK
+	if kind == Weapon.BOW:
+		bonus = Rules.STARTER_BOW_ATTACK
+	elif kind == Weapon.STAFF:
+		bonus = Rules.STARTER_STAFF_MAGIC
 	return Gear.Item.new("新手" + WEAPON_NAMES[kind], Gear.Slot.WEAPON, {stat: bonus}, kind, MAX_DURABILITY)
 
 
@@ -181,27 +166,27 @@ func _change_weapon(next: Weapon) -> void:
 
 static func effective_investment(points: int) -> float:
 	var invested := float(maxi(0, points))
-	return invested * (1.0 + 0.5 * invested / (50.0 + invested))
+	return invested * (1.0 + Rules.INVESTMENT_BONUS * invested / (Rules.INVESTMENT_OFFSET + invested))
 
 
 func base_physical_attack() -> float:
-	return 7.0 + 0.12 * effective_investment(strength_points)
+	return Rules.BASE_PHYSICAL + Rules.ATTACK_PER_STRENGTH * effective_investment(strength_points)
 
 
 func panel_physical_attack() -> float:
-	return base_physical_attack() + 0.12 * equipment_strength_bonus + equipment_physical_attack
+	return base_physical_attack() + Rules.ATTACK_PER_STRENGTH * equipment_strength_bonus + equipment_physical_attack
 
 
 func base_magic_attack() -> float:
-	return 7.0 + 0.15 * effective_investment(intelligence_points)
+	return Rules.BASE_MAGIC + Rules.MAGIC_PER_INTELLIGENCE * effective_investment(intelligence_points)
 
 
 func panel_magic_attack() -> float:
-	return base_magic_attack() + 0.15 * equipment_intelligence_bonus + equipment_magic_attack
+	return base_magic_attack() + Rules.MAGIC_PER_INTELLIGENCE * equipment_intelligence_bonus + equipment_magic_attack
 
 
 func magic_bolt_description() -> String:
-	return "朝瞄準的部位射出魔力彈，造成 %s 點魔法傷害。可能打偏或落空。" % fmt_skill_value(panel_magic_attack())
+	return "朝瞄準的部位射出魔力彈，造成 %s 點魔法傷害。可能打偏或落空。" % fmt_skill_value(attack_base_damage(true))
 
 
 func weapon_name() -> String:
@@ -237,13 +222,13 @@ func _uses_special(requested: Variant) -> bool:
 func attack_range(use_heavy: Variant = null) -> float:
 	match weapon:
 		Weapon.BOW:
-			return SNIPE_RANGE if _uses_special(use_heavy) else BOW_RANGE
+			return Rules.SNIPE_RANGE if _uses_special(use_heavy) else Rules.BOW_RANGE
 		Weapon.STAFF:
-			return MAGIC_RANGE
+			return Rules.MAGIC_RANGE
 		Weapon.UNARMED:
 			return 0.0
 		_:
-			return SWORD_RANGE
+			return Rules.SWORD_RANGE
 
 
 func find_distance() -> float:
@@ -301,13 +286,13 @@ func draw_weapon() -> bool:
 	if not can_draw_weapon():
 		return false
 	weapon_drawn = true
-	weapon_draw_cooldown = WEAPON_DRAW_COOLDOWN
+	weapon_draw_cooldown = Rules.WEAPON_DRAW_COOLDOWN
 	return true
 
 
 func can_engage_wolf() -> bool:
 	return not in_battle and not defeated and wolf_state != Wolf.DOWN \
-		and find_distance() <= WOLF_SENSE_RANGE and visible_wolf()
+		and find_distance() <= Rules.WOLF_SENSE_RANGE and visible_wolf()
 
 
 func engage_wolf() -> bool:
@@ -385,7 +370,7 @@ func _wolf_blocks_step(from: Vector2, to: Vector2) -> bool:
 	var movement := to - from
 	if wolf_state == Wolf.DOWN or movement.length_squared() <= EPS * EPS:
 		return false
-	var clearance_squared := WOLF_CLEARANCE * WOLF_CLEARANCE
+	var clearance_squared := Rules.WOLF_CLEARANCE * Rules.WOLF_CLEARANCE
 	var offset := from - wolf
 	if offset.length_squared() < clearance_squared:
 		# If the wolf moves too close, the player can still move out of contact.
@@ -402,15 +387,19 @@ func move_distance_left() -> float:
 	return _walk_remaining / Arena.UNIT if phase == Phase.WALK else 0.0
 
 
-static func move_cost_per_unit(base_cost: float, effective_agility := 1.0,
+static func move_cost_per_unit(base_cost: float, effective_agility := STARTING_ATTRIBUTE,
 		weapon_weight := 1.0, talent_multiplier := 1.0) -> float:
-	var agility_factor := 1.0 + 0.022 * (maxf(1.0, effective_agility) - 1.0)
-	return clampf(base_cost * weapon_weight * talent_multiplier / agility_factor, 10.0, 100.0)
+	var agility_factor := 1.0 + Rules.AGILITY_MOVE_FACTOR * maxf(0.0, effective_agility - STARTING_ATTRIBUTE)
+	return clampf(base_cost * weapon_weight * talent_multiplier / agility_factor, Rules.MIN_MOVE_COST, Rules.MAX_MOVE_COST)
 
 
 func player_move_cost_per_unit() -> float:
-	var weight := SWORD_MOVE_WEIGHT if weapon == Weapon.GREATSWORD else 1.0
-	return move_cost_per_unit(PLAYER_BASE_MOVE_COST, agility, weight, move_talent_multiplier)
+	var weight := 1.0
+	match weapon:
+		Weapon.GREATSWORD: weight = Rules.SWORD_MOVE_WEIGHT
+		Weapon.BOW: weight = Rules.BOW_MOVE_WEIGHT
+		Weapon.STAFF: weight = Rules.STAFF_MOVE_WEIGHT
+	return move_cost_per_unit(Rules.PLAYER_BASE_MOVE_COST, agility, weight, move_talent_multiplier)
 
 
 func cost_of(route: PackedVector2Array) -> float:
@@ -464,13 +453,13 @@ func attack_block_reason_at(origin: Vector2, available_charge: float, use_heavy:
 		return "需要先裝備武器"
 	if not weapon_drawn:
 		return "按 F 備好武器"
-	if durability <= 0:
+	if durability < Rules.DURABILITY_COST:
 		return "%s耐久不足" % weapon_name()
 	var special := _uses_special(use_heavy)
 	if not has_attack(special):
 		return "法杖無普通攻擊"
 	if weapon == Weapon.STAFF and mana < MAGIC_BOLT_COST:
-		return "魔力彈需要 5 MP"
+		return "魔力彈需要 %s MP" % fmt_skill_value(MAGIC_BOLT_COST)
 	if weapon == Weapon.BOW and special:
 		if phase in [Phase.PLACE, Phase.WALK, Phase.FOLLOW] or available_charge < MAX_CHARGE - EPS:
 			return "狙擊需站定且滿條"
@@ -516,14 +505,14 @@ func finish_attack() -> bool:
 	var effect := _attack_effect(heavy)
 	var damage := attack_damage_at(find_distance(), charge, heavy)
 	var knockback := weapon == Weapon.GREATSWORD and heavy
-	_recharge = 6.0 if knockback else BASE_RECHARGE_SECONDS
+	_recharge = Rules.HEAVY_RECHARGE_SECONDS if knockback else BASE_RECHARGE_SECONDS
 	if weapon == Weapon.BOW and heavy:
-		_recharge = 5.0
+		_recharge = Rules.SNIPE_RECHARGE_SECONDS
 		snipe_cooldown = SNIPE_COOLDOWN
 	if weapon == Weapon.STAFF:
 		mana -= MAGIC_BOLT_COST
 	charge = 0.0
-	durability -= 1
+	durability -= Rules.DURABILITY_COST
 	close_choice()
 	wolf_state = Wolf.HOSTILE
 	if hit < 0:
@@ -533,7 +522,7 @@ func finish_attack() -> bool:
 		return true
 	_damage_wolf(damage, effect, action, part_name(hit), part_name(selected) if hit != selected else "")
 	if knockback and wolf_state != Wolf.DOWN:
-		var push := (wolf - player).normalized() * Arena.UNIT
+		var push := (wolf - player).normalized() * Rules.HEAVY_PUSH * Arena.UNIT
 		wolf = Arena.forward_limit(wolf, wolf + push)
 		_wolf_route.clear()
 	return true
@@ -562,11 +551,11 @@ func _attack_panel() -> float:
 func _attack_terms(use_heavy: bool) -> Vector2:
 	match weapon:
 		Weapon.BOW:
-			return Vector2(120, 1) if use_heavy else Vector2(90, 0)
+			return Rules.SNIPE_TERMS if use_heavy else Rules.SHOT_TERMS
 		Weapon.STAFF:
-			return Vector2(100, 0) if use_heavy else Vector2.ZERO
+			return Rules.BOLT_TERMS if use_heavy else Vector2.ZERO
 		Weapon.GREATSWORD:
-			return Vector2(100, 4) if use_heavy else Vector2(100, 0)
+			return Rules.HEAVY_TERMS if use_heavy else Rules.SLASH_TERMS
 		_:
 			return Vector2.ZERO
 
@@ -589,8 +578,9 @@ func attack_damage_details(distance: float, available_charge: float, use_heavy: 
 	if terms.y != 0:
 		details += " ＋ " + fmt_skill_value(terms.y)
 	if _scales_with_charge(use_heavy):
-		details += "\n讀條倍率（0.5 ＋ %s ÷ 200）→ %s%%" % [
-			fmt_skill_value(available_charge), fmt_skill_value(_charge_damage_multiplier(available_charge, use_heavy) * 100.0)
+		details += "\n讀條倍率（%s ＋ %s ÷ %s）→ %s%%" % [
+			fmt_skill_value(Rules.CHARGE_DAMAGE_BASE), fmt_skill_value(available_charge), fmt_skill_value(Rules.CHARGE_DIVISOR),
+			fmt_skill_value(_charge_damage_multiplier(available_charge, use_heavy) * 100.0)
 		]
 	return details + "\n距離 %s 身位　×%s%%" % [
 		fmt_skill_value(distance), fmt_skill_value(_distance_damage_multiplier(distance, use_heavy) * 100.0)]
@@ -601,30 +591,30 @@ func _scales_with_charge(use_heavy: bool) -> bool:
 
 
 func _charge_damage_multiplier(available_charge: float, use_heavy: bool) -> float:
-	return 0.5 + available_charge / 200.0 if _scales_with_charge(use_heavy) else 1.0
+	return Rules.CHARGE_DAMAGE_BASE + available_charge / Rules.CHARGE_DIVISOR if _scales_with_charge(use_heavy) else 1.0
 
 
 func _distance_damage_multiplier(distance: float, use_heavy: bool) -> float:
 	match weapon:
 		Weapon.BOW:
 			if use_heavy:
-				return 0.95 if distance > 4.5 + EPS else 1.0
-			return 0.85 if distance > 3.0 + EPS else 1.0
+				return Rules.SNIPE_LONG_MULTIPLIER if distance > Rules.SNIPE_FULL_DAMAGE_RANGE + EPS else 1.0
+			return Rules.BOW_LONG_MULTIPLIER if distance > Rules.BOW_FULL_DAMAGE_RANGE + EPS else 1.0
 		Weapon.STAFF:
-			return MAGIC_BOLT_LONG_RANGE_MULTIPLIER if distance > MAGIC_BOLT_FULL_DAMAGE_RANGE + EPS else 1.0
+			return Rules.MAGIC_BOLT_LONG_RANGE_MULTIPLIER if distance > Rules.MAGIC_BOLT_FULL_DAMAGE_RANGE + EPS else 1.0
 		_:
-			return 0.9 if distance <= 1.1 + EPS else 1.0
+			return Rules.SWORD_CLOSE_MULTIPLIER if distance <= Rules.SWORD_CLOSE_RANGE + EPS else 1.0
 
 
 func _hit_part(selected: int, use_heavy: bool) -> int:
 	if weapon == Weapon.GREATSWORD:
 		return selected
-	var exact_chance := 0.95 if use_heavy else 0.85
-	var hit_chance := 0.99 if use_heavy else 0.95
+	var exact_chance := Rules.SNIPE_EXACT if use_heavy else Rules.SHOT_EXACT
+	var hit_chance := Rules.SNIPE_HIT if use_heavy else Rules.SHOT_HIT
 	if weapon == Weapon.STAFF:
-		exact_chance = 0.80
+		exact_chance = Rules.BOLT_EXACT
 		# The part of a bolt's deviation aimed at another enemy misses in a one-enemy fight.
-		hit_chance = 0.90
+		hit_chance = Rules.BOLT_HIT
 	var roll := _rng.randf()
 	if roll < exact_chance:
 		return selected
@@ -653,7 +643,7 @@ func defense_name(use_dodge: bool = false) -> String:
 
 
 func can_guard(use_dodge: bool = false) -> bool:
-	return weapon_drawn and ready() and durability > 0 \
+	return weapon_drawn and ready() and durability >= Rules.DURABILITY_COST \
 		and (_defense_for(use_dodge) != Defense.WARD or mana >= WARD_COST)
 
 
@@ -683,17 +673,17 @@ func end_counter() -> void:
 
 
 func counter_damage() -> float:
-	return damage_value(_attack_panel(), COUNTER_DAMAGE_RATE) if has_weapon() else 0.0
+	return damage_value(_attack_panel(), Rules.COUNTER_DAMAGE_RATE) if has_weapon() else 0.0
 
 
 func counterattack() -> bool:
-	if counter_left <= EPS or durability <= 0 or not can_counter_reach():
+	if counter_left <= EPS or durability < Rules.DURABILITY_COST or not can_counter_reach():
 		return false
 	end_counter()
 	guard_left = 0.0
 	dodge_unbalanced = false
 	_recharge = BASE_RECHARGE_SECONDS
-	durability -= 1
+	durability -= Rules.DURABILITY_COST
 	var location := part_name(_rng.randi_range(0, 2))
 	var damage := counter_damage()
 	match weapon:
@@ -778,20 +768,20 @@ func _update_status(real: float, dt: float) -> void:
 	_reentry_delay = maxf(0.0, _reentry_delay - dt)
 	if in_battle and mana < max_mana:
 		_mana_recovery_time += dt
-		var restored := floorf((_mana_recovery_time + EPS) / 2.0)
+		var restored := floorf((_mana_recovery_time + EPS) / Rules.MANA_TICK_SECONDS)
 		if restored > 0.0:
-			mana = minf(max_mana, mana + restored)
-			_mana_recovery_time = maxf(0.0, _mana_recovery_time - restored * 2.0) if mana < max_mana else 0.0
+			mana = minf(max_mana, mana + restored * Rules.MANA_PER_TICK)
+			_mana_recovery_time = maxf(0.0, _mana_recovery_time - restored * Rules.MANA_TICK_SECONDS) if mana < max_mana else 0.0
 	if phase == Phase.IDLE and counter_left <= EPS and (guard_left <= 0.0 or _guard_hit):
 		charge = minf(MAX_CHARGE, charge + dt * MAX_CHARGE / _recharge)
 	if counter_left > 0.0:
 		counter_left = maxf(0.0, counter_left - real)
 	if bleed_stacks > 0:
 		while _bleed_tick <= minf(_clock, _bleed_end) + EPS:
-			_hurt_player(damage_value(max_health, BLEED_RATE * bleed_stacks), "bleed")
+			_hurt_player(damage_value(max_health, Rules.BLEED_RATE * bleed_stacks), "bleed")
 			if defeated:
 				return
-			_bleed_tick += 1.0
+			_bleed_tick += Rules.BLEED_INTERVAL
 		if _clock >= _bleed_end - EPS:
 			bleed_stacks = 0
 
@@ -805,7 +795,7 @@ func _step_guard(dt: float) -> void:
 	guard_left = 0.0
 	dodge_unbalanced = false
 	if not _guard_hit:
-		charge = 70.0
+		charge = Rules.EMPTY_GUARD_CHARGE
 		_recharge = BASE_RECHARGE_SECONDS
 		feedback.emit("%s結束，保留 %s 讀條。" % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
 
@@ -816,28 +806,28 @@ func _step_wolf(dt: float) -> void:
 		_sense_wolf(dt, distance)
 		return
 	if wolf_state == Wolf.RETREAT:
-		wolf = _advance_route(wolf, _wolf_route, WOLF_MOVE_SPEED * dt)
-		if _wolf_route.is_empty() or find_distance() > 9.0:
+		wolf = _advance_route(wolf, _wolf_route, Rules.WOLF_MOVE_SPEED * dt)
+		if _wolf_route.is_empty() or find_distance() > Rules.ALERT_LOST_DISTANCE:
 			_retreat_from_combat()
 		return
 	if wolf_state in [Wolf.WATCH, Wolf.ALERT]:
-		lost_target = lost_target + dt if distance >= 9.0 else 0.0
-		if lost_target >= 2.0:
+		lost_target = lost_target + dt if distance >= Rules.ALERT_LOST_DISTANCE else 0.0
+		if lost_target >= Rules.ALERT_LOST_SECONDS:
 			_retreat_from_combat()
 			return
-		if distance <= 2.0 and visible_wolf():
+		if distance <= Rules.WOLF_AUTO_SENSE_RANGE and visible_wolf():
 			wolf_state = Wolf.HOSTILE
 		elif wolf_state == Wolf.WATCH:
 			return
 		else:
 			_wolf_charge(dt)
 			return
-	lost_target = lost_target + dt if distance >= 12.0 else 0.0
-	if lost_target >= 3.0:
+	lost_target = lost_target + dt if distance >= Rules.CHASE_LOST_DISTANCE else 0.0
+	if lost_target >= Rules.CHASE_LOST_SECONDS:
 		_retreat_from_combat()
 		return
 	if not _wolf_route.is_empty():
-		wolf = _advance_route(wolf, _wolf_route, WOLF_MOVE_SPEED * dt)
+		wolf = _advance_route(wolf, _wolf_route, Rules.WOLF_MOVE_SPEED * dt)
 		_check_pursuit_limit()
 		return
 	if windup > 0.0:
@@ -855,18 +845,18 @@ func _step_wolf(dt: float) -> void:
 	if wolf_charge < MAX_CHARGE - EPS:
 		return
 	if wolf_attack == "撲咬":
-		if distance > 2.0 or not visible_wolf():
+		if distance > Rules.POUNCE_RANGE or not visible_wolf():
 			_start_pursuit()
 		else:
 			pounce_hold += dt
-			if pounce_hold >= 1.0:
+			if pounce_hold >= Rules.POUNCE_HOLD:
 				_start_windup(true)
 		return
-	if not visible_wolf() or distance > 2.0:
+	if not visible_wolf() or distance > Rules.POUNCE_RANGE:
 		_start_pursuit()
-	elif distance <= 1.1 and _rng.randf() < 0.7:
+	elif distance <= Rules.BITE_RANGE and _rng.randf() < Rules.BITE_CHANCE:
 		_start_windup(false)
-	elif distance <= 1.1 or _rng.randf() < 0.7:
+	elif distance <= Rules.BITE_RANGE or _rng.randf() < Rules.POUNCE_CHANCE:
 		wolf_attack = "撲咬"
 		pounce_hold = 0.0
 	else:
@@ -874,39 +864,40 @@ func _step_wolf(dt: float) -> void:
 
 
 func _sense_wolf(dt: float, distance: float) -> void:
-	if distance > WOLF_SENSE_RANGE:
+	if distance > Rules.WOLF_SENSE_RANGE:
 		_awaiting_reapproach = false
 	if _battle_exit >= 0.0 or _awaiting_reapproach or _reentry_delay > 0.0 \
-			or distance > WOLF_SENSE_RANGE or not visible_wolf():
+			or distance > Rules.WOLF_SENSE_RANGE or not visible_wolf():
 		_sense_left = 0.0
 		return
 	_sense_left -= dt
-	if distance > 2.0 and _sense_left > 0.0:
+	if distance > Rules.WOLF_AUTO_SENSE_RANGE and _sense_left > 0.0:
 		return
-	_sense_left = 1.0
-	if distance > 2.0 and _rng.randf() >= 0.1 + (WOLF_SENSE_RANGE - distance) * 0.18:
+	_sense_left = Rules.WOLF_SENSE_INTERVAL
+	var detection := Rules.WOLF_SENSE_BASE + (Rules.WOLF_SENSE_RANGE - distance) * Rules.WOLF_SENSE_PER_STEP
+	if distance > Rules.WOLF_AUTO_SENSE_RANGE and _rng.randf() >= detection:
 		return
 	var reaction := _rng.randf()
-	if reaction < 0.3:
+	if reaction < Rules.WATCH_CHANCE:
 		wolf_state = Wolf.WATCH
-	elif reaction < 0.75:
+	elif reaction < Rules.WATCH_CHANCE + Rules.ALERT_CHANCE:
 		wolf_state = Wolf.ALERT
-	elif reaction < 0.95:
+	elif reaction < Rules.WATCH_CHANCE + Rules.ALERT_CHANCE + Rules.HOSTILE_CHANCE:
 		wolf_state = Wolf.HOSTILE
 	else:
 		wolf_state = Wolf.RETREAT
-		var away := (wolf - player).normalized() * 2.5 * Arena.UNIT
+		var away := (wolf - player).normalized() * Rules.RETREAT_DISTANCE * Arena.UNIT
 		_wolf_route = Arena.path(wolf, Arena.within(wolf + away))
 
 
 func _wolf_charge(dt: float) -> void:
-	wolf_charge = minf(MAX_CHARGE, wolf_charge + dt * MAX_CHARGE / WOLF_RECHARGE_SECONDS)
+	wolf_charge = minf(MAX_CHARGE, wolf_charge + dt * MAX_CHARGE / Rules.WOLF_RECHARGE_SECONDS)
 
 
 func _start_pursuit() -> void:
 	wolf_attack = ""
 	pounce_hold = 0.0
-	var destination := player.move_toward(wolf, 0.96 * Arena.UNIT)
+	var destination := player.move_toward(wolf, Rules.CHASE_STOP_DISTANCE * Arena.UNIT)
 	var route := Arena.path(wolf, destination)
 	if route.is_empty():
 		route = Arena.path(wolf, player)
@@ -915,7 +906,7 @@ func _start_pursuit() -> void:
 	if _pursuit_origin == Vector2.INF:
 		_pursuit_origin = wolf
 	_wolf_route.clear()
-	var rate := move_cost_per_unit(WOLF_BASE_MOVE_COST)
+	var rate := move_cost_per_unit(Rules.WOLF_BASE_MOVE_COST)
 	var budget := wolf_charge / rate * Arena.UNIT
 	var current := wolf
 	var travelled := 0.0
@@ -931,78 +922,78 @@ func _start_pursuit() -> void:
 
 func _start_windup(pounce: bool) -> void:
 	wolf_attack = "撲咬" if pounce else "快咬"
-	windup = 1.05 if pounce else 0.57
+	windup = Rules.POUNCE_WINDUP if pounce else Rules.BITE_WINDUP
 	_enter_battle(not visible_wolf())
 
 
 func _resolve_wolf_attack() -> void:
 	var pounce := wolf_attack == "撲咬"
-	var hit := find_distance() <= (2.0 if pounce else 1.1) + EPS and visible_wolf()
+	var hit := find_distance() <= (Rules.POUNCE_RANGE if pounce else Rules.BITE_RANGE) + EPS and visible_wolf()
 	var received := 1.0
 	wolf_attack = ""
 	pounce_hold = 0.0
 	wolf_charge = 0.0
-	recovery = 1.0 if pounce else 0.38
+	recovery = Rules.POUNCE_RECOVERY if pounce else Rules.BITE_RECOVERY
 	_ambushed = false
 	if hit:
 		var damage_kind := "bite"
-		if guard_left > 0.0 and durability > 0:
-			durability -= 1
+		if guard_left > 0.0 and durability >= Rules.DURABILITY_COST:
+			durability -= Rules.DURABILITY_COST
 			charge = 0.0
 			_recharge = BASE_RECHARGE_SECONDS
 			_guard_hit = true
 			match guard_mode:
 				Defense.DODGE:
 					end_counter()
-					if _rng.randf() < (UNBALANCED_DODGE_CHANCE if dodge_unbalanced else DODGE_CHANCE):
+					if _rng.randf() < (Rules.UNBALANCED_DODGE_CHANCE if dodge_unbalanced else DODGE_CHANCE):
 						dodge_unbalanced = false
 						received = 0.0
-						if _rng.randf() < (0.6 if pounce else 0.2) and can_counter_reach():
-							counter_left = 1.0
+						if _rng.randf() < (Rules.POUNCE_COUNTER_CHANCE if pounce else Rules.BITE_COUNTER_CHANCE) and can_counter_reach():
+							counter_left = Rules.COUNTER_SECONDS
 						feedback.emit("閃避成功。")
 						impact.emit("dodge", wolf, player, 0.0)
 					else:
 						dodge_unbalanced = true
 						damage_kind = "dodge_fail"
 				Defense.WARD:
-					received = 0.7
+					received = Rules.WARD_RECEIVED
 					damage_kind = "ward_hit"
 				_:
-					received = 0.6
+					received = Rules.BLOCK_RECEIVED
 					damage_kind = "blocked"
 					if can_counter_reach():
-						counter_left = 1.0
-		var damage := damage_value(WOLF_PHYSICAL_ATTACK, POUNCE_RATE if pounce else BITE_RATE, 0, 1, 1, received)
+						counter_left = Rules.COUNTER_SECONDS
+		var damage := damage_value(Rules.WOLF_PHYSICAL_ATTACK, Rules.POUNCE_RATE if pounce else Rules.BITE_RATE, 0, 1, 1, received)
 		if damage > 0.0:
 			_hurt_player(damage, damage_kind)
 			if defeated:
 				return
-			if _rng.randf() < 0.1:
+			if _rng.randf() < Rules.BLEED_CHANCE:
 				if bleed_stacks == 0:
-					_bleed_tick = _clock + 1.0
+					_bleed_tick = _clock + Rules.BLEED_INTERVAL
 				bleed_stacks += 1
-				_bleed_end = _clock + 3.0
+				_bleed_end = _clock + Rules.BLEED_DURATION
 				feedback.emit("狼牙造成流血，%d 層。" % bleed_stacks)
 	else:
 		feedback.emit("野狼的%s落空。" % ("撲咬" if pounce else "快咬"))
 		impact.emit("miss", wolf, player, 0.0)
 	if pounce:
-		var approach := maxf(0.0, wolf.distance_to(player) - .72 * Arena.UNIT)
-		var goal := wolf.move_toward(player, minf(Arena.UNIT, approach))
+		var approach := maxf(0.0, wolf.distance_to(player) - Rules.WOLF_CLEARANCE)
+		var goal := wolf.move_toward(player, minf(Rules.POUNCE_ADVANCE * Arena.UNIT, approach))
 		wolf = Arena.forward_limit(wolf, goal)
 		_check_pursuit_limit()
 
 
 func _check_pursuit_limit() -> void:
-	if _pursuit_origin != Vector2.INF and _pursuit_origin.distance_to(wolf) >= 15.0 * Arena.UNIT:
-		wolf = _pursuit_origin.move_toward(wolf, 15.0 * Arena.UNIT)
+	if _pursuit_origin != Vector2.INF and _pursuit_origin.distance_to(wolf) >= Rules.CHASE_LIMIT * Arena.UNIT:
+		wolf = _pursuit_origin.move_toward(wolf, Rules.CHASE_LIMIT * Arena.UNIT)
 		_retreat_from_combat()
 
 
 func _retreat_from_combat() -> void:
 	_reset_wolf()
-	_reentry_delay = 2.5
-	_awaiting_reapproach = find_distance() <= WOLF_SENSE_RANGE
+	_reentry_delay = Rules.REENTRY_SECONDS
+	_awaiting_reapproach = find_distance() <= Rules.WOLF_SENSE_RANGE
 	if in_battle:
 		_battle_exit = DISENGAGE_SECONDS
 		close_choice()

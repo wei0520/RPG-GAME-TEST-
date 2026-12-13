@@ -1,6 +1,7 @@
 extends RefCounted
 
-const UNIT := 58.0
+const Rules = preload("res://遊戲數值.gd")
+const UNIT := Rules.UNIT
 const BOUNDS := Rect2(-288, -96, 2448, 1048)
 const WALL := Rect2(369, 187, 43, 117)
 const WALK_WALL := Rect2(354, 172, 73, 147)

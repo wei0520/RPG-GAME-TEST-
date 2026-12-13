@@ -639,7 +639,7 @@ func _draw_camp() -> void:
 	var camp := Arena.CAMP
 	var tint := GOLD if model.quest_ready else Color("#a4a4a4")
 	if model.quest_ready:
-		_range_ring(camp, Arena.UNIT * .95, _alpha(tint, .55), 1.2, true)
+		_range_ring(camp, Arena.UNIT * Encounter.Rules.CAMP_REACH, _alpha(tint, .55), 1.2, true)
 	_world.draw_circle(camp, 17.0, Color("#141414"), true, -1.0, true)
 	_world.draw_arc(camp, 17.0, 0, TAU, 40, _alpha(tint, .7), 1.15, true)
 	_world.draw_polyline(PackedVector2Array([
@@ -812,7 +812,7 @@ func _draw_combatants() -> Rect2:
 		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
 		LineArt.traveler(_world, marker, shown_weapon, PAPER.lerp(hero_tint, hero_glint * .47), hero_facing)
 	if model.in_battle and model.charge > Encounter.EPS:
-		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / 100.0, 64, MINT, 2.3, true)
+		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / Encounter.MAX_CHARGE, 64, MINT, 2.3, true)
 	if model.guard_left > 0.0:
 		var defense_tint := GOLD
 		if model.guard_mode == Encounter.Defense.WARD:

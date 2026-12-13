@@ -3,6 +3,7 @@ extends Control
 signal submitted(character_name: String, weapon: int)
 signal back_requested
 
+const Rules = preload("res://遊戲數值.gd")
 const Candle = preload("res://燭光.gdshader")
 const LineArt = preload("res://角色白描.gd")
 const Landscape = preload("res://素材/河谷遠景.png")
@@ -110,7 +111,7 @@ func _build_name_page() -> void:
 	_name.name = "CharacterName"
 	_name.text = "" if character_name == "旅人" else character_name
 	_name.placeholder_text = "旅人"
-	_name.max_length = 12
+	_name.max_length = Rules.NAME_LIMIT
 	_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name.position = NAME_STRIP.position
 	_name.size = NAME_STRIP.size
