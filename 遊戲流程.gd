@@ -72,6 +72,8 @@ var mana_bar: ProgressBar
 var choice_bar: ProgressBar
 var death_overlay: DeathOverlay
 var _damage_details_open := false
+var _action_warning := ""
+var _warning_until := 0
 var _inventory: Inventory
 var _inventory_button: Button
 var _player_profile: Panel
@@ -189,17 +191,18 @@ func _cancel_action() -> void:
 		encounter.end_counter()
 	elif encounter.choosing():
 		encounter.close_choice()
-		_announce("已收手，從目前讀條繼續蓄。")
 
 
 func _draw_weapon() -> void:
-	if not encounter.draw_weapon():
-		_announce(_draw_cooldown_text() + "。" if encounter.has_weapon() else "先到物品欄裝備武器。")
+	if encounter.draw_weapon():
+		_action_warning = ""
+	else:
+		_warn_action("武器還在冷卻中。" if encounter.has_weapon() else "先到物品欄裝備武器。")
 
 
 func _try_engage_wolf() -> void:
 	if not encounter.engage_wolf() and encounter.can_engage_wolf():
-		_announce("先按 F 備好武器，再主動接戰。" if encounter.has_weapon() else "先到物品欄裝備武器。")
+		_warn_action("先按 F 備好武器。" if encounter.has_weapon() else "先到物品欄裝備武器。")
 
 
 func _draw_cooldown_text() -> String:
@@ -379,6 +382,8 @@ func start_forest() -> void:
 	_build_field_actions()
 	_build_inventory()
 	encounter.feedback.connect(_announce)
+	encounter.action_blocked.connect(_warn_action)
+	_action_warning = ""
 	_sync_field()
 
 
@@ -477,7 +482,7 @@ func _build_field_feed() -> void:
 	field_feed.name = "FieldLog"
 	_place_layout(field_feed, Control.PRESET_BOTTOM_LEFT, Rect2(HUD_MARGIN, -HUD_MARGIN - 36, FEED_WIDTH, 36))
 	_text(field_feed, "戰況", Vector2(11, 6), 45, 14, HUD_ACCENT)
-	notice = _text(field_feed, "沿著林地找到野狼。", Vector2(54, 6), FEED_WIDTH - 66, 14, PAPER)
+	notice = _text(field_feed, "", Vector2(54, 6), FEED_WIDTH - 66, 14, PAPER)
 	previous_notice = _text(field_feed, "", Vector2(54, 28), FEED_WIDTH - 66, 13, QUIET)
 
 
@@ -517,7 +522,7 @@ func _terrain_clicked(point: Vector2) -> void:
 	if encounter.phase == Encounter.Phase.PLACE:
 		if not encounter.commit_move(point):
 			var route := encounter.plan_path(point)
-			_announce("走不到這個落點。" if route.is_empty()
+			_warn_action("走不到這個落點。" if route.is_empty()
 				else ("這段路超過剩餘讀條。" if encounter.cost_of(route) > encounter.charge else "選擇一個新的落點。"))
 		else:
 			field.keyboard_destination = Vector2.INF
@@ -532,6 +537,12 @@ func _terrain_clicked(point: Vector2) -> void:
 		else:
 			_try_engage_wolf()
 	_sync_field()
+
+
+func _warn_action(reason: String) -> void:
+	# 操作受阻只在指令區短暫提示，保留前兩筆戰鬥結果。
+	_action_warning = reason
+	_warning_until = Time.get_ticks_msec() + 2000
 
 
 func _announce(message: String) -> void:
@@ -549,7 +560,7 @@ func _try_report() -> void:
 		encounter.quest_ready = false
 		_show_report()
 	elif encounter.quest_ready:
-		_announce("走到營地標記旁，再按 E 交付狼牙。")
+		_warn_action("請先靠近營地。")
 
 
 func _show_report() -> void:
@@ -631,20 +642,22 @@ func _sync_field() -> void:
 			view.add_child(death_overlay)
 			death_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	elif game.quest_ready:
-		_phase("回營地交付", "可以點地圖上的營地標記。抵達後再點一次，或按 E。",
-			"移動　WASD／方向鍵／點地")
-		_action(0, "report", "交付狼牙 [E]", _at_camp(), true)
+		var at_camp := _at_camp()
+		if at_camp:
+			_phase("交付委託", "也可點選營地標記。", "")
+		else:
+			_phase("回營地交付", "點選營地標記前往。", "移動　WASD／方向鍵／點地")
+		_action(0, "report", "交付狼牙 [E]", at_camp, true)
 	elif disengage_left > 0.0:
-		var result := "野狼倒下了。" if game.wolf_state == Encounter.Wolf.DOWN else "野狼已退出戰鬥。"
-		_phase("脫戰中", result + "倒數結束後可自由移動。", "", GREEN)
+		_phase("脫戰中", "", "", GREEN)
 		_show_clock(disengage_left, Encounter.DISENGAGE_SECONDS)
 	elif not game.in_battle:
-		var hint := "野狼已退開。" if game.wolf_is_withdrawn() else ""
+		var hint := "在林地尋找野狼。"
 		if not game.has_weapon():
 			hint = "按 B 開啟物品欄裝備武器。"
 		elif game.can_engage_wolf():
 			if game.weapon_drawn:
-				hint = (hint + " " if not hint.is_empty() else "") + "按 E 或點野狼接戰。"
+				hint = "點選野狼也能接戰。"
 				_action(1, "engage", "主動接戰 [E]", true, true)
 			else:
 				hint = "先按 F 備武，再按 E 或點野狼接戰。"
@@ -656,7 +669,7 @@ func _sync_field() -> void:
 		var hint := "暫時無法反擊，可保留防禦。" if game.durability > 0 else "耐久不足，無法反擊。"
 		if can_counter:
 			hint = "命中預估　%s 點。反擊會結束防禦。" % Encounter.fmt_skill_value(game.counter_damage())
-		_phase("反擊機會", hint, "收手　右鍵／Esc", GOLD)
+		_phase("反擊機會", hint, "右鍵也可收手", GOLD)
 		_show_clock(game.counter_left, 1.0)
 		_action(0, "counter", "反擊 [R]", can_counter, true)
 		_action(1, "no_counter", "收手 [Esc]")
@@ -668,26 +681,19 @@ func _sync_field() -> void:
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		_action(5, "cancel", "取消 [Esc]")
 	elif game.phase == Encounter.Phase.WALK:
-		_phase("走位中", "已走 %.1f / %.1f 身位　｜　剩 %s 讀條" % [
-			game.last_move_distance, game.last_move_distance + game.move_distance_left(),
-			Encounter.fmt_charge(game.charge)
-		], "走位時倒數暫停，野狼照原速行動", GREEN)
+		_phase("走位中", "野狼照原速行動。", "", GREEN)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, "暫停　")
 	elif game.phase == Encounter.Phase.FOLLOW:
 		var blocker := game.attack_block_reason()
 		var next := "可接招" if blocker.is_empty() else blocker
-		var trip := "%.1f 身位　｜　耗 %s　｜　剩 %s" % [
-			game.last_move_distance, Encounter.fmt(game.last_move_cost), Encounter.fmt_charge(game.charge)
-		]
-		_phase("走位到達", "%s　｜　%s" % [trip, next], "收手　右鍵／Esc", GOLD)
+		_phase("走位到達", next, "右鍵也可收手", GOLD)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		_attack_options(true, true)
 		_action(5, "cancel", "收手 [Esc]", true, game.charge < Encounter.MIN_FOLLOW_CHARGE - Encounter.EPS)
 	elif game.phase == Encounter.Phase.AIM:
 		var blocker := game.attack_block_reason()
 		var distance := game.find_distance()
-		var target := "選擇命中部位。" if game.part < 0 else \
-			"瞄準%s　｜　距離 %s 身位" % [Encounter.part_name(game.part), Encounter.fmt_skill_value(distance)]
+		var target := "距離 %s 身位" % Encounter.fmt_skill_value(distance)
 		if not blocker.is_empty():
 			target = "%s。" % blocker
 		else:
@@ -698,7 +704,7 @@ func _sync_field() -> void:
 				target += "\n" + game.attack_damage_details(distance, game.charge, game.heavy)
 			_action(4, "damage_details", "收起明細 [I]" if _damage_details_open else "傷害明細 [I]")
 		_phase("瞄準・" + game.attack_name(game.heavy), target,
-			"空白鍵出手　右鍵／Esc 收手", GOLD)
+			"右鍵也可收手", GOLD)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		for index in range(3):
 			_action(index, "part%d" % index, "%s [%s]" % [Encounter.part_name(index), ["Z", "X", "C"][index]],
@@ -708,9 +714,7 @@ func _sync_field() -> void:
 	else:
 		var can_act := game.ready()
 		var heading := "可行動" if can_act else "重新蓄條"
-		if game.wolf_state == Encounter.Wolf.DOWN:
-			heading = "等待脫戰"
-		elif game.guard_left > 0.0:
+		if game.guard_left > 0.0:
 			heading = game.defense_name(game.guard_mode == Encounter.Defense.DODGE) + "中"
 		_phase(heading, _idle_hint(), "", GREEN)
 		_action(0, "move", "走位 [1]", can_act, can_act and not (game.can_attack(false) or game.can_attack(true)))
@@ -752,6 +756,9 @@ func _layout_field_hud() -> void:
 	var controls_height := rows * ACTION_BUTTON_SIZE.y + maxi(0, rows - 1) * ACTION_GAP
 	field_dock.offset_top = -buttons_top - controls_height - HUD_INSET
 
+	field_feed.visible = not notice.text.is_empty()
+	if not field_feed.visible:
+		return
 	previous_notice.visible = (encounter.in_battle or encounter.quest_ready) and not previous_notice.text.is_empty()
 	var feed_bottom := _stack_hud_text(notice, 6.0)
 	feed_bottom = _stack_hud_text(previous_notice, feed_bottom + 3.0)
@@ -767,9 +774,11 @@ func _stack_hud_text(label: Label, top: float) -> float:
 
 
 func _phase(heading: String, hint: String, controls: String, color: Color = PAPER) -> void:
+	if not _action_warning.is_empty() and (phase_line.text != heading or Time.get_ticks_msec() >= _warning_until):
+		_action_warning = ""
 	phase_line.text = heading
 	_set_label_tint(phase_line, color)
-	guide.text = hint
+	guide.text = hint if _action_warning.is_empty() else _action_warning
 	field_controls.text = controls
 
 
@@ -785,10 +794,8 @@ func _set_label_tint(label: Label, tint: Color) -> void:
 
 func _idle_hint() -> String:
 	var game := encounter
-	if game.wolf_state == Encounter.Wolf.DOWN:
-		return "野狼已倒下，等待脫離戰鬥。"
 	if game.guard_left > 0.0:
-		return "%s還剩 %.1f 戰鬥秒。" % [game.defense_name(game.guard_mode == Encounter.Defense.DODGE), game.guard_left]
+		return "剩餘 %.1f 秒" % game.guard_left
 	if game.ready():
 		if not game.has_weapon():
 			return "可走位拉開距離，脫戰後可裝備武器。"
@@ -798,7 +805,7 @@ func _idle_hint() -> String:
 			return "狙擊冷卻 %.1f 秒。%s" % [game.snipe_cooldown,
 				"可普通射擊。" if game.can_attack(false) else game.attack_block_reason(false) + "。"]
 		return "" if game.can_attack(false) or game.can_attack(true) else "%s。仍可走位或防禦。" % game.attack_block_reason()
-	return "讀條蓄滿後可以再次行動。"
+	return ""
 
 
 func _attack_options(can_act: bool, after_walk := false) -> void:
@@ -842,6 +849,7 @@ func _trigger_button(index: int) -> void:
 	if screen != "forest" or encounter.defeated or _inventory.visible \
 		or index >= actions.size() or action_buttons[index].disabled:
 		return
+	_action_warning = ""
 	match actions[index]:
 		"report": _try_report()
 		"draw": _draw_weapon()

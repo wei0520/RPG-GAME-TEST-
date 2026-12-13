@@ -76,6 +76,7 @@ func _run() -> void:
 	_expect(lesson._subtext.text.contains("12 點魔法傷害"), "Tutorial shows the magic bolt description")
 	_test_magic_bolt_skill_hud(game)
 	_test_physical_damage_hud(game)
+	_test_field_feedback(game)
 	_test_weapon_affixes(game)
 	await _test_equipment_controls(game)
 	_test_inventory(game)
@@ -103,6 +104,7 @@ func _test_magic_bolt_skill_hud(game: Game) -> void:
 	_expect(player.commit_move(player.player - Vector2(1.2 * Arena.UNIT, 0.0)), "Staff can step back before aiming")
 	player.step(0.48)
 	game._sync_field()
+	_expect(not game.field_feed.visible and game.guide.text == "可接招", "Move cost stays beside the player, follow-up stays in the action panel")
 	game._trigger_shortcut("heavy")
 	game._trigger_shortcut("part0")
 	_expect(game.guide.text.contains("命中預估・防禦前　9.18 點魔法傷害"), "Aim shows charge and range adjusted damage")
@@ -173,6 +175,47 @@ func _test_physical_damage_hud(game: Game) -> void:
 	var health_before := player.wolf_health
 	game._trigger_shortcut("counter")
 	_expect(is_equal_approx(health_before - player.wolf_health, 7.0), "Counterattack matches its estimate at zero charge")
+
+
+func _test_field_feedback(game: Game) -> void:
+	game.selected_weapon = Encounter.Weapon.GREATSWORD
+	game.start_forest()
+	var player := game.encounter
+	_expect(not game.field_feed.visible and game.guide.text.contains("尋找野狼"), "Exploration starts with one objective and no empty log")
+	player.player = Vector2(680, 350)
+	player.wolf = player.player + Vector2(Arena.UNIT, 0)
+	game._sync_field()
+	game._try_engage_wolf()
+	game._sync_field()
+	_expect(game.guide.text.contains("備好武器") and not game.field_feed.visible, "Blocked actions do not enter combat history")
+	game._draw_weapon()
+	game._try_engage_wolf()
+	game._sync_field()
+	_expect(player.in_battle and not game.field_feed.visible and game._action_warning.is_empty(), "Drawing and engaging clear the warning")
+	player.wolf_state = Encounter.Wolf.HOSTILE
+	player._hurt_player(8.0, "bite")
+	var hit := game.notice.text
+	player._start_windup(false)
+	game._sync_field()
+	_expect(game.field_feed.visible and game.notice.text == hit and game.field._wolf_activity().contains("快咬"),
+		"Windup appears overhead without displacing damage")
+	player.sheath()
+	game._sync_field()
+	_expect(game.guide.text.contains("無法收起") and game.notice.text == hit, "Failed sheath preserves damage")
+	game._warning_until = 0
+	game._sync_field()
+	_expect(game._action_warning.is_empty(), "Action warnings expire")
+	player._damage_wolf(Encounter.WOLF_MAX_HP, "normal", "普通攻擊", "身體")
+	game._sync_field()
+	_expect(game.notice.text.contains("傷害") and game.previous_notice.text == hit and game.choice_bar.visible,
+		"Defeat keeps the last hit while showing the exit timer")
+	player.step(Encounter.DISENGAGE_SECONDS)
+	game._sync_field()
+	_expect(game.notice.text == "取得狼牙。" and game.previous_notice.text.contains("傷害") and game.phase_line.text.contains("回營地"),
+		"Loot and final damage remain visible with separate turn-in instructions")
+	player.player = Arena.CAMP
+	game._sync_field()
+	_expect(game.phase_line.text == "交付委託" and not game.action_buttons[0].disabled, "Camp arrival replaces travel instructions")
 
 
 func _test_weapon_affixes(game: Game) -> void:
@@ -338,6 +381,7 @@ func _test_inventory(game: Game) -> void:
 		"Inventory shows equipped gear before any quest item is earned")
 	for key in [&"strength", &"vitality", &"agility", &"intelligence", &"spirit"]:
 		_expect(game._inventory._profile_values[key].text == "1", "Each starting attribute displays one: %s" % key)
+		_expect(not game._inventory._profile_values[key].tooltip_text.contains("待接入"), "No internal attribute note: %s" % key)
 	_expect(game._inventory._detail_title.text == "新手法杖" and game._inventory._detail_stats.text.contains("武器耐久　50 / 50"),
 		"Inventory shows the selected weapon and actual durability")
 	game._terrain_clicked(player.player - Vector2(50, 0))

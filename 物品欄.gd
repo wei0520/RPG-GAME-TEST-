@@ -88,10 +88,7 @@ func _ready() -> void:
 	_add_profile_row(frame, &"intelligence", "智力", 224)
 	_add_profile_row(frame, &"spirit", "精神", 246)
 	for key in [&"vitality", &"spirit"]:
-		var value := _profile_values[key]
-		value.text = Encounter.fmt_skill_value(Encounter.STARTING_ATTRIBUTE)
-		value.tooltip_text = "企劃起始值，屬性效果待接入。"
-		value.mouse_filter = Control.MOUSE_FILTER_PASS
+		_profile_values[key].text = Encounter.fmt_skill_value(Encounter.STARTING_ATTRIBUTE)
 	_add_profile_row(frame, &"health", "生命", 281)
 	_add_profile_meter(frame, &"health", 302, Color("#a46b65"))
 	_add_profile_row(frame, &"mana", "魔力", 308)

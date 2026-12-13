@@ -1,6 +1,7 @@
 extends RefCounted
 
 signal feedback(message: String)
+signal action_blocked(reason: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
 const Arena = preload("res://戰場座標與路徑.gd")
@@ -301,7 +302,6 @@ func draw_weapon() -> bool:
 		return false
 	weapon_drawn = true
 	weapon_draw_cooldown = WEAPON_DRAW_COOLDOWN
-	feedback.emit("已備好%s。" % weapon_name())
 	return true
 
 
@@ -317,19 +317,17 @@ func engage_wolf() -> bool:
 	_enter_battle(false)
 	if wolf_state in [Wolf.ROAM, Wolf.WATCH]:
 		wolf_state = Wolf.ALERT
-	feedback.emit("已接戰。野狼沿用當前讀條。")
 	return true
 
 
 func sheath() -> void:
 	var blocked := _sheath_block_reason()
 	if not blocked.is_empty():
-		feedback.emit(blocked)
+		action_blocked.emit(blocked)
 		return
 	weapon_drawn = false
 	if in_battle:
 		_leave_battle()
-	feedback.emit("已收起%s，可以自由移動。" % weapon_name())
 
 
 func _enter_battle(ambush: bool) -> void:
@@ -668,16 +666,14 @@ func begin_guard(use_dodge: bool = false) -> bool:
 	match guard_mode:
 		Defense.DODGE:
 			guard_left = DODGE_DURATION
-			feedback.emit("準備閃避，判定期間 0.8 秒。")
 			impact.emit("dodge_ready", player, player, 0.0)
 		Defense.WARD:
 			mana -= WARD_COST
 			guard_left = WARD_DURATION
-			feedback.emit("消耗 3 MP，魔力防禦維持 1.5 秒。")
+			feedback.emit("魔力防禦消耗 %s MP。" % fmt_skill_value(WARD_COST))
 			impact.emit("ward", player, player, 0.0)
 		_:
 			guard_left = BLOCK_DURATION
-			feedback.emit("架起大劍，格擋有效 2 秒。")
 			impact.emit("guard", player, player, 0.0)
 	return true
 
@@ -758,9 +754,6 @@ func step(delta: float) -> void:
 				close_choice()
 			else:
 				phase = Phase.FOLLOW
-				feedback.emit("走了 %.1f 身位，剩 %s 讀條。%s" % [
-					last_move_distance, fmt_charge(charge), "可以接招或收手。" if can_attack() else "收手開始續蓄。"
-				])
 		elif window_open and choosing() and remaining <= TIME_EPS:
 			if not finish_attack():
 				close_choice()
@@ -770,9 +763,9 @@ func step(delta: float) -> void:
 				_leave_battle()
 				quest_ready = wolf_state == Wolf.DOWN
 				if quest_ready:
-					feedback.emit("取得狼牙。回營地交付委託。")
+					feedback.emit("取得狼牙。")
 				else:
-					feedback.emit("已脫戰，可以自由移動。")
+					feedback.emit("已脫戰。")
 		if slice <= TIME_EPS and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
 			break
 		unspent -= slice
@@ -814,7 +807,7 @@ func _step_guard(dt: float) -> void:
 	if not _guard_hit:
 		charge = 70.0
 		_recharge = BASE_RECHARGE_SECONDS
-		feedback.emit("%s到期。這次沒接到攻擊，剩 70 讀條。" % defense_name(guard_mode == Defense.DODGE))
+		feedback.emit("%s結束，保留 %s 讀條。" % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
 
 
 func _step_wolf(dt: float) -> void:
@@ -825,7 +818,7 @@ func _step_wolf(dt: float) -> void:
 	if wolf_state == Wolf.RETREAT:
 		wolf = _advance_route(wolf, _wolf_route, WOLF_MOVE_SPEED * dt)
 		if _wolf_route.is_empty() or find_distance() > 9.0:
-			_retreat_from_combat("野狼已退開。")
+			_retreat_from_combat()
 		return
 	if wolf_state in [Wolf.WATCH, Wolf.ALERT]:
 		lost_target = lost_target + dt if distance >= 9.0 else 0.0
@@ -896,18 +889,14 @@ func _sense_wolf(dt: float, distance: float) -> void:
 	var reaction := _rng.randf()
 	if reaction < 0.3:
 		wolf_state = Wolf.WATCH
-		feedback.emit("野狼注意到你，正觀察你的動向。")
 	elif reaction < 0.75:
 		wolf_state = Wolf.ALERT
-		feedback.emit("野狼壓低身體。可以備好%s接戰。" % weapon_name())
 	elif reaction < 0.95:
 		wolf_state = Wolf.HOSTILE
-		feedback.emit("野狼低吼，開始準備攻擊。")
 	else:
 		wolf_state = Wolf.RETREAT
 		var away := (wolf - player).normalized() * 2.5 * Arena.UNIT
 		_wolf_route = Arena.path(wolf, Arena.within(wolf + away))
-		feedback.emit("野狼暫時退開了。")
 
 
 func _wolf_charge(dt: float) -> void:
@@ -944,7 +933,6 @@ func _start_windup(pounce: bool) -> void:
 	wolf_attack = "撲咬" if pounce else "快咬"
 	windup = 1.05 if pounce else 0.57
 	_enter_battle(not visible_wolf())
-	feedback.emit("野狼準備%s。" % wolf_attack)
 
 
 func _resolve_wolf_attack() -> void:
@@ -1011,7 +999,7 @@ func _check_pursuit_limit() -> void:
 		_retreat_from_combat()
 
 
-func _retreat_from_combat(message: String = "野狼停止追擊。") -> void:
+func _retreat_from_combat() -> void:
 	_reset_wolf()
 	_reentry_delay = 2.5
 	_awaiting_reapproach = find_distance() <= WOLF_SENSE_RANGE
@@ -1021,7 +1009,6 @@ func _retreat_from_combat(message: String = "野狼停止追擊。") -> void:
 		guard_left = 0.0
 		dodge_unbalanced = false
 		end_counter()
-	feedback.emit(message)
 
 
 func _reset_wolf() -> void:
@@ -1054,7 +1041,6 @@ func _damage_wolf(amount: float, kind: String, action: String, location: String,
 		_player_route.clear()
 		_battle_exit = DISENGAGE_SECONDS
 		end_counter()
-		feedback.emit("野狼倒下。")
 
 
 func _hurt_player(amount: float, kind: String) -> void:

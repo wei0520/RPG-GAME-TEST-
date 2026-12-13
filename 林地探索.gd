@@ -647,7 +647,7 @@ func _draw_camp() -> void:
 		camp + Vector2(-9, 6)
 	]), tint, 1.3, true)
 	_world.draw_line(camp + Vector2(0, -5), camp + Vector2(0, 6), tint, 1.2, true)
-	_world_label(camp + Vector2(0, 34), "回營地交付" if model.quest_ready else "營地", tint, 14)
+	_world_label(camp + Vector2(0, 34), "營地", tint, 14)
 
 
 func _draw_move_limit() -> void:
