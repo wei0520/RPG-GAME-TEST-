@@ -5,6 +5,7 @@ const Encounter = preload("res://戰鬥與讀條.gd")
 const Field = preload("res://林地探索.gd")
 const LineArt = preload("res://角色白描.gd")
 const Title = preload("res://主畫面.gd")
+const People = preload("res://NPC/人物紀錄.gd")
 const Creation = preload("res://創角與武器選擇.gd")
 const Tutorial = preload("res://武器教學.gd")
 const Inventory = preload("res://物品欄.gd")
@@ -45,6 +46,7 @@ const DISPLAY_SETTINGS := "user://display.cfg"
 
 var screen := ""
 var session_name := "旅人"
+var people := People.new()
 var selected_weapon := Encounter.Weapon.GREATSWORD
 var encounter: Encounter
 var view: Control
@@ -216,6 +218,7 @@ func _held(primary: Key, secondary: Key) -> bool:
 
 
 func show_title() -> void:
+	people = People.new()
 	var title_view := Title.new()
 	title_view.started.connect(_fade_from_title)
 	title_view.fullscreen_requested.connect(_toggle_fullscreen)
@@ -272,6 +275,7 @@ func _fade_from_title() -> void:
 
 func show_creation(animate: bool = false) -> void:
 	var selection := Creation.new()
+	selection.people = people
 	selection.character_name = session_name
 	selection.weapon = selected_weapon
 	selection.play_intro = animate

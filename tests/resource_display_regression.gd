@@ -153,9 +153,9 @@ func _test_physical_damage_hud(game: Game) -> void:
 		var attack := player.attack_name(trial.special)
 		var expected := Encounter.fmt_skill_value(trial.damage)
 		_expect(game.guide.text.contains("%s 點物理傷害" % expected), "%s shows adjusted damage" % attack)
-		_expect(not game.guide.text.contains("招式基礎傷害"), "%s starts with details collapsed" % attack)
+		_expect(not game.guide.text.contains("面板物攻"), "%s starts with details collapsed" % attack)
 		game._trigger_shortcut("damage_details")
-		_expect(game.guide.text.contains("招式基礎傷害") and game.guide.text.contains("距離"), "%s explains damage" % attack)
+		_expect(game.guide.text.contains("面板物攻") and game.guide.text.contains("距離"), "%s explains damage" % attack)
 		player._rng.seed = 51
 		var health_before := player.wolf_health
 		game._trigger_shortcut("strike")

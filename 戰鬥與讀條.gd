@@ -24,6 +24,10 @@ const SNIPE_COOLDOWN := 9.0
 const MAGIC_BOLT_COST := 5.0
 const WARD_COST := 3.0
 const COUNTER_DAMAGE_RATE := 0.70
+const WOLF_PHYSICAL_ATTACK := 8.0
+const BITE_RATE := 1.0
+const POUNCE_RATE := 1.75
+const BLEED_RATE := 0.02
 const BLOCK_DURATION := 2.0
 const DODGE_DURATION := 0.8
 const DODGE_CHANCE := 0.45
@@ -35,6 +39,7 @@ const SWORD_MOVE_WEIGHT := 1.2
 const MIN_FOLLOW_CHARGE := 70.0
 const MAX_CHARGE := 100.0
 const BASE_RECHARGE_SECONDS := 4.0
+const WOLF_RECHARGE_SECONDS := 6.2
 const WEAPON_DRAW_COOLDOWN := 7.0
 const CHOICE_SECONDS := 5.0
 const CHOICE_RATE := 0.25
@@ -546,26 +551,45 @@ func _attack_effect(use_heavy: bool) -> String:
 			return "heavy" if use_heavy else "attack"
 
 
-func attack_base_damage(use_heavy: bool) -> float:
+static func damage_value(source: float, coefficient: float, flat := 0.0, charge_factor := 1.0,
+		range_factor := 1.0, received_factor := 1.0) -> float:
+	return maxf(0.0, (flat + source * coefficient) * charge_factor * range_factor * received_factor)
+
+
+func _attack_panel() -> float:
+	return panel_magic_attack() if weapon == Weapon.STAFF else panel_physical_attack()
+
+
+# x 為面板百分比，y 為招式固定加值。
+func _attack_terms(use_heavy: bool) -> Vector2:
 	match weapon:
 		Weapon.BOW:
-			return 13.0 if use_heavy else 9.0
+			return Vector2(120, 1) if use_heavy else Vector2(90, 0)
 		Weapon.STAFF:
-			return panel_magic_attack()
-		Weapon.UNARMED:
-			return 0.0
+			return Vector2(100, 0) if use_heavy else Vector2.ZERO
+		Weapon.GREATSWORD:
+			return Vector2(100, 4) if use_heavy else Vector2(100, 0)
 		_:
-			return 16.0 if use_heavy else 12.0
+			return Vector2.ZERO
+
+
+func attack_base_damage(use_heavy: bool) -> float:
+	var terms := _attack_terms(use_heavy)
+	return damage_value(_attack_panel(), terms.x / 100.0, terms.y)
 
 
 func attack_damage_at(distance: float, available_charge: float, use_heavy: bool) -> float:
-	return attack_base_damage(use_heavy) * _charge_damage_multiplier(available_charge, use_heavy) \
-		* _distance_damage_multiplier(distance, use_heavy)
+	var terms := _attack_terms(use_heavy)
+	return damage_value(_attack_panel(), terms.x / 100.0, terms.y, _charge_damage_multiplier(available_charge, use_heavy),
+		_distance_damage_multiplier(distance, use_heavy))
 
 
 func attack_damage_details(distance: float, available_charge: float, use_heavy: bool) -> String:
-	var base := fmt_skill_value(attack_base_damage(use_heavy))
-	var details := "面板魔攻 %s × 100%%" % base if weapon == Weapon.STAFF else "招式基礎傷害 %s" % base
+	var terms := _attack_terms(use_heavy)
+	var details := "%s %s × %s%%" % ["面板魔攻" if weapon == Weapon.STAFF else "面板物攻",
+		fmt_skill_value(_attack_panel()), fmt_skill_value(terms.x)]
+	if terms.y != 0:
+		details += " ＋ " + fmt_skill_value(terms.y)
 	if _scales_with_charge(use_heavy):
 		details += "\n讀條倍率（0.5 ＋ %s ÷ 200）→ %s%%" % [
 			fmt_skill_value(available_charge), fmt_skill_value(_charge_damage_multiplier(available_charge, use_heavy) * 100.0)
@@ -663,8 +687,7 @@ func end_counter() -> void:
 
 
 func counter_damage() -> float:
-	var base_attack := panel_magic_attack() if weapon == Weapon.STAFF else panel_physical_attack()
-	return base_attack * COUNTER_DAMAGE_RATE
+	return damage_value(_attack_panel(), COUNTER_DAMAGE_RATE) if has_weapon() else 0.0
 
 
 func counterattack() -> bool:
@@ -772,7 +795,7 @@ func _update_status(real: float, dt: float) -> void:
 		counter_left = maxf(0.0, counter_left - real)
 	if bleed_stacks > 0:
 		while _bleed_tick <= minf(_clock, _bleed_end) + EPS:
-			_hurt_player(max_health * 0.02 * bleed_stacks, "bleed")
+			_hurt_player(damage_value(max_health, BLEED_RATE * bleed_stacks), "bleed")
 			if defeated:
 				return
 			_bleed_tick += 1.0
@@ -888,7 +911,7 @@ func _sense_wolf(dt: float, distance: float) -> void:
 
 
 func _wolf_charge(dt: float) -> void:
-	wolf_charge = minf(MAX_CHARGE, wolf_charge + dt * MAX_CHARGE / 4.2)
+	wolf_charge = minf(MAX_CHARGE, wolf_charge + dt * MAX_CHARGE / WOLF_RECHARGE_SECONDS)
 
 
 func _start_pursuit() -> void:
@@ -927,7 +950,7 @@ func _start_windup(pounce: bool) -> void:
 func _resolve_wolf_attack() -> void:
 	var pounce := wolf_attack == "撲咬"
 	var hit := find_distance() <= (2.0 if pounce else 1.1) + EPS and visible_wolf()
-	var damage := 14.0 if pounce else 8.0
+	var received := 1.0
 	wolf_attack = ""
 	pounce_hold = 0.0
 	wolf_charge = 0.0
@@ -945,7 +968,7 @@ func _resolve_wolf_attack() -> void:
 					end_counter()
 					if _rng.randf() < (UNBALANCED_DODGE_CHANCE if dodge_unbalanced else DODGE_CHANCE):
 						dodge_unbalanced = false
-						damage = 0.0
+						received = 0.0
 						if _rng.randf() < (0.6 if pounce else 0.2) and can_counter_reach():
 							counter_left = 1.0
 						feedback.emit("閃避成功。")
@@ -954,13 +977,14 @@ func _resolve_wolf_attack() -> void:
 						dodge_unbalanced = true
 						damage_kind = "dodge_fail"
 				Defense.WARD:
-					damage *= 0.7
+					received = 0.7
 					damage_kind = "ward_hit"
 				_:
-					damage *= 0.6
+					received = 0.6
 					damage_kind = "blocked"
 					if can_counter_reach():
 						counter_left = 1.0
+		var damage := damage_value(WOLF_PHYSICAL_ATTACK, POUNCE_RATE if pounce else BITE_RATE, 0, 1, 1, received)
 		if damage > 0.0:
 			_hurt_player(damage, damage_kind)
 			if defeated:

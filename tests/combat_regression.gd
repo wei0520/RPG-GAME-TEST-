@@ -7,8 +7,26 @@ var failures: Array[String] = []
 
 
 func _initialize() -> void:
+	var sword := _encounter(1.3)
+	sword.strength_points = 30
+	_expect_near(sword.attack_base_damage(false), 16.275, "Strength scales sword")
+	_expect_near(sword.attack_damage_at(1.0, 70, true), 20.275 * .85 * .9, "Heavy scales before modifiers")
+	_expect_near(sword.counter_damage(), 16.275 * .7, "Sword counter scales")
+	var bow := _encounter(3.5, Encounter.Weapon.BOW)
+	bow.equipment_physical_attack += 5
+	_expect_near(bow.attack_damage_at(3.5, 100, false), 15 * .9 * .85, "Bow equipment scales before range")
+	_expect_near(bow.attack_damage_at(4.8, 100, true), 19 * .95, "Snipe scales")
+	var mage := _encounter(4, Encounter.Weapon.STAFF)
+	mage.equipment_magic_attack += 3
+	_expect_near(mage.attack_damage_at(4, 70, true), 15 * .85 * .9, "Magic scales")
+	_expect_near(mage.counter_damage(), 15 * .7, "Magic counter scales")
 	_test_move_cost_formula()
 	_test_walk_at_modified_cost()
+	var wolf_test := _encounter(1.0)
+	wolf_test.step(3.1)
+	_expect_near(wolf_test.wolf_charge, 50.0, "Wolf charges halfway in 3.1 seconds")
+	wolf_test.step(3.1)
+	_expect_near(wolf_test.wolf_charge, 100.0, "Wolf fully charges in 6.2 seconds")
 	_test_wolf_pursuit_cost()
 	_test_walk_and_follow_up()
 	_test_walk_interrupted()

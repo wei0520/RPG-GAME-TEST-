@@ -1,0 +1,62 @@
+[gd_resource type="Resource" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://NPC/角色資料.gd" id="1_profile"]
+[ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲床邊手勢.png" id="2_bed"]
+[ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲交談手勢.png" id="3_talk"]
+[ext_resource type="Script" path="res://NPC/001_崔絲/立繪演出.gd" id="5_motion"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_reassure"]
+resource_name = "崔絲・安撫・撫心"
+atlas = ExtResource("2_bed")
+region = Rect2(1, 3, 669, 774)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_alarm"]
+resource_name = "崔絲・驚慌・伸手"
+atlas = ExtResource("2_bed")
+region = Rect2(670, 3, 669, 774)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_worried"]
+resource_name = "崔絲・擔憂・抓袖"
+atlas = ExtResource("2_bed")
+region = Rect2(1340, 3, 669, 774)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_happy"]
+resource_name = "崔絲・開心"
+atlas = ExtResource("3_talk")
+region = Rect2(1, 3, 669, 774)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_angry"]
+resource_name = "崔絲・生氣"
+atlas = ExtResource("3_talk")
+region = Rect2(670, 3, 669, 774)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_normal"]
+resource_name = "崔絲・平常・垂手微笑"
+atlas = ExtResource("3_talk")
+region = Rect2(1340, 3, 669, 774)
+filter_clip = true
+
+[resource]
+script = ExtResource("1_profile")
+id = "001"
+display_name = "崔絲"
+age = 16
+background = "與主角在孤兒院長大的青梅竹馬。八歲相識，有點冒失，卻很能吃苦。紅髮、紅眼，穿著挽袖的居家布衣。"
+portraits = {
+"平常": SubResource("AtlasTexture_normal"),
+"驚慌": SubResource("AtlasTexture_alarm"),
+"擔憂": SubResource("AtlasTexture_worried"),
+"開心": SubResource("AtlasTexture_happy"),
+"生氣": SubResource("AtlasTexture_angry"),
+"安撫": SubResource("AtlasTexture_reassure")
+}
+portrait_motion = ExtResource("5_motion")
+routine = {
+"序章清晨": {"場景": "孤兒院房間", "起點": Vector2(385, 217), "停留": Vector2(310, 162)}
+}
+dialogue_file = "res://NPC/001_崔絲/序章.json"

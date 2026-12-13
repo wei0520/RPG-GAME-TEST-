@@ -1,32 +1,33 @@
 extends Control
 
 signal closed
+signal expression_changed(expression: String)
 
-class Line:
-	var speaker: String
-	var text: String
-	var portrait: Texture2D
-
-	func _init(who: String, words: String, picture: Texture2D = null) -> void:
-		speaker = who
-		text = words
-		portrait = picture
-
-
-const CHARACTERS_PER_SECOND := 32.0
+const Flow = preload("res://NPC/對話流程.gd")
+const Portrait = preload("res://NPC/立繪框.gd")
 const FRAME_HEIGHT := 158.0
 const FRAME_BOTTOM := 29.0
 const PORTRAIT_INSET := Vector2(16.0, 12.0)
 const PORTRAIT_MAX_WIDTH := 172.0
+const CHOICE_HEIGHT := 42.0
 
 var _frame := Control.new()
-var _portrait := TextureRect.new()
+var _portrait := Portrait.new()
 var _speaker := Label.new()
 var _body := Label.new()
 var _hint := Label.new()
-var _lines: Array[Line] = []
-var _line_index := 0
-var _revealed := 0.0
+var _history_button := Button.new()
+var _choices := Control.new()
+var _history := Panel.new()
+var _shade := ColorRect.new()
+var _log := RichTextLabel.new()
+var _selected := 0
+var _flow: Flow
+var _line_index: int:
+	get: return _flow.index
+var _wait := 0.0
+var _interval := 0.0
+var _shown_mood := ""
 
 
 func _ready() -> void:
@@ -36,11 +37,7 @@ func _ready() -> void:
 	_frame.draw.connect(_draw_frame)
 	add_child(_frame)
 	_portrait.name = "Portrait"
-	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_frame.add_child(_portrait)
-
 	_speaker.name = "Speaker"
 	_speaker.theme_type_variation = &"JourneyHeading"
 	_prepare_label(_speaker, 24, Color("#dedede"))
@@ -48,9 +45,21 @@ func _ready() -> void:
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prepare_label(_body, 23, Color("#ededed"))
 	_hint.name = "AdvanceHint"
-	_hint.text = "E／空白鍵／點擊"
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_prepare_label(_hint, 14, Color("#b0b0b0"))
+	_history_button.flat = true
+	_history_button.text = "H 紀錄"
+	_history_button.focus_mode = Control.FOCUS_NONE
+	_history_button.add_theme_font_size_override("font_size", 14)
+	_history_button.add_theme_color_override("font_color", Color("#b0b0b0"))
+	_history_button.pressed.connect(_toggle_history)
+	_frame.add_child(_history_button)
+	_choices.name = "Choices"
+	_choices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_choices.draw.connect(_draw_choices)
+	add_child(_choices)
+	_choices.hide()
+	_build_history()
 	resized.connect(_layout)
 	_layout()
 	hide()
@@ -58,11 +67,72 @@ func _ready() -> void:
 	set_process_input(false)
 
 
-func show_lines(lines: Array[Line]) -> void:
-	if lines.is_empty():
+func _build_history() -> void:
+	_shade.color = Color(0, 0, 0, .74)
+	add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.hide()
+	_history.name = "History"
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("#111111fa")
+	surface.border_color = Color("#777777")
+	surface.set_border_width_all(1)
+	_history.add_theme_stylebox_override("panel", surface)
+	add_child(_history)
+	var heading := Label.new()
+	heading.theme_type_variation = &"JourneyHeading"
+	heading.text = "對話紀錄"
+	heading.add_theme_font_size_override("font_size", 24)
+	heading.position = Vector2(30, 16)
+	_history.add_child(heading)
+	var back := Button.new()
+	back.text = "返回  [H]"
+	back.flat = true
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(_toggle_history)
+	_history.add_child(back)
+	back.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	back.offset_left = -140
+	back.offset_top = 14
+	back.offset_right = -16
+	back.offset_bottom = 52
+	_history.add_child(_log)
+	_log.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_log.offset_left = 30
+	_log.offset_top = 68
+	_log.offset_right = -24
+	_log.offset_bottom = -24
+	_log.add_theme_font_size_override("normal_font_size", 19)
+	_log.add_theme_constant_override("line_separation", 10)
+	_log.scroll_following = true
+	_history.hide()
+
+
+func _toggle_history() -> void:
+	_history.visible = not _history.visible
+	_shade.visible = _history.visible
+	_frame.visible = not _history.visible
+	if _history.visible:
+		var lines := _flow.journal.history.duplicate()
+		if is_processing() and _body.visible_characters > 0:
+			lines.append({"speaker": _speaker.text, "words": _body.text.left(_body.visible_characters)})
+		_log.clear()
+		for index in lines.size():
+			var item: Dictionary = lines[index]
+			if index > 0:
+				_log.newline()
+			_log.push_color(Color("#d9bda1") if item.speaker == _flow.npc.display_name else Color("#b0c4cf"))
+			_log.add_text(item.speaker)
+			_log.pop()
+			_log.add_text("　" + item.words)
+		_log.scroll_to_line.call_deferred(maxi(0, _log.get_line_count() - 1))
+
+
+func show_dialogue(flow: Flow) -> void:
+	if flow.line.is_empty():
+		closed.emit()
 		return
-	_lines = lines
-	_line_index = 0
+	_flow = flow
 	show()
 	set_process_input(true)
 	_show_line()
@@ -84,7 +154,8 @@ func _layout() -> void:
 	var text_left := 26.0
 	_portrait.visible = _portrait.texture != null
 	if _portrait.visible:
-		var aspect := float(_portrait.texture.get_width()) / _portrait.texture.get_height()
+		# 表情圖外框相同，保留原比例，切換時不移動姓名和文字。
+		var aspect := 172.0 / 199.0
 		var available_height := maxf(1.0, size.y - FRAME_BOTTOM - PORTRAIT_INSET.y * 2.0)
 		var portrait_width := minf(minf(PORTRAIT_MAX_WIDTH, width * .30), available_height * aspect)
 		_portrait.size = Vector2(portrait_width, portrait_width / aspect)
@@ -95,29 +166,56 @@ func _layout() -> void:
 	_speaker.size = Vector2(body_width, 32)
 	_body.position = Vector2(text_left, 53)
 	_body.size = Vector2(body_width, 66)
-	_hint.position = Vector2(text_left, 124)
-	_hint.size = Vector2(body_width - 15, 22)
+	_history_button.position = Vector2(text_left - 7, 120)
+	_history_button.size = Vector2(63, 28)
+	_hint.position = Vector2(text_left + 72, 124)
+	_hint.size = Vector2(body_width - 87, 22)
+	_history.size = Vector2(width, minf(524, size.y - 72))
+	_history.position = (size - _history.size) * .5
+	if _choices.visible:
+		_choices.size = Vector2(minf(344, width - 12), 12 + CHOICE_HEIGHT * _flow.options().size())
+		_choices.position = _frame.position + Vector2(width - _choices.size.x, -_choices.size.y - 10)
 	_frame.queue_redraw()
 
 
 func _show_line() -> void:
-	var line := _lines[_line_index]
-	_speaker.text = line.speaker
-	if _portrait.texture != line.portrait:
-		_portrait.texture = line.portrait
-		_layout()
-	_body.text = line.text
+	_speaker.text = _flow.speaker()
+	_body.text = _flow.words(_flow.line)
 	_body.visible_characters = 0
-	_revealed = 0.0
+	var mood := _flow.expression()
+	var picture := _flow.picture()
+	# 同一個情緒換句時，只換文字，眨眼、呼吸和場景動作照常進行。
+	if mood != _shown_mood or picture != _portrait.texture:
+		_portrait.present(picture, _flow.npc.portrait_motion, mood)
+	if mood != _shown_mood:
+		_shown_mood = mood
+		expression_changed.emit(mood)
+	_layout()
+	_interval = 1.0 / clampf(float(_flow.line.get("字速", 22.0)), 4.0, 80.0)
+	_wait = maxf(0.0, float(_flow.line.get("開口前停頓", 0.0)))
+	_hint.text = "E／空白鍵／點擊"
 	set_process(true)
 	_frame.queue_redraw()
 
 
 func _process(delta: float) -> void:
-	_revealed += delta * CHARACTERS_PER_SECOND
-	var length := _body.text.length()
-	_body.visible_characters = mini(floori(_revealed), length)
-	if _body.visible_characters == length:
+	if _history.visible:
+		return
+	_wait -= delta
+	while _wait <= 0 and _body.visible_characters < _body.text.length():
+		var i := _body.visible_characters
+		var c := _body.text[i]
+		# 中文刪節號兩字一組，逐字顯示與回看紀錄都不拆開。
+		var count := 2 if c == "…" and _body.text.substr(i, 2) == "……" else 1
+		_body.visible_characters += count
+		_wait += _interval * count
+		if i + count < _body.text.length() and c != _body.text[i + count]:
+			match c:
+				"…": _wait += .26
+				"。", "！", "？": _wait += .18
+				"，": _wait += .13
+				"、": _wait += .07
+	if _body.visible_characters == _body.text.length():
 		_finish_line()
 
 
@@ -125,43 +223,112 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
-		get_viewport().set_input_as_handled()
-		if key == KEY_ESCAPE:
-			_close()
+	var confirm := key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+	if key == KEY_H or (_history.visible and key == KEY_ESCAPE):
+		_toggle_history()
+	elif _history.visible:
+		if key not in [KEY_DOWN, KEY_UP, KEY_PAGEDOWN, KEY_PAGEUP]:
+			return
+		_log.get_v_scroll_bar().value += (1 if key in [KEY_DOWN, KEY_PAGEDOWN] else -1) * 68
+	elif key == KEY_ESCAPE:
+		_close()
+	elif _choices.visible:
+		var count := _flow.options().size()
+		if key in [KEY_UP, KEY_W, KEY_DOWN, KEY_S]:
+			_selected = posmod(_selected + (-1 if key in [KEY_UP, KEY_W] else 1), count)
+			_choices.queue_redraw()
+		elif key >= KEY_1 and key < KEY_1 + count:
+			_choose(key - KEY_1)
+		elif confirm:
+			_choose(_selected)
 		else:
-			_advance()
+			return
+	elif confirm:
+		_advance()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if _history.visible:
+		return
+	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	if _choices.visible and (click or event is InputEventMouseMotion) and _choices.get_rect().has_point(event.position):
+		var index := floori((event.position.y - _choices.position.y - 6) / CHOICE_HEIGHT)
+		if index >= 0 and index < _flow.options().size():
+			_selected = index
+			_choices.queue_redraw()
+			if click:
+				accept_event()
+				_choose(index)
+		return
+	if click:
 		accept_event()
 		var portrait_hit := Rect2(_frame.position + _portrait.position, _portrait.size)
-		if _frame.get_rect().has_point(event.position) or (_portrait.visible and portrait_hit.has_point(event.position)):
+		if not _choices.visible and (_frame.get_rect().has_point(event.position) or (_portrait.visible and portrait_hit.has_point(event.position))):
 			_advance()
 
 
 func _advance() -> void:
-	if _body.visible_characters < _body.text.length():
+	if is_processing():
 		_finish_line()
-	elif _line_index + 1 < _lines.size():
-		_line_index += 1
+	elif not _flow.options().is_empty():
+		_selected = 0
+		_hint.text = "↑↓ 選擇　E 確定"
+		_choices.show()
+		_layout()
+		_choices.queue_redraw()
+		_frame.queue_redraw()
+	elif _flow.advance():
 		_show_line()
 	else:
 		_close()
 
 
+func _choose(index: int) -> void:
+	_choices.hide()
+	_flow.answer(index)
+	_show_line()
+
+
 func _finish_line() -> void:
 	_body.visible_characters = _body.text.length()
 	set_process(false)
+	_flow.finish_line()
+	if not _flow.options().is_empty():
+		_hint.text = "E／點擊 回答"
 	_frame.queue_redraw()
 
 
 func _close() -> void:
+	_shown_mood = ""
 	hide()
+	_choices.hide()
+	_history.hide()
 	set_process(false)
 	set_process_input(false)
+	expression_changed.emit("")
 	closed.emit()
+
+
+func _draw_choices() -> void:
+	if not _choices.visible:
+		return
+	var bounds := Rect2(Vector2.ZERO, _choices.size)
+	_choices.draw_rect(bounds, Color("#131313fa"))
+	_choices.draw_rect(bounds.grow(-.5), Color("#777777"), false, 1.0)
+	var font := get_theme_default_font()
+	var options := _flow.options()
+	for i in options.size():
+		var y := 6 + i * CHOICE_HEIGHT
+		var focus := i == _selected
+		if focus:
+			_choices.draw_rect(Rect2(6, y, bounds.size.x - 12, CHOICE_HEIGHT), Color("#35302d"))
+			_choices.draw_rect(Rect2(6, y + 4, 2, CHOICE_HEIGHT - 8), Color("#dec29c"))
+		_choices.draw_string(font, Vector2(21, y + 28), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 22, 16, Color("#baa58d"))
+		_choices.draw_string(font, Vector2(49, y + 28), _flow.words(options[i]),
+			HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 65, 19, Color.WHITE if focus else Color("#cccccc"))
 
 
 func _draw_frame() -> void:
@@ -175,8 +342,9 @@ func _draw_frame() -> void:
 		var portrait_bounds := _portrait.get_rect()
 		_frame.draw_rect(Rect2(portrait_bounds.position + Vector2(0, 3), portrait_bounds.size).grow(2.0), Color("#080808"))
 		_frame.draw_rect(portrait_bounds.grow(1.0), Color("#535353"))
+		_frame.draw_rect(portrait_bounds, Color("#272526"))
 	_frame.draw_line(Vector2(_speaker.position.x, 45), Vector2(extent.x - 31, 45), Color("#343434"), 1.0)
-	if not is_processing():
+	if not is_processing() and not _choices.visible:
 		var arrow := Vector2(extent.x - 26, 133)
 		_frame.draw_polyline(PackedVector2Array([arrow + Vector2(-3, -4), arrow + Vector2(2, 0),
 			arrow + Vector2(-3, 4)]), Color("#cfcfcf"), 1.4, true)

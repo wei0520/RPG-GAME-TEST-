@@ -56,6 +56,7 @@ var _weapon_back: Button
 var _name_area: Control
 var _weapon_area: Control
 var _story_seen := false
+var people := preload("res://NPC/人物紀錄.gd").new()
 var _candle_breath: AudioStreamPlayer
 var _candle_strip: Node2D
 var _breath_time := 0.0
@@ -424,6 +425,7 @@ func _show_story(player_name: String) -> void:
 		_reveal_weapon_page()
 		return
 	var story := OpeningStory.new()
+	story.people = people
 	story.player_name = player_name
 	story.name = "OpeningStory"
 	story.finished.connect(_leave_story.bind(story), CONNECT_ONE_SHOT)

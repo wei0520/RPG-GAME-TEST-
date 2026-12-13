@@ -1,0 +1,85 @@
+extends RefCounted
+
+const Profile = preload("res://NPC/角色資料.gd")
+const Memory = preload("res://NPC/人物紀錄.gd")
+
+var npc: Profile
+var journal: Memory
+var player_name: String
+var event: String
+var index := 0
+var line: Dictionary
+var _lines: Array
+var _reward: int
+var _recorded := false
+var _mood := "平常"
+
+
+func _init(person: Profile, state: Memory, hero: String, key: String) -> void:
+	npc = person
+	journal = state
+	player_name = hero
+	event = key
+	var scene := person.scene(key)
+	_reward = int(scene.get("首次交談好感", 0))
+	var branches: Dictionary = scene.get("分支", {})
+	var previous := state.recall(person.id, scene.get("依記憶", ""))
+	_lines = branches.get(previous, scene.get("台詞", []))
+	_set_line(_lines[0] if not _lines.is_empty() else {})
+
+
+func _set_line(data: Dictionary) -> void:
+	line = data
+	# 一次交談只在情緒轉折時換圖，選項回應也能沿用問句的表情。
+	if not data.get("主角", false) and data.has("表情"):
+		var mood: String = data["表情"]
+		_mood = mood if npc.portraits.has(mood) else "平常"
+
+
+func speaker() -> String:
+	return player_name if line.get("主角", false) else npc.display_name
+
+
+func words(data: Dictionary) -> String:
+	return str(data.get("文字", "")).replace("（主角名）", player_name)
+
+
+func expression() -> String:
+	return "" if line.get("主角", false) else _mood
+
+
+func picture() -> Texture2D:
+	var mood := expression()
+	return null if mood.is_empty() else npc.portrait(mood)
+
+
+func options() -> Array:
+	return line.get("選項", [])
+
+
+func finish_line() -> void:
+	if not _recorded:
+		journal.record(speaker(), words(line))
+		_recorded = true
+
+
+func answer(position: int) -> void:
+	var choice: Dictionary = options()[position]
+	finish_line()
+	journal.record(player_name, words(choice))
+	if line.has("記憶"):
+		journal.remember(npc.id, line["記憶"], choice["識別"])
+	# 回應接在問題之後，結束時自然回到下一句，無須複製後半段劇本。
+	_set_line(choice["回應"])
+	_recorded = false
+
+
+func advance() -> bool:
+	finish_line()
+	if index + 1 == _lines.size():
+		journal.complete(npc.id, event, _reward)
+		return false
+	index += 1
+	_set_line(_lines[index])
+	_recorded = false
+	return true

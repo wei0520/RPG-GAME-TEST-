@@ -1,0 +1,18 @@
+勇者之路　房間音效
+
+下列素材由各作者以 CC0 1.0 公開，可供商業使用、改作與再散布。
+https://creativecommons.org/publicdomain/zero/1.0/
+
+木地板腳步一.ogg、木地板腳步二.ogg
+TinyWorlds 的「Different steps on wood, stone, leaves, gravel and mud」
+使用 wood01.ogg 與 wood02.ogg。
+https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+
+mikeask 的「Steps in wood floor」
+使用 steps in wood floor.wav 的兩次落腳聲，與上述聲音混合，調整頻段和音量後淡出。
+https://opengameart.org/content/steps-in-wood-floor
+
+窗外鳥鳴.ogg
+Thimras 的「Park ambiences」
+使用南澳阿得雷德公園的實地錄音 park_ambience_birds.wav。選取第 5 至 44 秒，修整高低頻，以 3 秒交叉淡化銜接成 36 秒循環。
+https://opengameart.org/content/park-ambiences

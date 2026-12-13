@@ -42,13 +42,14 @@ const LUNGE_END := LUNGE_START + .27
 const CAUGHT_CUE := Vector2(LUNGE_START + .78, LUNGE_START + 2.95)
 const WAKE_START := LUNGE_START + 3.33
 const WAKE_BREATH_START := WAKE_START - .10
-const WAKE_GREETING := WAKE_START + 1.12
+const WAKE_GREETING := WAKE_START + 1.70
 const WAKE_AUDIO_END := WAKE_START + 3.07
-const SCREAMS := "街道上 只剩尖叫 哭喊 和揮之不去的血腥味。"
+const SCREAMS := "街道上，只剩尖叫、哭喊和揮之不去的血腥味。"
 const FOOTSTEPS := "腳步聲越來越近了。"
 const CAUGHT := "抓到你了。"
 
 var player_name := "旅人"
+var people := preload("res://NPC/人物紀錄.gd").new()
 var _elapsed := 0.0
 var _ending := false
 var _street: TextureRect
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_lunge_material.set_shader_parameter("shot", ClawLunge)
 	_lunge.material = _lunge_material
 	_waking = WakingRoom.new()
+	_waking.people = people
 	_waking.name = "WakingRoom"
 	_waking.hide()
 	_waking.exit_requested.connect(_close_story)
@@ -280,6 +282,7 @@ func _close_story() -> void:
 	_ending = true
 	_skip.hide()
 	_waking.set_active(false)
+	_waking.fade_room_sound()
 	set_process(false)
 	var fade := create_tween().set_parallel(true)
 	fade.tween_property(_blackout, "color:a", 1.0, .42)
