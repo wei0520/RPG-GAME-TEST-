@@ -801,9 +801,10 @@ func _idle_hint() -> String:
 			return "可走位拉開距離，脫戰後可裝備武器。"
 		if not game.weapon_drawn:
 			return "可以走位。攻擊或防禦前，先按 F 備好武器。"
-		if game.weapon == Encounter.Weapon.BOW and game.snipe_cooldown > Encounter.EPS:
-			return "狙擊冷卻 %.1f 秒。%s" % [game.snipe_cooldown,
-				"可普通射擊。" if game.can_attack(false) else game.attack_block_reason(false) + "。"]
+		var special := game.attack_skill(true)
+		if special != null and game.cooldown_left(special) > Encounter.EPS:
+			return "%s冷卻 %.1f 秒。%s" % [special.label, game.cooldown_left(special),
+				"可%s。" % game.attack_name(false) if game.can_attack(false) else game.attack_block_reason(false) + "。"]
 		return "" if game.can_attack(false) or game.can_attack(true) else "%s。仍可走位或防禦。" % game.attack_block_reason()
 	return ""
 
@@ -822,12 +823,13 @@ func _attack_options(can_act: bool, after_walk := false) -> void:
 
 
 func _attack_tooltip(special: bool, blocked: String) -> String:
-	var reach := Encounter.fmt(encounter.attack_range(special))
+	var skill := encounter.attack_skill(special)
+	var reach := Encounter.fmt(skill.reach)
 	var text: String
-	if encounter.weapon == Encounter.Weapon.STAFF:
+	if skill.magic:
 		text = "%s\n消耗 %s MP、%d 耐久　｜　射程 %s 身位\n出手後 %s 戰鬥秒回滿讀條。\n走位後至少剩 %s 讀條可接招。讀條與距離會影響傷害。" % [
-			encounter.magic_bolt_description(), Encounter.fmt(Encounter.MAGIC_BOLT_COST), Encounter.Rules.DURABILITY_COST, reach,
-			Encounter.fmt(Encounter.BASE_RECHARGE_SECONDS), Encounter.fmt(Encounter.MIN_FOLLOW_CHARGE)]
+			encounter.magic_bolt_description(), Encounter.fmt(skill.mana_cost), Encounter.Rules.DURABILITY_COST, reach,
+			Encounter.fmt(skill.recharge), Encounter.fmt(Encounter.MIN_FOLLOW_CHARGE)]
 	else:
 		text = "基礎物理傷害 %s 點　｜　射程 %s 身位" % [
 			Encounter.fmt_skill_value(encounter.attack_base_damage(special)), reach]

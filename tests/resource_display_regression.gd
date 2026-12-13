@@ -195,7 +195,7 @@ func _test_field_feedback(game: Game) -> void:
 	player.wolf_state = Encounter.Wolf.HOSTILE
 	player._hurt_player(8.0, "bite")
 	var hit := game.notice.text
-	player._start_windup(false)
+	player.enemy.start_windup(player.enemy.data.close_attack)
 	game._sync_field()
 	_expect(game.field_feed.visible and game.notice.text == hit and game.field._wolf_activity().contains("快咬"),
 		"Windup appears overhead without displacing damage")

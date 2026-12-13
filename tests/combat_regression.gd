@@ -105,7 +105,7 @@ func _test_walk_at_modified_cost() -> void:
 func _test_wolf_pursuit_cost() -> void:
 	var game := _encounter(1.96)
 	game.wolf_charge = 100.0
-	game._start_pursuit()
+	game.enemy.start_pursuit(game.player)
 	game.step(1.0 / 3.0)
 	_expect_near(game.find_distance(), 0.96, "Wolf pursues for one unit")
 	_expect_near(game.wolf_charge, 78.0, "One unit of wolf pursuit costs 22 charge")
@@ -212,7 +212,7 @@ func _test_bleed_refresh() -> void:
 
 func _test_attack_at_arrival() -> void:
 	var game := _encounter(1.0)
-	game.wolf_attack = "快咬"
+	game.enemy.start_windup(game.enemy.data.close_attack)
 	game.windup = 0.08
 	game.choose_move()
 	_expect(game.commit_move(game.player - Vector2(0.2 * Arena.UNIT, 0)), "Can dodge away by walking")
@@ -223,7 +223,7 @@ func _test_attack_at_arrival() -> void:
 
 func _test_guard_at_pounce_distance() -> void:
 	var game := _encounter(2.0)
-	game.wolf_attack = "撲咬"
+	game.enemy.start_windup(game.enemy.data.far_attack)
 	game.windup = 0.25
 	game.durability = 1
 	_expect(game.begin_guard(), "Can block with the final durability point")
@@ -242,7 +242,7 @@ func _test_guard_impact_timing() -> void:
 			var game := _encounter(1.0)
 			_expect(game.begin_guard(), "%s: can start block" % label)
 			game.guard_left = GUARD_END
-			game.wolf_attack = "快咬"
+			game.enemy.start_windup(game.enemy.data.close_attack)
 			game.windup = hit_time
 			var impacts: Array[Dictionary] = []
 			var record_hit := func(kind: String, _from: Vector2, _to: Vector2, _amount: float) -> void:
@@ -272,7 +272,7 @@ func _test_shared_defense_expiry() -> void:
 		var label := game.defense_name()
 		_expect(game.begin_guard(), "%s: can start defense" % label)
 		game.guard_left = 0.0005
-		game.wolf_attack = "快咬"
+		game.enemy.start_windup(game.enemy.data.close_attack)
 		game.windup = 0.0005
 		game.step(1.0 / 60.0)
 		_expect(game.durability == 49, "%s: a hit at the end still spends durability" % label)
@@ -355,7 +355,7 @@ func _test_timeout_when_hit() -> void:
 		game.impact.connect(func(kind: String, _from: Vector2, _to: Vector2, _amount: float):
 			impacts.append(kind))
 		game.health = 8.0 if lethal else 100.0
-		game.wolf_attack = "快咬"
+		game.enemy.start_windup(game.enemy.data.close_attack)
 		game.windup = 0.2
 		_expect(game.choose_attack(false), "Can aim before the wolf's first hit")
 		game.choose_part(Encounter.Parts.BODY)

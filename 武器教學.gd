@@ -332,7 +332,7 @@ func _activate() -> void:
 		Phase.GUARD_READY:
 			_practice = _new_practice()
 			_practice._rng = _defense_rng
-			_practice._start_windup(false)
+			_practice.enemy.start_windup(_practice.enemy.data.close_attack)
 			_practice.windup = GUARD_WINDUP
 			_set_phase(Phase.GUARD_TELL)
 		Phase.GUARD_TELL:
@@ -457,12 +457,7 @@ func _guard_window(use_dodge: bool) -> float:
 
 
 func _defense_duration(use_dodge: bool) -> float:
-	var duration := Encounter.BLOCK_DURATION
-	if use_dodge or weapon == Encounter.Weapon.BOW:
-		duration = Encounter.DODGE_DURATION
-	elif weapon == Encounter.Weapon.STAFF:
-		duration = Encounter.WARD_DURATION
-	return duration
+	return _practice.guard_skill(_practice.defense_mode(use_dodge)).duration
 
 
 func _start_defense(use_dodge: bool) -> void:
@@ -635,10 +630,10 @@ func _refresh_aim() -> void:
 				note = "重擊還會推開目標。出手後的讀條要蓄得更久，留意敵人何時能還擊。"
 			elif weapon == Encounter.Weapon.BOW and signature:
 				details = "按 3 選狙擊。狙擊需要站定，而且讀條要滿 %s。" % Encounter.fmt(Encounter.MAX_CHARGE)
-				note = "狙擊射得比普通射擊遠，出手後冷卻 %s 秒。這一輪已先替你補滿讀條。" % Encounter.fmt(Encounter.SNIPE_COOLDOWN)
+				note = "狙擊射得比普通射擊遠，出手後冷卻 %s 秒。這一輪已先替你補滿讀條。" % Encounter.fmt(_practice.skills.bow.special.cooldown)
 			elif weapon == Encounter.Weapon.STAFF:
 				details = _practice.magic_bolt_description()
-				note = "按 3 瞄準。每發消耗 %s MP，讀條與距離會影響傷害。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
+				note = "按 3 瞄準。每發消耗 %s MP，讀條與距離會影響傷害。" % Encounter.fmt(_practice.skills.staff.special.mana_cost)
 			_help("木靶距離 %s 身位　｜　%s射程 %s 身位" % [
 				Encounter.fmt(player.distance_to(_dummy) / Arena.UNIT), attack, range_steps,
 			], "練習%s" % attack, details, note)
@@ -662,7 +657,7 @@ func _refresh_aim() -> void:
 			var next := _practice.defense_name() if signature else _practice.attack_name(true)
 			var details := "出手後讀條歸零，接著開始重新蓄條。"
 			if weapon == Encounter.Weapon.STAFF:
-				details = "這發消耗 %s MP，讀條也用完了。" % Encounter.fmt(Encounter.MAGIC_BOLT_COST)
+				details = "這發消耗 %s MP，讀條也用完了。" % Encounter.fmt(_practice.skills.staff.special.mana_cost)
 			_help(status, "看命中結果與消耗", details,
 				"實戰蓄到 %s 才能開始下一次走位或防禦。下一項練習會先補滿讀條。" % Encounter.fmt(Encounter.MAX_CHARGE))
 			_act("LessonNext", "練習%s [空白鍵]" % next)
@@ -680,8 +675,8 @@ func _refresh_defense() -> void:
 				defense, Encounter.fmt(_defense_duration(false))]
 			if weapon == Encounter.Weapon.STAFF:
 				note = "魔力防禦消耗 %s MP，維持 %s 秒。也可等閃避亮起後按 5，有效 %s 秒。" % [
-					Encounter.fmt(Encounter.WARD_COST), Encounter.fmt(Encounter.WARD_DURATION),
-					Encounter.fmt(Encounter.DODGE_DURATION)]
+					Encounter.fmt(_practice.skills.ward.mana_cost), Encounter.fmt(_practice.skills.ward.duration),
+					Encounter.fmt(_practice.skills.dodge.duration)]
 			_help("防禦起手需要 %s 讀條" % Encounter.fmt(Encounter.MAX_CHARGE), "看清楚木靶即將出手的時刻", details, note)
 			_act("LessonTestGuard", "開始練習 [空白鍵]")
 		Phase.GUARD_TELL:
@@ -724,7 +719,7 @@ func _show_defense_result() -> void:
 				note = "實戰若有反擊提示，可按 R 出手。反擊會解除格擋。"
 			"ward_hit":
 				heading = "魔力防禦成功"
-				outcome = "魔力防禦減傷\n已消耗 %s MP，攻擊命中時減輕了傷害。" % Encounter.fmt(Encounter.WARD_COST)
+				outcome = "魔力防禦減傷\n已消耗 %s MP，攻擊命中時減輕了傷害。" % Encounter.fmt(_practice.skills.ward.mana_cost)
 				note = "實戰可以看剩餘魔力，決定下一次用魔力防禦或閃避。"
 			"dodge":
 				heading = "閃避成功"

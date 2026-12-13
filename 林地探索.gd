@@ -782,9 +782,9 @@ func _draw_route(route: PackedVector2Array, tint: Color, preview: bool) -> void:
 
 func _draw_telegraph() -> void:
 	var target := model.wolf
-	var pounce := model.wolf_attack == "撲咬"
-	var radius := Arena.UNIT * (2.0 if pounce else 1.1)
-	var progress := 1.0 - clampf(model.windup / (1.05 if pounce else .57), 0.0, 1.0)
+	var skill := model.enemy.attack
+	var radius := Arena.UNIT * skill.reach
+	var progress := 1.0 - clampf(model.windup / skill.windup, 0.0, 1.0)
 	_range_ring(target, radius, _alpha(RED, .48 + progress * .31), 1.5, true)
 	var direction := target.direction_to(model.player)
 	var extent := minf(radius, target.distance_to(model.player) - 22.0)
@@ -872,10 +872,10 @@ func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 		tint = GOLD
 	elif model.wolf_state == Encounter.Wolf.HOSTILE:
 		tint = RED
-	_world_label(Vector2(center, top + 8.0), "野狼 · " + _wolf_activity(), tint, 15)
+	_world_label(Vector2(center, top + 8.0), model.enemy.data.label + " · " + _wolf_activity(), tint, 15)
 	var next_line := top + 25.0
 	if show_health:
-		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_health / Encounter.WOLF_MAX_HP,
+		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_health / model.enemy.data.max_hp,
 			"生命 " + Encounter.fmt(model.wolf_health), Color("#dddddd"))
 		next_line += 14.0
 	if active:
@@ -898,7 +898,7 @@ func _draw_wolf_meter(at: Vector2, fraction: float, label: String, tint: Color) 
 
 func _wolf_activity() -> String:
 	if model.windup > 0.0:
-		return "準備" + model.wolf_attack
+		return "準備" + model.enemy.attack.label
 	match model.wolf_state:
 		Encounter.Wolf.WATCH: return "觀察"
 		Encounter.Wolf.ALERT: return "警戒"
@@ -907,8 +907,8 @@ func _wolf_activity() -> String:
 				return "收招"
 			if model.wolf_is_approaching():
 				return "追近"
-			if model.wolf_attack == "撲咬":
-				return "蓄勢撲咬"
+			if model.enemy.attack != null:
+				return "蓄勢" + model.enemy.attack.label
 			return "進攻"
 		Encounter.Wolf.RETREAT: return "退開"
 		Encounter.Wolf.DOWN: return "倒下"

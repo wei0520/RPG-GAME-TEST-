@@ -63,7 +63,7 @@ func _test_rules() -> void:
 	_check(sword.begin_guard(), "格擋可發動")
 	sword._step_guard(Rules.BLOCK_DURATION)
 	_check(is_equal_approx(sword.charge, Rules.EMPTY_GUARD_CHARGE), "空防不借用接招門檻")
-	sword._wolf_charge(Rules.WOLF_RECHARGE_SECONDS * .5)
+	sword.enemy.recharge(Rules.WOLF_RECHARGE_SECONDS * .5)
 	_check(is_equal_approx(sword.wolf_charge, Rules.MAX_CHARGE * .5), "野狼半條時間")
 	var staff := Battle.new(Battle.Weapon.STAFF)
 	staff.in_battle = true
