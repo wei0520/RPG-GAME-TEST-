@@ -1,0 +1,75 @@
+extends RefCounted
+## 繁體中文。保留 %s、%d 等格式欄位及大括號內的操作名稱。
+
+
+# 主選單
+class Menu:
+	const PLAY := "開始試玩"
+	const PAUSE := "暫停動態"
+	const RESUME := "播放動態"
+	const WINDOWED := "視窗模式 [{fullscreen}]"
+	const FULLSCREEN := "全螢幕 [{fullscreen}]"
+
+
+# 創角
+class Creation:
+	const SWORD_MOVES := "普通攻擊・重擊"
+	const BOW_MOVES := "普通射擊・狙擊"
+	const STAFF_MOVES := "魔力彈・每發消耗 %s 魔力"
+	const NAME := "角色名稱"
+	const PLACEHOLDER := "可留空，預設為旅人"
+	const BACK_TITLE := "‹　返回主畫面"
+	const SUBMIT := "確認名字　›"
+	const CHOOSE_WEAPON := "選擇起始武器"
+	const PREVIOUS := "上一把武器（{weapon_prev}）"
+	const NEXT := "下一把武器（{weapon_next}）"
+	const RENAME := "‹　返回取名"
+	const TRAIN := "前往練習場　›"
+
+
+# 房間
+class Room:
+	const TALK := "[{interact}] 與%s交談"
+	const GATE := "大門"
+	const BEDROOM := "臥室"
+	const HALL := "走廊"
+	const DINING := "餐廳"
+	const CLASSROOM := "教室"
+	const OFFICE := "院長室"
+	const HOUSE := "孤兒院　"
+	const BEDSIDE := "{interact} 與%s交談　　{movement}／方向鍵／點地面下床"
+	const LEAVE := "[{interact}] 選擇武器"
+
+
+# 對話
+class Dialogue:
+	const HISTORY_KEY := "{history} 紀錄"
+	const HISTORY_TITLE := "對話紀錄"
+	const HISTORY_BACK := "返回  [{history}]"
+	const NEXT_LINE := "{interact}／{confirm}／點擊"
+	const CHOOSE := "{choices} 選擇　{interact} 確定"
+	const ANSWER := "{interact}／點擊 回答"
+
+
+# 床邊
+class Bed:
+	const SLEEP := "現在要睡覺嗎？"
+	const TOO_EARLY := "現在睡覺還太早了。"
+	const YES := "是"
+	const NO := "否"
+	const CONTINUE := "{interact}／點擊　繼續"
+	const CONFIRM := "{choices} 選擇　　{interact} 確認　　{cancel} 取消"
+
+
+# 死亡
+class Death:
+	const DEATH := "您已死亡"
+	const RESTART := "重新挑戰"
+
+
+# 序章
+class Opening:
+	const SCREAMS := "街道上，只剩尖叫、哭喊和揮之不去的血腥味。"
+	const STEPS := "腳步聲越來越近了。"
+	const CAUGHT := "抓到你了。"
+	const SKIP := "略過序章 [{cancel}]"

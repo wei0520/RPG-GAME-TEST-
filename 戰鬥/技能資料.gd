@@ -1,4 +1,5 @@
 extends RefCounted
+const Copy = preload("res://文字/名稱文字.gd")
 ## 每場戰鬥建立一份技能表。名稱只負責顯示，技能身分用固定 id。
 const Rules = preload("res://遊戲數值.gd")
 
@@ -86,29 +87,29 @@ var sword: Kit
 var bow: Kit
 var staff: Kit
 var unarmed := Kit.new(null, null, null)
-var block := Guard.new(&"block", "格擋", "guard", Rules.BLOCK_DURATION, Rules.BLOCK_RECEIVED)
-var dodge := Guard.new(&"dodge", "閃避", "dodge_ready", Rules.DODGE_DURATION, 0.0)
-var ward := Guard.new(&"ward", "魔力防禦", "ward", Rules.WARD_DURATION, Rules.WARD_RECEIVED, Rules.WARD_COST)
+var block := Guard.new(&"block", Copy.Skill.BLOCK, "guard", Rules.BLOCK_DURATION, Rules.BLOCK_RECEIVED)
+var dodge := Guard.new(&"dodge", Copy.Skill.DODGE, "dodge_ready", Rules.DODGE_DURATION, 0.0)
+var ward := Guard.new(&"ward", Copy.Skill.WARD, "ward", Rules.WARD_DURATION, Rules.WARD_RECEIVED, Rules.WARD_COST)
 
 
 func _init() -> void:
-	var slash := Attack.new(&"slash", "普通攻擊", "attack", Rules.SWORD_RANGE, Rules.SLASH_TERMS)
-	var heavy := Attack.new(&"heavy", "重擊", "heavy", Rules.SWORD_RANGE, Rules.HEAVY_TERMS)
+	var slash := Attack.new(&"slash", Copy.Skill.SLASH, "attack", Rules.SWORD_RANGE, Rules.SLASH_TERMS)
+	var heavy := Attack.new(&"heavy", Copy.Skill.HEAVY, "heavy", Rules.SWORD_RANGE, Rules.HEAVY_TERMS)
 	for skill: Attack in [slash, heavy]:
 		skill.falloff_distance = Rules.SWORD_CLOSE_RANGE
 		skill.near_multiplier = Rules.SWORD_CLOSE_MULTIPLIER
 	heavy.scales_with_charge = true
 	heavy.push = Rules.HEAVY_PUSH
 	heavy.recharge = Rules.HEAVY_RECHARGE_SECONDS
-	sword = Kit.new(slash, heavy, _counter(&"counter", "反擊", "counter", slash))
+	sword = Kit.new(slash, heavy, _counter(&"counter", Copy.Skill.COUNTER, "counter", slash))
 
-	var shot := Attack.new(&"shot", "普通射擊", "bow_shot", Rules.BOW_RANGE, Rules.SHOT_TERMS)
+	var shot := Attack.new(&"shot", Copy.Skill.SHOT, "bow_shot", Rules.BOW_RANGE, Rules.SHOT_TERMS)
 	shot.miss_effect = "bow_miss"
 	shot.falloff_distance = Rules.BOW_FULL_DAMAGE_RANGE
 	shot.far_multiplier = Rules.BOW_LONG_MULTIPLIER
 	shot.exact_chance = Rules.SHOT_EXACT
 	shot.hit_chance = Rules.SHOT_HIT
-	var snipe := Attack.new(&"snipe", "狙擊", "snipe", Rules.SNIPE_RANGE, Rules.SNIPE_TERMS)
+	var snipe := Attack.new(&"snipe", Copy.Skill.SNIPE, "snipe", Rules.SNIPE_RANGE, Rules.SNIPE_TERMS)
 	snipe.miss_effect = "snipe_miss"
 	snipe.falloff_distance = Rules.SNIPE_FULL_DAMAGE_RANGE
 	snipe.far_multiplier = Rules.SNIPE_LONG_MULTIPLIER
@@ -117,9 +118,9 @@ func _init() -> void:
 	snipe.recharge = Rules.SNIPE_RECHARGE_SECONDS
 	snipe.cooldown = Rules.SNIPE_COOLDOWN
 	snipe.stationary = true
-	bow = Kit.new(shot, snipe, _counter(&"counter_shot", "反擊射擊", "bow_shot", shot))
+	bow = Kit.new(shot, snipe, _counter(&"counter_shot", Copy.Skill.COUNTER_SHOT, "bow_shot", shot))
 
-	var bolt := Attack.new(&"bolt", "魔力彈", "magic_bolt", Rules.MAGIC_RANGE, Rules.BOLT_TERMS)
+	var bolt := Attack.new(&"bolt", Copy.Skill.BOLT, "magic_bolt", Rules.MAGIC_RANGE, Rules.BOLT_TERMS)
 	bolt.miss_effect = "magic_miss"
 	bolt.magic = true
 	bolt.mana_cost = Rules.MAGIC_BOLT_COST
@@ -128,7 +129,7 @@ func _init() -> void:
 	bolt.far_multiplier = Rules.MAGIC_BOLT_LONG_RANGE_MULTIPLIER
 	bolt.exact_chance = Rules.BOLT_EXACT
 	bolt.hit_chance = Rules.BOLT_HIT
-	staff = Kit.new(null, bolt, _counter(&"counter_bolt", "反擊魔力彈", "magic_bolt", bolt))
+	staff = Kit.new(null, bolt, _counter(&"counter_bolt", Copy.Skill.COUNTER_BOLT, "magic_bolt", bolt))
 
 
 # 反擊沿用對應招式的射程與耗魔，不套用距離或讀條折減。

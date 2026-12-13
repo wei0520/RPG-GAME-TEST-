@@ -1,11 +1,21 @@
 extends Control
 
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Ui = preload("res://共用/介面主題.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal exit_requested
 
 enum Arrival { FLOOR, TALK, EXIT, MIRROR }
 
 const Wing = preload("res://孤兒院房間.gd")
 const House = preload("res://孤兒院.gd")
+# 房間識別碼保留在地圖，顯示名稱可獨立調整。
+const ROOM_LABELS := {
+	House.BEDROOM: Copy.Room.BEDROOM, House.HALL: Copy.Room.HALL,
+	House.DINING: Copy.Room.DINING, House.CLASSROOM: Copy.Room.CLASSROOM, House.OFFICE: Copy.Room.OFFICE,
+}
 const Door = preload("res://孤兒院木門.gd")
 const LineArt = preload("res://角色白描.gd")
 const Gait = preload("res://主角步態.gd")
@@ -35,14 +45,12 @@ static var TRISS_STEP: Vector2 = TRISS + Vector2(0, 47)
 static var TRISS_HIT := Rect2(TRISS - Vector2(16, 23), Vector2(32, 48))
 const TRISS_REACH := 77.0
 static var TRISS_NAME: String = Triss.display_name
-static var TRISS_PROMPT: String = "[E] 與" + TRISS_NAME + "交談"
 const MOVE_SPEED := 176.0
 const BIRDS_DB := -27.0
 const STEP_TRIM_DB := -6.0
-const LIGHT := Color("#dedede")
 
 var people := preload("res://NPC/人物紀錄.gd").new()
-var _hero := "旅人"
+var _hero := Words.HERO
 var _triss_pos: Vector2 = HOME_ORIGIN + VISIT["起點"]
 var _triss_motion := TrissMotion.new()
 var _stride := 0.0
@@ -120,7 +128,7 @@ func _ready() -> void:
 	_heading.theme_type_variation = &"JourneyHeading"
 	_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_heading.add_theme_font_size_override("font_size", 21)
-	_heading.add_theme_color_override("font_color", LIGHT)
+	_heading.add_theme_color_override("font_color", Ui.ROOM_LIGHT)
 	_heading.add_theme_constant_override("outline_size", 6)
 	_heading.add_theme_color_override("font_outline_color", Color("#0a0a0a"))
 	_heading.position = Vector2(29, 22)
@@ -318,7 +326,7 @@ func _update_location() -> void:
 	_where = next
 	if same_hall:
 		return
-	_heading.text = "孤兒院　" + (House.HALL if House.is_corridor(next) else next)
+	_heading.text = Copy.Room.HOUSE + str(ROOM_LABELS.get(House.HALL if House.is_corridor(next) else next, next))
 	_heading.show()
 	if _heading_fade and _heading_fade.is_valid():
 		_heading_fade.kill()
@@ -340,7 +348,7 @@ func _draw() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not _active or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+	if not _active or not (Controls.primary(event)):
 		return
 	if _cabin.scale.x <= 0.0 or (not _seated and _dismount < 1.0):
 		return
@@ -385,10 +393,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not _active or not event is InputEventKey or not event.pressed or event.echo:
+	if not _active or not Controls.key_press(event):
 		return
-	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if key != KEY_E or (not _seated and _dismount < 1.0):
+	if not Controls.matches(event, &"interact") or (not _seated and _dismount < 1.0):
 		return
 	if _near_triss():
 		get_viewport().set_input_as_handled()
@@ -417,10 +424,7 @@ func _near_gate() -> bool:
 
 
 func _direction() -> Vector2:
-	return Vector2(
-		float(_held(KEY_D, KEY_RIGHT)) - float(_held(KEY_A, KEY_LEFT)),
-		float(_held(KEY_S, KEY_DOWN)) - float(_held(KEY_W, KEY_UP))
-	)
+	return Controls.direction()
 
 
 func _process(delta: float) -> void:
@@ -481,10 +485,6 @@ func _process(delta: float) -> void:
 	if (previous.x <= _triss_pos.x) != (_player.x <= _triss_pos.x):
 		_resident.queue_redraw()
 	_track_player(delta, displacement)
-
-
-func _held(primary: Key, secondary: Key) -> bool:
-	return Input.is_physical_key_pressed(primary) or Input.is_physical_key_pressed(secondary)
 
 
 func _near_triss() -> bool:
@@ -583,15 +583,15 @@ func _draw_traveler() -> void:
 func _draw_interaction_hints() -> void:
 	var font := get_theme_default_font()
 	if _seated:
-		_actor.draw_string(font, HOME_ORIGIN + Vector2(0, ROOM_SIZE.y + 31), "E 與崔絲交談　　WASD／方向鍵／點地面下床",
+		_actor.draw_string(font, HOME_ORIGIN + Vector2(0, ROOM_SIZE.y + 31), Controls.hint(Copy.Room.BEDSIDE) % TRISS_NAME,
 			HORIZONTAL_ALIGNMENT_CENTER, ROOM_SIZE.x, 16, Color("#bcbcbc"))
 		return
 	if not _waypoints.is_empty() and _arrival == Arrival.FLOOR:
-		_actor.draw_circle(_waypoints[-1], 7.0, Color(LIGHT, .62), false, 1.15, true)
+		_actor.draw_circle(_waypoints[-1], 7.0, Color(Ui.ROOM_LIGHT, .62), false, 1.15, true)
 	if _near_triss():
 		var caption := TRISS - Vector2(53, 31)
 		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(110, 21)), Color(0, 0, 0, .66))
-		_actor.draw_string(font, caption, TRISS_PROMPT,
+		_actor.draw_string(font, caption, Controls.hint(Copy.Room.TALK) % TRISS_NAME,
 			HORIZONTAL_ALIGNMENT_CENTER, 110, 15, Color("#dedede"))
 	var face := get_theme_font("font", "JourneyHeading")
 	for section: String in House.OPENINGS:
@@ -604,9 +604,9 @@ func _draw_interaction_hints() -> void:
 			var sign := _sign_rect(section)
 			var label: String = House.HALL if _where == section else section
 			_draw_plaque(_actor, sign, label, nearby)
-	var exit_text := "[E] 選擇武器" if _near_gate() else "大門"
+	var exit_text := Controls.hint(Copy.Room.LEAVE) if _near_gate() else Copy.Room.GATE
 	_actor.draw_string(face, House.GATE.position + Vector2(House.GATE.size.x * .5 - 70, 61), exit_text,
-		HORIZONTAL_ALIGNMENT_CENTER, 140, 14, LIGHT)
+		HORIZONTAL_ALIGNMENT_CENTER, 140, 14, Ui.ROOM_LIGHT)
 
 
 func _door_hit(section: String, point: Vector2) -> bool:
@@ -630,8 +630,8 @@ func _draw_plaque(layer: CanvasItem, sign: Rect2, title: String, opacity: float,
 	var p := sign.position
 	layer.draw_rect(sign, Color(Color("#131313"), opacity * .95))
 	layer.draw_rect(sign, Color(Color("#555555"), opacity), false, .8)
-	layer.draw_line(p + Vector2(1,1), p + Vector2(47,1), Color(LIGHT, opacity * .28), .72)
-	var fg := Color(LIGHT, opacity)
+	layer.draw_line(p + Vector2(1,1), p + Vector2(47,1), Color(Ui.ROOM_LIGHT, opacity * .28), .72)
+	var fg := Color(Ui.ROOM_LIGHT, opacity)
 	if locked:
 		var lock := p + Vector2(38.5, 9)
 		layer.draw_arc(lock, 2.3, PI, TAU, 10, fg, 1.1, true)
@@ -663,7 +663,7 @@ func _draw_thresholds() -> void:
 	for i in 3:
 		var tread := Rect2(gate.position + Vector2(2 - i * 2, 14 + i * 12), Vector2(gate.size.x - 4 + 4 * i, 12))
 		_trim.draw_rect(tread, Color("#343434").darkened(i * .22))
-		_trim.draw_line(tread.position, Vector2(tread.end.x, tread.position.y), Color(LIGHT, .63 - i * .16), 1.3)
+		_trim.draw_line(tread.position, Vector2(tread.end.x, tread.position.y), Color(Ui.ROOM_LIGHT, .63 - i * .16), 1.3)
 	for x: float in [gate.position.x, gate.end.x]:
 		_trim.draw_rect(Rect2(x - 5, gate.position.y - 6, 10, 36), Color("#141414"))
 		_trim.draw_rect(Rect2(x - 5, gate.position.y - 6, 10, 36), Color("#545454"), false, 1.25)

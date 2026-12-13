@@ -1,5 +1,10 @@
 extends Control
 
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Ui = preload("res://共用/介面主題.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal submitted(character_name: String, weapon: int)
 signal back_requested
 
@@ -13,22 +18,13 @@ const CandleBlow = preload("res://素材/序章/吹熄蠟燭.wav")
 const PUFF_ONSET := .120
 const PUFF_PEAK := .203
 const PUFF_TAIL := .278
-const PAPER := Color("#f2e2c5")
-const GOLD := Color("#e3b776")
-const MUTED := Color("#b9a48b")
-const DIM := Color("#64503d")
-const NAME_INK := Color("#141413")
-const NAME_EDGE := Color("#8a765e")
-const NAME_ACCENT := Color("#cbb99a")
-const NAME_TEXT := Color("#eeeae3")
-const NAME_QUIET := Color("#a9a39b")
 const NAME_STRIP := Rect2(183, 260, 374, 60)
 const WEAPON_REST_Y := 272.0
 const WEAPON_TRAVEL := 43.0
-const WEAPONS := [
-	["大劍", "普通攻擊・重擊"],
-	["弓", "普通射擊・狙擊"],
-	["法杖", "魔力彈・每發消耗 5 魔力"],
+static var WEAPONS := [
+	[Words.SWORD, Copy.Creation.SWORD_MOVES],
+	[Words.BOW, Copy.Creation.BOW_MOVES],
+	[Words.STAFF, Copy.Creation.STAFF_MOVES % str(Rules.MAGIC_BOLT_COST).trim_suffix(".0")],
 ]
 
 enum Page { INTRO, NAME, TRANSITION, WEAPON }
@@ -103,25 +99,19 @@ func _build_name_page() -> void:
 	_name_area.name = "NamePage"
 	_name_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layout.add_child(_name_area)
-	var caption := _label(_name_area, "角色名稱", Vector2(NAME_STRIP.position.x, 208), NAME_STRIP.size.x, 29, NAME_TEXT)
+	var caption := _label(_name_area, Copy.Creation.NAME, Vector2(NAME_STRIP.position.x, 208), NAME_STRIP.size.x, 29, Ui.NAME_TEXT)
 	caption.theme_type_variation = &"JourneyHeading"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	_name = LineEdit.new()
 	_name.name = "CharacterName"
-	_name.text = "" if character_name == "旅人" else character_name
-	_name.placeholder_text = "旅人"
+	_name.text = "" if character_name == Words.HERO else character_name
+	_name.placeholder_text = Words.HERO
 	_name.max_length = Rules.NAME_LIMIT
 	_name.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name.position = NAME_STRIP.position
 	_name.size = NAME_STRIP.size
-	_name.add_theme_font_size_override("font_size", 25)
-	_name.add_theme_color_override("font_color", NAME_TEXT)
-	_name.add_theme_color_override("font_placeholder_color", NAME_QUIET)
-	_name.add_theme_color_override("caret_color", NAME_ACCENT)
-	_name.add_theme_color_override("selection_color", Color("#604f3c"))
-	_name.add_theme_stylebox_override("normal", _surface(Color(NAME_INK, .96), NAME_EDGE))
-	_name.add_theme_stylebox_override("focus", _focus_ring(NAME_ACCENT, 2.0))
+	_name.theme_type_variation = &"CharacterName"
 	_name.text_submitted.connect(func(_value: String): _confirm_name())
 	_name_area.add_child(_name)
 	var etching := Control.new()
@@ -130,14 +120,14 @@ func _build_name_page() -> void:
 	_name.add_child(etching)
 	etching.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	etching.draw.connect(func(): _draw_name_etching(etching, Rect2(Vector2.ZERO, etching.size)))
-	var default_note := _label(_name_area, "可留空，預設為旅人",
-		Vector2(NAME_STRIP.position.x, 334), NAME_STRIP.size.x, 16, NAME_QUIET)
+	var default_note := _label(_name_area, Copy.Creation.PLACEHOLDER,
+		Vector2(NAME_STRIP.position.x, 334), NAME_STRIP.size.x, 16, Ui.NAME_QUIET)
 	default_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_name_back = _action(_name_area, "CreationBack", "‹　返回主畫面",
+	_name_back = _action(_name_area, "CreationBack", Copy.Creation.BACK_TITLE,
 		Vector2(NAME_STRIP.position.x, 383), Vector2(132, 40), false,
 		func(): back_requested.emit())
-	_name_next = _action(_name_area, "NameContinue", "確認名字　›",
+	_name_next = _action(_name_area, "NameContinue", Copy.Creation.SUBMIT,
 		Vector2(NAME_STRIP.end.x - 149.0, 383), Vector2(149, 40), true, _confirm_name)
 	_name.focus_next = _name.get_path_to(_name_next)
 	_name_next.focus_next = _name_next.get_path_to(_name_back)
@@ -149,7 +139,7 @@ func _build_weapon_page() -> void:
 	_weapon_area.name = "WeaponPage"
 	_weapon_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layout.add_child(_weapon_area)
-	var heading := _label(_weapon_area, "選擇起始武器", Vector2(0, 109), 740, 24, MUTED)
+	var heading := _label(_weapon_area, Copy.Creation.CHOOSE_WEAPON, Vector2(0, 109), 740, 24, Ui.CREATION_MUTED)
 	heading.theme_type_variation = &"JourneyHeading"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -171,20 +161,20 @@ func _build_weapon_page() -> void:
 	_weapon_presenter.add_child(_weapon_stage)
 	_weapon_stage.draw.connect(_draw_weapon)
 
-	_weapon_name = _label(_weapon_presenter, "", Vector2(0, 377), 740, 46, PAPER)
+	_weapon_name = _label(_weapon_presenter, "", Vector2(0, 377), 740, 46, Ui.CREATION_TEXT)
 	_weapon_name.name = "WeaponName"
 	_weapon_name.theme_type_variation = &"JourneyHeading"
 	_weapon_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_weapon_description = _label(_weapon_presenter, "", Vector2(0, 439), 740, 18, MUTED)
+	_weapon_description = _label(_weapon_presenter, "", Vector2(0, 439), 740, 18, Ui.CREATION_MUTED)
 	_weapon_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_weapon_position = _label(_weapon_area, "", Vector2(312, 481), 116, 16, MUTED)
+	_weapon_position = _label(_weapon_area, "", Vector2(312, 481), 116, 16, Ui.CREATION_MUTED)
 	_weapon_position.name = "WeaponPosition"
 	_weapon_position.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	_previous_weapon = _weapon_arrow("WeaponPrevious", -1, Vector2(208, 245), "上一把武器（←）")
-	_next_weapon = _weapon_arrow("WeaponNext", 1, Vector2(480, 245), "下一把武器（→）")
-	_weapon_back = _action(_weapon_area, "WeaponBack", "‹　返回取名", Vector2(108, 508), Vector2(148, 42), false, _return_to_name)
-	_continue = _action(_weapon_area, "CreationContinue", "前往練習場　›", Vector2(454, 508), Vector2(178, 42), true, _submit)
+	_previous_weapon = _weapon_arrow("WeaponPrevious", -1, Vector2(208, 245), Controls.hint(Copy.Creation.PREVIOUS))
+	_next_weapon = _weapon_arrow("WeaponNext", 1, Vector2(480, 245), Controls.hint(Copy.Creation.NEXT))
+	_weapon_back = _action(_weapon_area, "WeaponBack", Copy.Creation.RENAME, Vector2(108, 508), Vector2(148, 42), false, _return_to_name)
+	_continue = _action(_weapon_area, "CreationContinue", Copy.Creation.TRAIN, Vector2(454, 508), Vector2(178, 42), true, _submit)
 	var actions := [_continue, _previous_weapon, _next_weapon, _weapon_back]
 	for index in range(actions.size()):
 		var button: Button = actions[index]
@@ -200,17 +190,13 @@ func _weapon_arrow(key: String, direction: int, at: Vector2, hint: String) -> Bu
 	button.size = Vector2(52, 54)
 	button.tooltip_text = hint
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
-	button.add_theme_stylebox_override("hover", _surface(Color("#2b2117"), Color("#8b6a46")))
-	button.add_theme_stylebox_override("pressed", _surface(Color("#37261a"), GOLD))
-	button.add_theme_stylebox_override("focus", _focus_ring())
+	button.theme_type_variation = &"WeaponArrow"
 	button.draw.connect(func():
 		var center := button.size * 0.5
 		var front := Vector2(6.0 * direction, 0.0)
 		var tail := Vector2(-5.0 * direction, 11.0)
 		button.draw_polyline(PackedVector2Array([center + Vector2(tail.x, -tail.y), center + front, center + tail]),
-			Color("#856b52") if button.disabled else GOLD, 1.8, true)
+			Color("#856b52") if button.disabled else Ui.CREATION_ACCENT, 1.8, true)
 	)
 	button.pressed.connect(_cycle_weapon.bind(direction))
 	_weapon_area.add_child(button)
@@ -220,11 +206,12 @@ func _weapon_arrow(key: String, direction: int, at: Vector2, hint: String) -> Bu
 func _input(event: InputEvent) -> void:
 	if not _weapon_area or not _weapon_area.visible or not event is InputEventKey:
 		return
-	if not event.pressed or event.keycode not in [KEY_LEFT, KEY_RIGHT]:
+	var previous := Controls.matches(event, &"weapon_prev")
+	if not previous and not Controls.matches(event, &"weapon_next"):
 		return
 	get_viewport().set_input_as_handled()
 	if not event.echo:
-		_cycle_weapon(-1 if event.keycode == KEY_LEFT else 1)
+		_cycle_weapon(-1 if previous else 1)
 
 
 func _show_intro() -> void:
@@ -287,7 +274,7 @@ func _confirm_name() -> void:
 	left.append(Vector2(-half.x, half.y))
 	var right := PackedVector2Array([Vector2(half.x, half.y), Vector2(half.x, -half.y)])
 	right.append_array(seam)
-	var label := "旅人" if text.is_empty() else text
+	var label := Words.HERO if text.is_empty() else text
 	var first := _tear_piece(strip, left, label, half)
 	var second := _tear_piece(strip, right, label, half)
 	var edge := Node2D.new()
@@ -380,18 +367,18 @@ func _draw_tear_front(edge: Node2D, seam: PackedVector2Array, progress: float) -
 	var tip := seam[full].lerp(seam[full + 1], cursor - full)
 	line.append(tip)
 	edge.draw_polyline(line, Color("#080807"), 3.5, true)
-	edge.draw_polyline(line, Color(NAME_ACCENT, .73), .85, true)
+	edge.draw_polyline(line, Color(Ui.HUD_ACCENT, .73), .85, true)
 	for index in range(1, line.size() - 1):
 		var fibre := line[index]
 		var side := -1.0 if index % 2 == 0 else 1.0
-		edge.draw_line(fibre, fibre + Vector2(side * (1.4 + index % 3), 1.7), Color(NAME_EDGE, .53), .8, true)
-	edge.draw_circle(tip, 1.25, NAME_ACCENT, true, -1.0, true)
+		edge.draw_line(fibre, fibre + Vector2(side * (1.4 + index % 3), 1.7), Color(Ui.NAME_EDGE, .53), .8, true)
+	edge.draw_circle(tip, 1.25, Ui.HUD_ACCENT, true, -1.0, true)
 
 
 func _tear_piece(strip: Node2D, outline: PackedVector2Array, label: String, half: Vector2) -> Polygon2D:
 	var piece := Polygon2D.new()
 	piece.polygon = outline
-	piece.color = NAME_INK
+	piece.color = Ui.NAME_INK
 	piece.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	strip.add_child(piece)
 	var ink := Node2D.new()
@@ -400,25 +387,25 @@ func _tear_piece(strip: Node2D, outline: PackedVector2Array, label: String, half
 	var font_size := _name.get_theme_font_size("font_size")
 	ink.draw.connect(func():
 		var strip_bounds := Rect2(-half, half * 2.0)
-		ink.draw_rect(strip_bounds.grow(-0.5), NAME_EDGE, false, 1.0)
+		ink.draw_rect(strip_bounds.grow(-0.5), Ui.NAME_EDGE, false, 1.0)
 		_draw_name_etching(ink, strip_bounds)
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var baseline := (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
-		ink.draw_string(font, Vector2(-width / 2.0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, NAME_TEXT)
+		ink.draw_string(font, Vector2(-width / 2.0, baseline), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Ui.NAME_TEXT)
 	)
 	return piece
 
 
 func _draw_name_etching(canvas: CanvasItem, bounds: Rect2) -> void:
 	var inner := bounds.grow(-4.0)
-	canvas.draw_rect(inner, Color(NAME_EDGE, .32), false, 1.0)
+	canvas.draw_rect(inner, Color(Ui.NAME_EDGE, .32), false, 1.0)
 	for y: float in [inner.position.y, inner.end.y]:
-		canvas.draw_line(Vector2(inner.position.x, y), Vector2(inner.position.x + 17.0, y), Color(NAME_ACCENT, .53), 1.0)
-		canvas.draw_line(Vector2(inner.end.x - 17.0, y), Vector2(inner.end.x, y), Color(NAME_ACCENT, .53), 1.0)
+		canvas.draw_line(Vector2(inner.position.x, y), Vector2(inner.position.x + 17.0, y), Color(Ui.HUD_ACCENT, .53), 1.0)
+		canvas.draw_line(Vector2(inner.end.x - 17.0, y), Vector2(inner.end.x, y), Color(Ui.HUD_ACCENT, .53), 1.0)
 	for index in range(11):
 		var x := bounds.position.x + 12.0 + fposmod(index * 91.0, bounds.size.x - 25.0)
 		var y := bounds.position.y + (8.0 if index % 2 == 0 else bounds.size.y - 9.0)
-		canvas.draw_line(Vector2(x, y), Vector2(x + 8.0 + index % 4 * 2.0, y + .4), Color(NAME_ACCENT, .11), .75, true)
+		canvas.draw_line(Vector2(x, y), Vector2(x + 8.0 + index % 4 * 2.0, y + .4), Color(Ui.HUD_ACCENT, .11), .75, true)
 
 
 func _show_story(player_name: String) -> void:
@@ -571,48 +558,13 @@ func _action(area: Control, key: String, title: String, at: Vector2, dimensions:
 	if area == _name_area:
 		button.theme_type_variation = &"FieldPrimary" if primary else &"FieldCommand"
 		button.add_theme_font_size_override("font_size", 17)
-		button.add_theme_stylebox_override("focus", _focus_ring(NAME_ACCENT, 2.0))
+		button.add_theme_stylebox_override("focus", Ui.focus_ring(Ui.HUD_ACCENT, 2.0))
 	else:
-		button.theme_type_variation = &"JourneyCommand"
-		button.add_theme_color_override("font_color", PAPER)
-		button.add_theme_color_override("font_hover_color", Color.WHITE)
-		button.add_theme_color_override("font_disabled_color", Color("#9b8063"))
-		button.add_theme_stylebox_override("normal", _surface(Color("#5a3b22") if primary else Color("#15100d"),
-			Color("#cb9557") if primary else DIM))
-		button.add_theme_stylebox_override("hover", _surface(Color("#764d2d") if primary else Color("#281c15"), GOLD))
-		button.add_theme_stylebox_override("pressed", _surface(Color("#352217"), GOLD))
-		button.add_theme_stylebox_override("disabled", _surface(Color("#21160f"), Color("#5e4631")))
-		button.add_theme_stylebox_override("focus", _focus_ring())
+		button.theme_type_variation = &"WeaponPrimary" if primary else &"WeaponCommand"
 	button.pressed.connect(action)
 	area.add_child(button)
 	return button
 
 
 func _label(parent: Control, value: String, at: Vector2, width: float, font_size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.text = value
-	label.position = at
-	label.size.x = width
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", tint)
-	label.add_theme_font_size_override("font_size", font_size)
-	parent.add_child(label)
-	return label
-
-
-func _focus_ring(tint := GOLD, margin := 3.0) -> StyleBoxFlat:
-	var ring := _surface(Color.TRANSPARENT, tint)
-	ring.draw_center = false
-	ring.set_expand_margin_all(margin)
-	return ring
-
-
-func _surface(fill: Color, stroke: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = stroke
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 15
-	style.content_margin_right = 15
-	return style
+	return Ui.label(parent, value, at, width, font_size, tint)

@@ -1,5 +1,9 @@
 extends RefCounted
 
+const Copy = preload("res://文字/戰鬥文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal feedback(message: String)
 signal action_blocked(reason: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
@@ -36,7 +40,7 @@ enum Parts { BODY, HEAD, LEGS }
 enum Weapon { GREATSWORD, BOW, STAFF, UNARMED }
 enum Defense { BLOCK, DODGE, WARD }
 
-const WEAPON_NAMES := ["大劍", "弓", "法杖", "徒手"]
+const WEAPON_NAMES := [Words.SWORD, Words.BOW, Words.STAFF, Copy.UNARMED]
 
 var loadout := Gear.new()
 var weapon := Weapon.UNARMED
@@ -136,7 +140,7 @@ func _starter_weapon(kind: Weapon) -> Gear.Item:
 		bonus = Rules.STARTER_BOW_ATTACK
 	elif kind == Weapon.STAFF:
 		bonus = Rules.STARTER_STAFF_MAGIC
-	return Gear.Item.new("新手" + WEAPON_NAMES[kind], Gear.Slot.WEAPON, {stat: bonus}, kind, MAX_DURABILITY)
+	return Gear.Item.new(Copy.STARTER + WEAPON_NAMES[kind], Gear.Slot.WEAPON, {stat: bonus}, kind, MAX_DURABILITY)
 
 
 func can_move_equipment(source: int, target: int) -> bool:
@@ -200,7 +204,7 @@ func panel_magic_attack() -> float:
 
 
 func magic_bolt_description() -> String:
-	return "朝瞄準的部位射出%s，造成 %s 點魔法傷害。可能打偏或落空。" % [skills.staff.special.label, fmt_skill_value(attack_base_damage(true))]
+	return Copy.BOLT_DESCRIPTION % [skills.staff.special.label, fmt_skill_value(attack_base_damage(true))]
 
 
 func weapon_name() -> String:
@@ -273,19 +277,19 @@ func can_sheath() -> bool:
 
 func _sheath_block_reason() -> String:
 	if not weapon_drawn or defeated:
-		return "現在無法收起武器。"
+		return Copy.CANNOT_SHEATHE
 	if not in_battle:
 		return ""
 	if _battle_exit >= 0.0:
-		return "等待脫戰倒數結束。"
+		return Copy.WAIT_EXIT
 	if wolf_state not in [Wolf.WATCH, Wolf.ALERT, Wolf.RETREAT]:
-		return "%s已進入攻擊狀態，暫時無法收起武器。" % enemy.data.label
+		return Copy.HOSTILE_SHEATHE % enemy.data.label
 	if phase == Phase.WALK:
-		return "走位完成後，先收手再收起武器。"
+		return Copy.WALK_SHEATHE
 	if choosing():
-		return "先按 Esc 或右鍵收手，再按 F 收起武器。"
+		return Controls.hint(Copy.CANCEL_FIRST)
 	if guard_left > 0.0:
-		return "防禦結束後才能收起武器。"
+		return Copy.GUARD_SHEATHE
 	return ""
 
 
@@ -450,35 +454,35 @@ func attack_block_reason(use_heavy: Variant = null) -> String:
 
 func attack_block_reason_at(origin: Vector2, available_charge: float, use_heavy: Variant = null) -> String:
 	if defeated:
-		return "玩家已倒下"
+		return Copy.DEFEATED
 	if _battle_exit >= 0.0:
-		return "正在脫戰"
+		return Copy.LEAVING
 	if wolf_health <= 0.0:
-		return enemy.data.label + "已倒下"
+		return enemy.data.label + Copy.TARGET_DOWN
 	if not has_weapon():
-		return "需要先裝備武器"
+		return Copy.EQUIP
 	if not weapon_drawn:
-		return "按 F 備好武器"
+		return Controls.hint(Copy.DRAW)
 	if durability < Rules.DURABILITY_COST:
-		return "%s耐久不足" % weapon_name()
+		return Copy.DURABILITY % weapon_name()
 	var special := _uses_special(use_heavy)
 	var skill := attack_skill(special)
 	if skill == null:
-		return "%s無普通攻擊" % weapon_name()
+		return Copy.NO_NORMAL % weapon_name()
 	if mana < skill.mana_cost:
-		return "%s需要 %s MP" % [skill.label, fmt_skill_value(skill.mana_cost)]
+		return Copy.MANA_REQUIREMENT % [skill.label, fmt_skill_value(skill.mana_cost)]
 	if skill.stationary and (phase in [Phase.PLACE, Phase.WALK, Phase.FOLLOW] or available_charge < MAX_CHARGE - EPS):
-		return skill.label + "需站定且滿條"
+		return skill.label + Copy.STATIONARY
 	if cooldown_left(skill) > EPS:
-		return "%s冷卻 %.1f 秒" % [skill.label, cooldown_left(skill)]
+		return Copy.COOLDOWN % [skill.label, cooldown_left(skill)]
 	if available_charge < MIN_FOLLOW_CHARGE - EPS:
-		return "接招還差 %s 點讀條" % _fmt_shortfall(MIN_FOLLOW_CHARGE - available_charge)
+		return Copy.SHORTFALL % _fmt_shortfall(MIN_FOLLOW_CHARGE - available_charge)
 	if not Arena.segment_clear(origin, wolf, Arena.WALL):
-		return "矮牆擋住出手路線"
+		return Copy.BLOCKED
 	var distance := origin.distance_to(wolf) / Arena.UNIT
 	var reach := skill.reach
 	if distance > reach + EPS:
-		return "離%s還差 %s 身位" % [enemy.data.label, _fmt_shortfall(distance - reach)]
+		return Copy.RANGE_SHORT % [enemy.data.label, _fmt_shortfall(distance - reach)]
 	return ""
 
 
@@ -518,7 +522,7 @@ func finish_attack() -> bool:
 	close_choice()
 	wolf_state = Wolf.HOSTILE
 	if hit < 0:
-		feedback.emit("%s偏離，落空。" % skill.label)
+		feedback.emit(Copy.MISS % skill.label)
 		impact.emit(skill.miss_effect, player, wolf, 0.0)
 		return true
 	_damage_wolf(damage, skill.effect, skill.label, part_name(hit), part_name(selected) if hit != selected else "")
@@ -548,16 +552,16 @@ func attack_damage_details(distance: float, available_charge: float, use_heavy: 
 	if skill == null:
 		return ""
 	var terms := skill.terms
-	var details := "%s %s × %s%%" % ["面板魔攻" if skill.magic else "面板物攻",
+	var details := "%s %s × %s%%" % [Copy.MAGIC_PANEL if skill.magic else Copy.PHYSICAL_PANEL,
 		fmt_skill_value(_attack_panel(skill)), fmt_skill_value(terms.x)]
 	if terms.y != 0:
 		details += " ＋ " + fmt_skill_value(terms.y)
 	if skill.scales_with_charge:
-		details += "\n讀條倍率（%s ＋ %s ÷ %s）→ %s%%" % [
+		details += Copy.CHARGE_DETAIL % [
 			fmt_skill_value(Rules.CHARGE_DAMAGE_BASE), fmt_skill_value(available_charge), fmt_skill_value(Rules.CHARGE_DIVISOR),
 			fmt_skill_value(Calc.charge_multiplier(skill, available_charge) * 100.0)
 		]
-	return details + "\n距離 %s 身位　×%s%%" % [
+	return details + Copy.RANGE_DETAIL % [
 		fmt_skill_value(distance), fmt_skill_value(Calc.range_multiplier(skill, distance) * 100.0)]
 
 
@@ -602,7 +606,7 @@ func begin_guard(use_dodge: bool = false) -> bool:
 	guard_left = skill.duration
 	if skill.mana_cost > 0.0:
 		mana -= skill.mana_cost
-		feedback.emit("%s消耗 %s MP。" % [skill.label, fmt_skill_value(skill.mana_cost)])
+		feedback.emit(Copy.MP_SPENT % [skill.label, fmt_skill_value(skill.mana_cost)])
 	impact.emit(skill.effect, player, player, 0.0)
 	return true
 
@@ -687,9 +691,9 @@ func step(delta: float) -> void:
 				_leave_battle()
 				quest_ready = wolf_state == Wolf.DOWN
 				if quest_ready:
-					feedback.emit("取得狼牙。")
+					feedback.emit(Copy.LOOT)
 				else:
-					feedback.emit("已脫戰。")
+					feedback.emit(Copy.DISENGAGED)
 		if slice <= TIME_EPS and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
 			break
 		unspent -= slice
@@ -731,7 +735,7 @@ func _step_guard(dt: float) -> void:
 	if not _guard_hit:
 		charge = Rules.EMPTY_GUARD_CHARGE
 		_recharge = BASE_RECHARGE_SECONDS
-		feedback.emit("%s結束，保留 %s 讀條。" % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
+		feedback.emit(Copy.GUARD_END % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
 
 
 func _on_enemy_started() -> void:
@@ -763,7 +767,7 @@ func _resolve_enemy_attack(skill: Skills.MonsterAttack) -> void:
 						received = 0.0
 						if result == Calc.DodgeResult.COUNTER and can_counter_reach():
 							counter_left = Rules.COUNTER_SECONDS
-						feedback.emit("閃避成功。")
+						feedback.emit(Copy.EVADED)
 						impact.emit("dodge", wolf, player, 0.0)
 					else:
 						dodge_unbalanced = true
@@ -786,9 +790,9 @@ func _resolve_enemy_attack(skill: Skills.MonsterAttack) -> void:
 					_bleed_tick = _clock + Rules.BLEED_INTERVAL
 				bleed_stacks += 1
 				_bleed_end = _clock + Rules.BLEED_DURATION
-				feedback.emit("%s造成流血，%d 層。" % [enemy.data.bleed_source, bleed_stacks])
+				feedback.emit(Copy.BLEED_STACK % [enemy.data.bleed_source, bleed_stacks])
 	else:
-		feedback.emit("%s的%s落空。" % [enemy.data.label, skill.label])
+		feedback.emit(Copy.ENEMY_MISS % [enemy.data.label, skill.label])
 		impact.emit("miss", wolf, player, 0.0)
 	enemy.advance_after_attack(player, skill.advance)
 
@@ -806,9 +810,9 @@ func _damage_wolf(amount: float, kind: String, action: String, location: String,
 	wolf_health = maxf(0.0, wolf_health - amount)
 	enemy.lost_target = 0.0
 	var displayed_damage := fmt_skill_value(amount)
-	var result := "%s命中%s，傷害 %s。" % [action, location, displayed_damage]
+	var result := Copy.HIT % [action, location, displayed_damage]
 	if not aimed_location.is_empty():
-		result = "%s偏離%s，命中%s，傷害 %s。" % [action, aimed_location, location, displayed_damage]
+		result = Copy.DEVIATE % [action, aimed_location, location, displayed_damage]
 	feedback.emit(result)
 	impact.emit(kind, player, wolf, amount)
 	if wolf_health <= 0.0:
@@ -828,15 +832,15 @@ func _hurt_player(amount: float, kind: String) -> void:
 	if health <= 0.0:
 		_defeat_player()
 	var displayed_damage := fmt_skill_value(amount)
-	var action := "承受 %s 點傷害。" % displayed_damage
+	var action := Copy.DAMAGE % displayed_damage
 	if kind == "blocked":
-		action = "格擋成功，承受 %s 點傷害。" % displayed_damage
+		action = Copy.BLOCKED_DAMAGE % displayed_damage
 	elif kind == "ward_hit":
-		action = "魔力防禦減輕傷害，承受 %s 點傷害。" % displayed_damage
+		action = Copy.WARD_DAMAGE % displayed_damage
 	elif kind == "dodge_fail":
-		action = "閃避失敗，承受 %s 點傷害。" % displayed_damage
+		action = Copy.DODGE_FAILED % displayed_damage
 	elif kind == "bleed":
-		action = "流血扣除 %s 點生命。" % displayed_damage
+		action = Copy.BLEED_DAMAGE % displayed_damage
 	feedback.emit(action)
 	impact.emit(kind, wolf, player, amount)
 
@@ -863,7 +867,7 @@ func _advance_player(budget: float) -> void:
 		last_move_cost += cost
 		charge = maxf(0.0, charge - cost)
 	if _path.blocked:
-		feedback.emit("%s擋住去路，已停下。" % enemy.data.label)
+		feedback.emit(Copy.PATH_BLOCKED % enemy.data.label)
 
 
 static func fmt(value: float) -> String:
@@ -884,9 +888,9 @@ static func fmt_charge(value: float) -> String:
 
 static func _fmt_shortfall(value: float) -> String:
 	if value < 0.1:
-		return "不到 0.1"
+		return Copy.FRACTION
 	return fmt(ceilf((value - 0.000001) * 10.0) / 10.0)
 
 
 static func part_name(index: int) -> String:
-	return ["身體", "頭部", "腿部"][index]
+	return [Words.BODY, Words.HEAD, Words.LEGS][index]

@@ -1,5 +1,10 @@
 extends Control
 
+const Copy = preload("res://文字/林地文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Ui = preload("res://共用/介面主題.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal terrain_clicked(point: Vector2)
 
 const Arena = preload("res://戰場座標與路徑.gd")
@@ -12,13 +17,6 @@ const ValleyFade = preload("res://河谷遠景銜接.gdshader")
 const GroundShader = preload("res://河谷地面.gdshader")
 const GrassShader = preload("res://林地草葉.gdshader")
 const PineShader = preload("res://林地松樹.gdshader")
-const INK := Color("#080808")
-const GROUND := Color("#0b0b0b")
-const MUTED := Color("#a2a2a2")
-const PAPER := Color("#eeeeee")
-const MINT := Color("#ededed")
-const GOLD := Color("#fafafa")
-const RED := Color("#c8c8c8")
 const CAMERA_ZOOM := 1.5
 const EXPLORATION_ZOOM := 1.14
 const CAMERA_ANCHOR := Vector2(.46, .56)
@@ -71,7 +69,7 @@ const PINE_SHAPE := [
 ]
 
 var model: Encounter
-var display_name := "旅人"
+var display_name := Words.HERO
 var keyboard_destination := Vector2.INF
 var _mouse_screen := Vector2.INF
 var _effects: Array[Dictionary] = []
@@ -165,7 +163,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		keyboard_destination = Vector2.INF
 		_mouse_screen = event.position
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	elif Controls.primary(event):
 		keyboard_destination = Vector2.INF
 		_mouse_screen = event.position
 		var point := preview_destination()
@@ -265,8 +263,8 @@ func _visible_world() -> Rect2:
 
 
 func _draw_world() -> void:
-	_world_label(Vector2(Arena.WALL.get_center().x, Arena.WALK_WALL.position.y - 11.0), "矮牆", MUTED, 13)
-	_world_label(Arena.STONE_BRIDGE + Vector2(0, -60), "石橋", PAPER, 17)
+	_world_label(Vector2(Arena.WALL.get_center().x, Arena.WALK_WALL.position.y - 11.0), Copy.WALL, Ui.MUTED, 13)
+	_world_label(Arena.STONE_BRIDGE + Vector2(0, -60), Copy.BRIDGE, Ui.TEXT, 17)
 	if model == null:
 		return
 	if _visible_world().grow(70.0).has_point(Arena.CAMP):
@@ -299,11 +297,11 @@ func _draw_scale() -> void:
 	var font := get_theme_default_font()
 	var scale_end := size.x - 24.0
 	var scale_start := scale_end - Arena.UNIT * _zoom
-	_scale_readout.draw_string(font, Vector2(scale_start - 56.0, 104), "1 身位",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
-	_scale_readout.draw_line(Vector2(scale_start, 98), Vector2(scale_end, 98), PAPER, 1.0, true)
+	_scale_readout.draw_string(font, Vector2(scale_start - 56.0, 104), Copy.UNIT,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Ui.TEXT)
+	_scale_readout.draw_line(Vector2(scale_start, 98), Vector2(scale_end, 98), Ui.TEXT, 1.0, true)
 	for x in [scale_start, scale_end]:
-		_scale_readout.draw_line(Vector2(x, 94), Vector2(x, 102), PAPER, 1.0, true)
+		_scale_readout.draw_line(Vector2(x, 94), Vector2(x, 102), Ui.TEXT, 1.0, true)
 
 
 func _draw_terrain() -> void:
@@ -637,7 +635,7 @@ func _draw_wall(canvas: Node2D) -> void:
 
 func _draw_camp() -> void:
 	var camp := Arena.CAMP
-	var tint := GOLD if model.quest_ready else Color("#a4a4a4")
+	var tint := Ui.EMPHASIS if model.quest_ready else Color("#a4a4a4")
 	if model.quest_ready:
 		_range_ring(camp, Arena.UNIT * Encounter.Rules.CAMP_REACH, _alpha(tint, .55), 1.2, true)
 	_world.draw_circle(camp, 17.0, Color("#141414"), true, -1.0, true)
@@ -647,24 +645,24 @@ func _draw_camp() -> void:
 		camp + Vector2(-9, 6)
 	]), tint, 1.3, true)
 	_world.draw_line(camp + Vector2(0, -5), camp + Vector2(0, 6), tint, 1.2, true)
-	_world_label(camp + Vector2(0, 34), "營地", tint, 14)
+	_world_label(camp + Vector2(0, 34), Copy.CAMP, tint, 14)
 
 
 func _draw_move_limit() -> void:
 	var max_distance := model.charge / model.player_move_cost_per_unit() * Arena.UNIT
-	_range_ring(model.player, max_distance, _alpha(MUTED, .30), 1.0, true)
+	_range_ring(model.player, max_distance, _alpha(Ui.MUTED, .30), 1.0, true)
 
 
 func _draw_weapon_range() -> void:
 	var allowed := model.can_attack()
-	var tint := MINT if allowed else MUTED
+	var tint := Ui.READY if allowed else Ui.MUTED
 	_range_ring(model.player, Arena.UNIT * model.attack_range(), _alpha(tint, .56), 1.25, true)
 	if model.phase == Encounter.Phase.IDLE and model.weapon == Encounter.Weapon.BOW:
-		var outer := GOLD if model.can_attack(true) else MUTED
+		var outer := Ui.EMPHASIS if model.can_attack(true) else Ui.MUTED
 		_range_ring(model.player, Arena.UNIT * model.attack_range(true), _alpha(outer, .34), 1.0, true)
 	if model.phase == Encounter.Phase.IDLE or model.wolf_state == Encounter.Wolf.DOWN:
 		return
-	var aim_tint := MINT if allowed else RED
+	var aim_tint := Ui.READY if allowed else Ui.WARNING
 	var direction := model.player.direction_to(model.wolf)
 	var gap := model.player.distance_to(model.wolf)
 	if gap > 49.0:
@@ -678,7 +676,7 @@ func _draw_committed_route() -> void:
 	var route := model.current_route()
 	if route.is_empty():
 		return
-	var tint := _alpha(MINT, .74) if model.phase == Encounter.Phase.WALK else _alpha(MUTED, .53)
+	var tint := _alpha(Ui.READY, .74) if model.phase == Encounter.Phase.WALK else _alpha(Ui.MUTED, .53)
 	_draw_route(route, tint, false)
 	_mark(route[route.size() - 1], 8.0, tint)
 
@@ -691,29 +689,29 @@ func _draw_route_preview(wolf_info: Rect2) -> void:
 	var distance := Arena.length(route, model.player) / Arena.UNIT
 	var cost := distance * model.player_move_cost_per_unit()
 	if route.is_empty() or cost <= Encounter.EPS:
-		var reason := "選擇新的落點" if not route.is_empty() else "這個落點走不到"
-		_mark(goal, 7.0, RED)
-		_draw_movement_note(goal, reason, "請選可站立的地面", RED, wolf_info)
+		var reason := Copy.PICK_DESTINATION if not route.is_empty() else Copy.UNREACHABLE
+		_mark(goal, 7.0, Ui.WARNING)
+		_draw_movement_note(goal, reason, Copy.INVALID, Ui.WARNING, wolf_info)
 		return
 
 	if not model.can_commit_path(route, cost):
-		_draw_route(route, RED, true)
-		_mark(goal, 7.0, RED)
-		_draw_movement_note(goal, "讀條不夠走到這裡",
-			"%.1f 身位 · 需 %s／可用 %s" % [distance, Encounter.fmt(cost), Encounter.fmt_charge(model.charge)], RED, wolf_info)
+		_draw_route(route, Ui.WARNING, true)
+		_mark(goal, 7.0, Ui.WARNING)
+		_draw_movement_note(goal, Copy.TOO_FAR,
+			Copy.REQUIRED % [distance, Encounter.fmt(cost), Encounter.fmt_charge(model.charge)], Ui.WARNING, wolf_info)
 		return
 
 	var projected := maxf(0.0, model.charge - cost)
 	var special := model.weapon != Encounter.Weapon.BOW
 	var blocker := model.attack_block_reason_at(goal, projected, special)
-	var tint := MINT if blocker.is_empty() else GOLD
+	var tint := Ui.READY if blocker.is_empty() else Ui.EMPHASIS
 	_draw_route(route, tint, true)
 	if model.weapon_drawn:
 		_draw_landing_aim(goal, tint, special)
 	else:
 		_mark(goal, 7.0, tint)
-	_draw_movement_note(goal, "可接%s" % model.attack_name(special) if blocker.is_empty() else blocker,
-		"%.1f 身位 · 耗 %s · 剩 %s" % [distance, Encounter.fmt(cost), Encounter.fmt_charge(projected)], tint, wolf_info)
+	_draw_movement_note(goal, Words.CAN_FOLLOW % model.attack_name(special) if blocker.is_empty() else blocker,
+		Copy.PROJECTED % [distance, Encounter.fmt(cost), Encounter.fmt_charge(projected)], tint, wolf_info)
 
 
 func _draw_landing_aim(goal: Vector2, tint: Color, special: bool) -> void:
@@ -724,17 +722,17 @@ func _draw_landing_aim(goal: Vector2, tint: Color, special: bool) -> void:
 		if goal.distance_to(model.wolf) > 46.0:
 			_world.draw_dashed_line(goal + direction * 19.0, model.wolf - direction * 24.0,
 				_alpha(tint, .57), 1.2, 5.0, true, true)
-	_world.draw_circle(goal, 17.0, _alpha(INK, .46), true, -1.0, true)
+	_world.draw_circle(goal, 17.0, _alpha(Ui.BACKDROP, .46), true, -1.0, true)
 	_world.draw_arc(goal, 17.0, 0, TAU, 40, _alpha(tint, .60), 1.15, true)
 	LineArt.traveler(_world, goal, model.weapon, _alpha(tint, .64), -1.0 if model.wolf.x < goal.x else 1.0)
 
 
 func _draw_move_readout(wolf_info: Rect2) -> void:
-	var progress := "抵達 · %.2f 身位" % model.last_move_distance
+	var progress := Copy.ARRIVED % model.last_move_distance
 	if model.phase == Encounter.Phase.WALK:
-		progress = "距落點 %.2f 身位" % model.move_distance_left()
+		progress = Copy.DISTANCE_LEFT % model.move_distance_left()
 	_draw_movement_note(model.player + Vector2(21.0, 19.0), progress,
-		"耗 %s · 剩 %s" % [Encounter.fmt(model.last_move_cost), Encounter.fmt_charge(model.charge)], MINT, wolf_info)
+		Copy.SPENT % [Encounter.fmt(model.last_move_cost), Encounter.fmt_charge(model.charge)], Ui.READY, wolf_info)
 
 
 func _draw_movement_note(goal: Vector2, line_one: String, line_two: String, tint: Color, wolf_info: Rect2) -> void:
@@ -763,10 +761,10 @@ func _draw_movement_note(goal: Vector2, line_one: String, line_two: String, tint
 			card = candidate
 		if overlap <= 0.0:
 			break
-	_world.draw_rect(Rect2(card, dimensions), _alpha(INK, .94))
+	_world.draw_rect(Rect2(card, dimensions), _alpha(Ui.BACKDROP, .94))
 	_world.draw_rect(Rect2(card, Vector2(1.5, dimensions.y)), tint)
 	_caption(card + Vector2(10, 16), line_one, tint, 14)
-	_caption(card + Vector2(10, 32), line_two, PAPER, 12)
+	_caption(card + Vector2(10, 32), line_two, Ui.TEXT, 12)
 
 
 func _draw_route(route: PackedVector2Array, tint: Color, preview: bool) -> void:
@@ -785,14 +783,14 @@ func _draw_telegraph() -> void:
 	var skill := model.enemy.attack
 	var radius := Arena.UNIT * skill.reach
 	var progress := 1.0 - clampf(model.windup / skill.windup, 0.0, 1.0)
-	_range_ring(target, radius, _alpha(RED, .48 + progress * .31), 1.5, true)
+	_range_ring(target, radius, _alpha(Ui.WARNING, .48 + progress * .31), 1.5, true)
 	var direction := target.direction_to(model.player)
 	var extent := minf(radius, target.distance_to(model.player) - 22.0)
 	if extent > 30.0:
 		var end := target + direction * extent
-		_world.draw_dashed_line(target + direction * 25.0, end, _alpha(RED, .56), 1.75, 5.0, true, true)
+		_world.draw_dashed_line(target + direction * 25.0, end, _alpha(Ui.WARNING, .56), 1.75, 5.0, true, true)
 		_world.draw_polyline(PackedVector2Array([end - direction.rotated(.49) * 8.0,
-			end, end - direction.rotated(-.49) * 8.0]), RED, 1.25, true)
+			end, end - direction.rotated(-.49) * 8.0]), Ui.WARNING, 1.25, true)
 
 
 func _draw_combatants() -> Rect2:
@@ -808,24 +806,24 @@ func _draw_combatants() -> Rect2:
 	if model.defeated:
 		LineArt.traveler(_world, hero, shown_weapon, Color("#929292"), hero_facing, true)
 	else:
-		_world.draw_circle(marker, 23.0, GROUND, true, -1.0, true)
+		_world.draw_circle(marker, 23.0, Ui.WORLD_GROUND, true, -1.0, true)
 		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
-		LineArt.traveler(_world, marker, shown_weapon, PAPER.lerp(hero_tint, hero_glint * .47), hero_facing)
+		LineArt.traveler(_world, marker, shown_weapon, Ui.TEXT.lerp(hero_tint, hero_glint * .47), hero_facing)
 	if model.in_battle and model.charge > Encounter.EPS:
-		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / Encounter.MAX_CHARGE, 64, MINT, 2.3, true)
+		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / Encounter.MAX_CHARGE, 64, Ui.READY, 2.3, true)
 	if model.guard_left > 0.0:
-		var defense_tint := GOLD
+		var defense_tint := Ui.EMPHASIS
 		if model.guard_mode == Encounter.Defense.WARD:
 			defense_tint = Color("#ededed")
 		elif model.guard_mode == Encounter.Defense.DODGE:
-			defense_tint = MINT
+			defense_tint = Ui.READY
 		_world.draw_arc(marker, 30.0, 0, TAU, 56, _alpha(defense_tint, .80), 1.8, true)
 
 	var wolf_marker := animal + _impact_offset(wolf_effect)
 	if model.wolf_state == Encounter.Wolf.DOWN:
 		_world.draw_circle(wolf_marker, 13.0, Color("#191919"), true, -1.0, true)
-		_world.draw_line(wolf_marker - Vector2(6, 6), wolf_marker + Vector2(6, 6), MUTED, 1.6, true)
-		_world.draw_line(wolf_marker + Vector2(-6, 6), wolf_marker + Vector2(6, -6), MUTED, 1.6, true)
+		_world.draw_line(wolf_marker - Vector2(6, 6), wolf_marker + Vector2(6, 6), Ui.MUTED, 1.6, true)
+		_world.draw_line(wolf_marker + Vector2(-6, 6), wolf_marker + Vector2(6, -6), Ui.MUTED, 1.6, true)
 	else:
 		var aim := model.part if model.phase == Encounter.Phase.AIM else -1
 		var facing := -1.0 if hero.x < animal.x else 1.0
@@ -848,9 +846,9 @@ func _draw_combatants() -> Rect2:
 			if absf(hero.x - animal.x) < 18.0:
 				away = 1.0 if hero.x < visible.get_center().x else -1.0
 			name_anchor.x += away * (name_width * .5 + 89.0)
-	_world_label(name_anchor + Vector2(0, side * 38.0), display_name, PAPER, 15)
+	_world_label(name_anchor + Vector2(0, side * 38.0), display_name, Ui.TEXT, 15)
 	if model.counter_left > 0.0:
-		_world_label(name_anchor + Vector2(0, side * 58.0), "反擊機會", GOLD, 14)
+		_world_label(name_anchor + Vector2(0, side * 58.0), Words.COUNTER_WINDOW, Ui.EMPHASIS, 14)
 	return wolf_info
 
 
@@ -866,30 +864,30 @@ func _draw_wolf_overhead(animal: Vector2) -> Rect2:
 	var top := animal.y - 29.0 - height
 	if top < visible.position.y + 3.0:
 		top = animal.y + 29.0
-	_world.draw_rect(Rect2(center - 72.0, top - 3.0, 144.0, height + 1.0), Color(GROUND, .94))
-	var tint := MUTED
+	_world.draw_rect(Rect2(center - 72.0, top - 3.0, 144.0, height + 1.0), Color(Ui.WORLD_GROUND, .94))
+	var tint := Ui.MUTED
 	if model.wolf_state in [Encounter.Wolf.WATCH, Encounter.Wolf.ALERT]:
-		tint = GOLD
+		tint = Ui.EMPHASIS
 	elif model.wolf_state == Encounter.Wolf.HOSTILE:
-		tint = RED
+		tint = Ui.WARNING
 	_world_label(Vector2(center, top + 8.0), model.enemy.data.label + " · " + _wolf_activity(), tint, 15)
 	var next_line := top + 25.0
 	if show_health:
 		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_health / model.enemy.data.max_hp,
-			"生命 " + Encounter.fmt(model.wolf_health), Color("#dddddd"))
+			Copy.LIFE + Encounter.fmt(model.wolf_health), Color("#dddddd"))
 		next_line += 14.0
 	if active:
 		_draw_wolf_meter(Vector2(center - 58.0, next_line), model.wolf_charge / Encounter.MAX_CHARGE,
-			"讀條 %d" % roundi(model.wolf_charge), tint)
+			Copy.CHARGE % roundi(model.wolf_charge), tint)
 		next_line += 14.0
 	if aiming:
-		var hint := "瞄準 " + Encounter.part_name(model.part) if model.part >= 0 else "選擇瞄準部位"
-		_world_label(Vector2(center, next_line), hint, MINT if model.can_attack() else RED, 13)
+		var hint := Copy.AIM + Encounter.part_name(model.part) if model.part >= 0 else Copy.SELECT_PART
+		_world_label(Vector2(center, next_line), hint, Ui.READY if model.can_attack() else Ui.WARNING, 13)
 	return Rect2(center - 83.0, top - 3.0, 166.0, height + 9.0)
 
 
 func _draw_wolf_meter(at: Vector2, fraction: float, label: String, tint: Color) -> void:
-	_world.draw_line(at + Vector2(0, 1), at + Vector2(59, 1), _alpha(INK, .82), 4.4, true)
+	_world.draw_line(at + Vector2(0, 1), at + Vector2(59, 1), _alpha(Ui.BACKDROP, .82), 4.4, true)
 	_world.draw_line(at, at + Vector2(59, 0), Color("#4a4a4a"), 2.8, true)
 	if fraction > 0.0:
 		_world.draw_line(at, at + Vector2(59.0 * clampf(fraction, 0.0, 1.0), 0), tint, 2.8, true)
@@ -898,21 +896,21 @@ func _draw_wolf_meter(at: Vector2, fraction: float, label: String, tint: Color) 
 
 func _wolf_activity() -> String:
 	if model.windup > 0.0:
-		return "準備" + model.enemy.attack.label
+		return Copy.WINDUP + model.enemy.attack.label
 	match model.wolf_state:
-		Encounter.Wolf.WATCH: return "觀察"
-		Encounter.Wolf.ALERT: return "警戒"
+		Encounter.Wolf.WATCH: return Copy.WATCH
+		Encounter.Wolf.ALERT: return Copy.ALERT
 		Encounter.Wolf.HOSTILE:
 			if model.recovery > Encounter.EPS:
-				return "收招"
+				return Copy.RECOVER
 			if model.wolf_is_approaching():
-				return "追近"
+				return Copy.CHASE
 			if model.enemy.attack != null:
-				return "蓄勢" + model.enemy.attack.label
-			return "進攻"
-		Encounter.Wolf.RETREAT: return "退開"
-		Encounter.Wolf.DOWN: return "倒下"
-		_: return "退開" if model.wolf_is_withdrawn() else "遊蕩"
+				return Copy.HOLD + model.enemy.attack.label
+			return Copy.HOSTILE
+		Encounter.Wolf.RETREAT: return Copy.RETREAT
+		Encounter.Wolf.DOWN: return Copy.DOWN
+		_: return Copy.RETREAT if model.wolf_is_withdrawn() else Copy.ROAM
 
 
 func _actor_effect(hero: bool) -> Dictionary:

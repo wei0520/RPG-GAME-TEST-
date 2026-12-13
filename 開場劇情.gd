@@ -1,4 +1,8 @@
 extends Control
+const Ui = preload("res://共用/介面主題.gd")
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Controls = preload("res://共用/操作輸入.gd")
 
 signal finished
 
@@ -44,11 +48,11 @@ const WAKE_START := LUNGE_START + 3.33
 const WAKE_BREATH_START := WAKE_START - .10
 const WAKE_GREETING := WAKE_START + 1.70
 const WAKE_AUDIO_END := WAKE_START + 3.07
-const SCREAMS := "街道上，只剩尖叫、哭喊和揮之不去的血腥味。"
-const FOOTSTEPS := "腳步聲越來越近了。"
-const CAUGHT := "抓到你了。"
+const SCREAMS := Copy.Opening.SCREAMS
+const FOOTSTEPS := Copy.Opening.STEPS
+const CAUGHT := Copy.Opening.CAUGHT
 
-var player_name := "旅人"
+var player_name := Words.HERO
 var people := preload("res://NPC/人物紀錄.gd").new()
 var _elapsed := 0.0
 var _ending := false
@@ -93,7 +97,7 @@ func _ready() -> void:
 	_caption.name = "BlackScreenCaption"
 	_caption.theme_type_variation = &"JourneyHeading"
 	_caption.add_theme_font_size_override("font_size", 34)
-	_caption.add_theme_color_override("font_color", Color("#e1d9c9"))
+	_caption.add_theme_color_override("font_color", Ui.OPENING_TEXT)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -105,10 +109,10 @@ func _ready() -> void:
 
 	_skip = Button.new()
 	_skip.name = "SkipStory"
-	_skip.text = "略過序章 [Esc]"
+	_skip.text = Controls.hint(Copy.Opening.SKIP)
 	_skip.flat = true
 	_skip.add_theme_font_size_override("font_size", 17)
-	_skip.add_theme_color_override("font_color", Color("#c8bbab"))
+	_skip.add_theme_color_override("font_color", Ui.OPENING_SKIP)
 	_skip.pressed.connect(_close_story)
 	add_child(_skip)
 	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -151,7 +155,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if Controls.matches(event, &"cancel"):
 		if not _ending:
 			get_viewport().set_input_as_handled()
 			_close_story()

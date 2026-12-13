@@ -1,5 +1,8 @@
 extends Control
 
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal started
 signal fullscreen_requested
 
@@ -62,27 +65,13 @@ func _ready() -> void:
 
 	_start_button = Button.new()
 	_start_button.name = "Start"
-	_start_button.text = "開始試玩"
-	_start_button.theme_type_variation = &"JourneyCommand"
+	_start_button.text = Copy.Menu.PLAY
+	_start_button.theme_type_variation = &"TitleStart"
 	_start_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_start_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_start_button.position = MENU_ORIGIN + Vector2(0, TITLE_SIZE.y + TITLE_MENU_GAP)
 	_start_button.size = Vector2(TITLE_SIZE.x, START_HEIGHT)
 	_start_button.pivot_offset = _start_button.size * 0.5
-	_start_button.add_theme_font_size_override("font_size", 27)
-	_start_button.add_theme_color_override("font_color", Color("#efe4cc"))
-	_start_button.add_theme_color_override("font_hover_color", Color("#fff4d9"))
-	_start_button.add_theme_color_override("font_pressed_color", Color("#fff4d9"))
-	_start_button.add_theme_color_override("font_focus_color", Color("#efe4cc"))
-	_start_button.add_theme_color_override("font_disabled_color", Color("#dfd4bb"))
-	_start_button.add_theme_stylebox_override("normal", _start_surface(Color("#132325bb"), Color("#b8a783")))
-	_start_button.add_theme_stylebox_override("hover", _start_surface(Color("#203638e6"), Color("#e6c995")))
-	_start_button.add_theme_stylebox_override("pressed", _start_surface(Color("#122223ef"), Color("#f1d3a0")))
-	_start_button.add_theme_stylebox_override("disabled", _start_surface(Color("#172827de"), Color("#b39d74")))
-	var focus := _start_surface(Color.TRANSPARENT, Color("#e8d3a780"))
-	focus.set_expand_margin_all(2)
-	focus.draw_center = false
-	_start_button.add_theme_stylebox_override("focus", focus)
 	_menu.add_child(_start_button)
 	_start_button.pressed.connect(_confirm_start)
 	_start_flash = Panel.new()
@@ -105,10 +94,10 @@ func _ready() -> void:
 	)
 
 	_motion_toggle = _footer_button("MotionToggle", -133.0, -22.0)
-	_motion_toggle.text = "暫停動態"
+	_motion_toggle.text = Copy.Menu.PAUSE
 	_motion_toggle.pressed.connect(func():
 		_animation_enabled = not _animation_enabled
-		_motion_toggle.text = "暫停動態" if _animation_enabled else "播放動態"
+		_motion_toggle.text = Copy.Menu.PAUSE if _animation_enabled else Copy.Menu.RESUME
 	)
 	_fullscreen_toggle = _footer_button("FullscreenToggle", -296.0, -143.0)
 	set_fullscreen_label(get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN])
@@ -132,18 +121,7 @@ func _footer_button(id: String, left: float, right: float) -> Button:
 
 
 func set_fullscreen_label(enabled: bool) -> void:
-	_fullscreen_toggle.text = "視窗模式 [F11]" if enabled else "全螢幕 [F11]"
-
-
-func _start_surface(fill: Color, edge: Color) -> StyleBoxFlat:
-	var surface := StyleBoxFlat.new()
-	surface.bg_color = fill
-	surface.border_color = edge
-	surface.set_border_width_all(1)
-	surface.set_corner_radius_all(3)
-	surface.content_margin_left = 22.0
-	surface.content_margin_right = 51.0
-	return surface
+	_fullscreen_toggle.text = Controls.hint(Copy.Menu.WINDOWED) if enabled else Controls.hint(Copy.Menu.FULLSCREEN)
 
 
 func _layout_layers() -> void:

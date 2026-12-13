@@ -1,4 +1,6 @@
 extends RefCounted
+const Copy = preload("res://文字/名稱文字.gd")
+const Words = preload("res://文字/共用文字.gd")
 ## 怪物原型。只記錄固定規格，位置、血量與讀條由「怪物行動」各自持有。
 const Rules = preload("res://遊戲數值.gd")
 const Skills = preload("res://戰鬥/技能資料.gd")
@@ -40,7 +42,7 @@ var bleed_source: String
 static func forest_wolf():
 	var wolf := new()
 	wolf.id = &"forest_wolf"
-	wolf.label = "野狼"
+	wolf.label = Copy.Monster.WOLF
 	wolf.max_hp = Rules.WOLF_MAX_HP
 	wolf.physical_attack = Rules.WOLF_PHYSICAL_ATTACK
 	wolf.recharge_seconds = Rules.WOLF_RECHARGE_SECONDS
@@ -63,14 +65,14 @@ static func forest_wolf():
 	wolf.chase_limit = Rules.CHASE_LIMIT
 	wolf.chase_stop_distance = Rules.CHASE_STOP_DISTANCE
 	wolf.reentry_seconds = Rules.REENTRY_SECONDS
-	wolf.close_attack = Skills.MonsterAttack.new(&"bite", "快咬", Rules.BITE_RANGE, Rules.BITE_WINDUP,
+	wolf.close_attack = Skills.MonsterAttack.new(&"bite", Copy.Monster.BITE, Rules.BITE_RANGE, Rules.BITE_WINDUP,
 		Rules.BITE_RECOVERY, Rules.BITE_RATE, Rules.BITE_COUNTER_CHANCE)
-	wolf.far_attack = Skills.MonsterAttack.new(&"pounce", "撲咬", Rules.POUNCE_RANGE, Rules.POUNCE_WINDUP,
+	wolf.far_attack = Skills.MonsterAttack.new(&"pounce", Copy.Monster.POUNCE, Rules.POUNCE_RANGE, Rules.POUNCE_WINDUP,
 		Rules.POUNCE_RECOVERY, Rules.POUNCE_RATE, Rules.POUNCE_COUNTER_CHANCE)
 	wolf.far_attack.hold = Rules.POUNCE_HOLD
 	wolf.far_attack.advance = Rules.POUNCE_ADVANCE
 	wolf.close_chance = Rules.BITE_CHANCE
 	wolf.far_chance = Rules.POUNCE_CHANCE
 	wolf.bleed_chance = Rules.BLEED_CHANCE
-	wolf.bleed_source = "狼牙"
+	wolf.bleed_source = Words.WOLF_FANG
 	return wolf

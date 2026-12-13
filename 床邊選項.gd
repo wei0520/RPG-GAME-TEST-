@@ -1,13 +1,15 @@
 extends Control
 
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Ui = preload("res://共用/介面主題.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+
 signal closed
 
-const QUESTION := "現在要睡覺嗎？"
-const TOO_EARLY := "現在睡覺還太早了。"
-const ANSWERS := ["是", "否"]
+const QUESTION := Copy.Bed.SLEEP
+const TOO_EARLY := Copy.Bed.TOO_EARLY
+const ANSWERS := [Copy.Bed.YES, Copy.Bed.NO]
 const ROW_HEIGHT := 43.0
-const PAPER := Color("#eee5d5")
-const GOLD := Color("#cfac7e")
 
 var _panel := Control.new()
 var _selected := 0
@@ -50,22 +52,21 @@ func _answer(index: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not Controls.key_press(event):
 		return
-	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	match key:
-		KEY_ESCAPE:
-			_answer(1)
-		KEY_E, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			_answer(_selected)
-		KEY_W, KEY_S, KEY_UP, KEY_DOWN:
-			if not _notice:
-				_selected = 1 - _selected
-				_panel.queue_redraw()
-		KEY_1, KEY_2:
-			_answer(key - KEY_1)
-		_:
-			return
+	var choice := Controls.choice(event, ANSWERS.size())
+	if Controls.matches(event, &"cancel"):
+		_answer(1)
+	elif Controls.confirms_dialogue(event):
+		_answer(_selected)
+	elif Controls.matches(event, &"move_up") or Controls.matches(event, &"move_down"):
+		if not _notice:
+			_selected = 1 - _selected
+			_panel.queue_redraw()
+	elif choice >= 0:
+		_answer(choice)
+	else:
+		return
 	get_viewport().set_input_as_handled()
 
 
@@ -74,12 +75,12 @@ func _row(index: int) -> Rect2:
 
 
 func _gui_input(event: InputEvent) -> void:
-	var click: bool = event is InputEventMouseButton and event.pressed
-	if click and event.button_index == MOUSE_BUTTON_RIGHT:
+	var click := Controls.primary(event)
+	if Controls.secondary(event):
 		accept_event()
 		_answer(1)
 		return
-	if not (event is InputEventMouseMotion or (click and event.button_index == MOUSE_BUTTON_LEFT)):
+	if not (event is InputEventMouseMotion or click):
 		return
 	if _notice:
 		if click:
@@ -105,37 +106,37 @@ func _draw_panel() -> void:
 	var width := box.size.x
 	var font := get_theme_default_font()
 	var title := get_theme_font("font", "JourneyHeading")
-	var ink := Color("#191816")
+	var ink := Ui.BED_PANEL
 	_panel.draw_rect(Rect2(Vector2(0, 4), box.size).grow(3), Color(0, 0, 0, .65))
 	_panel.draw_rect(box, ink)
-	_panel.draw_rect(box.grow(-.5), Color("#b29977"), false, 1.0)
-	_panel.draw_rect(box.grow(-4.5), Color("#51453a"), false, 1.0)
+	_panel.draw_rect(box.grow(-.5), Ui.BED_EDGE, false, 1.0)
+	_panel.draw_rect(box.grow(-4.5), Ui.BED_INNER, false, 1.0)
 	for x: float in [5.0, width - 5]:
 		for y: float in [5.0, box.end.y - 5]:
-			_panel.draw_rect(Rect2(x - 1.5, y - 1.5, 3, 3), GOLD)
+			_panel.draw_rect(Rect2(x - 1.5, y - 1.5, 3, 3), Ui.DIALOGUE_ACCENT)
 	# 月牙與細星，和對話欄共用深色底及暖白字。
 	var text := TOO_EARLY if _notice else QUESTION
 	var start := (width - title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x - 38) * .5
 	var moon := Vector2(start + 10, 35)
-	_panel.draw_circle(moon, 10, GOLD, true, -1, true)
+	_panel.draw_circle(moon, 10, Ui.DIALOGUE_ACCENT, true, -1, true)
 	_panel.draw_circle(moon + Vector2(5, -4), 9, ink, true, -1, true)
-	_panel.draw_line(moon + Vector2(9, -9), moon + Vector2(9, -3), GOLD)
-	_panel.draw_line(moon + Vector2(6, -6), moon + Vector2(12, -6), GOLD)
-	_panel.draw_string(title, Vector2(start + 38, 44), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, PAPER)
-	_panel.draw_line(Vector2(18, 59), Vector2(width - 18, 59), Color("#55493d"))
+	_panel.draw_line(moon + Vector2(9, -9), moon + Vector2(9, -3), Ui.DIALOGUE_ACCENT)
+	_panel.draw_line(moon + Vector2(6, -6), moon + Vector2(12, -6), Ui.DIALOGUE_ACCENT)
+	_panel.draw_string(title, Vector2(start + 38, 44), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Ui.DIALOGUE_TEXT)
+	_panel.draw_line(Vector2(18, 59), Vector2(width - 18, 59), Ui.BED_DIVIDER)
 	if not _notice:
 		for i in ANSWERS.size():
 			var row := _row(i)
 			var p := row.position
 			var selected := i == _selected
 			if selected:
-				_panel.draw_rect(row.grow(-2), Color("#3d342b"))
-				_panel.draw_rect(Rect2(p + Vector2(2, 4), Vector2(2, ROW_HEIGHT - 8)), GOLD)
+				_panel.draw_rect(row.grow(-2), Ui.BED_FOCUS)
+				_panel.draw_rect(Rect2(p + Vector2(2, 4), Vector2(2, ROW_HEIGHT - 8)), Ui.DIALOGUE_ACCENT)
 				_panel.draw_colored_polygon(PackedVector2Array([
 					p + Vector2(18, 15), p + Vector2(26, 21), p + Vector2(18, 27)
-				]), GOLD)
+				]), Ui.DIALOGUE_ACCENT)
 			_panel.draw_string(title, p + Vector2(41, 29), ANSWERS[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 23,
-				PAPER if selected else Color("#c4bab0"))
-	var hint := "E／點擊　繼續" if _notice else "↑↓ 選擇　　E 確認　　Esc 取消"
+				Ui.DIALOGUE_TEXT if selected else Ui.BED_TEXT)
+	var hint := Controls.hint(Copy.Bed.CONTINUE) if _notice else Controls.hint(Copy.Bed.CONFIRM)
 	_panel.draw_string(font, Vector2(0, box.end.y - 16), hint, HORIZONTAL_ALIGNMENT_CENTER,
-		width, 14, Color("#b5aca1"))
+		width, 14, Ui.BED_HINT)

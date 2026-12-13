@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Names = preload("res://文字/名稱文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+
 const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const AMBER := Color("#eeeeee")
@@ -70,9 +73,9 @@ static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2) ->
 		_readout(canvas, text_anchor, "−" + Encounter.fmt_skill_value(damage), text_tint, readout_age, bounds,
 			25 if kind == "heavy" else 20, heading)
 	elif kind == "miss" or kind.ends_with("_miss"):
-		_readout(canvas, landing, "落空", DUST, readout_age, bounds, 17, heading)
+		_readout(canvas, landing, Words.MISS, DUST, readout_age, bounds, 17, heading)
 	elif kind == "dodge":
-		_readout(canvas, landing, "閃避", MOSS, age, bounds, 17, heading)
+		_readout(canvas, landing, Names.Skill.DODGE, MOSS, age, bounds, 17, heading)
 
 
 static func _ranged(canvas: CanvasItem, from: Vector2, to: Vector2, age: float, flight: float, tint: Color,

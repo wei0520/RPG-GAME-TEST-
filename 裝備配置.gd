@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Copy = preload("res://文字/名稱文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+
 enum Slot { WEAPON, HEAD, TORSO, HANDS, WAIST, LEGS, FEET, NECK, RING_ONE, RING_TWO }
 enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK }
 
@@ -7,13 +10,13 @@ const BAG_START := Slot.RING_TWO + 1
 const Rules = preload("res://遊戲數值.gd")
 const BAG_CAPACITY := Rules.BAG_CAPACITY
 const CELL_COUNT := BAG_START + BAG_CAPACITY
-const SLOT_NAMES := ["武器", "頭部", "身體", "手部", "腰部", "腿部", "足部", "項鍊", "戒指一", "戒指二"]
+const SLOT_NAMES := [Copy.Gear.WEAPON, Words.HEAD, Words.BODY, Copy.Gear.HANDS, Copy.Gear.WAIST, Words.LEGS, Copy.Gear.FEET, Copy.Gear.NECK, Copy.Gear.RING_ONE, Copy.Gear.RING_TWO]
 const STAT_NAMES := {
-	Stat.MAX_HEALTH: "生命上限",
-	Stat.STRENGTH: "力量",
-	Stat.INTELLIGENCE: "智力",
-	Stat.PHYSICAL_ATTACK: "武器物攻",
-	Stat.MAGIC_ATTACK: "武器魔攻",
+	Stat.MAX_HEALTH: Copy.Gear.MAX_HEALTH,
+	Stat.STRENGTH: Words.STRENGTH,
+	Stat.INTELLIGENCE: Words.INTELLIGENCE,
+	Stat.PHYSICAL_ATTACK: Copy.Gear.WEAPON_PHYSICAL,
+	Stat.MAGIC_ATTACK: Copy.Gear.WEAPON_MAGIC,
 }
 
 

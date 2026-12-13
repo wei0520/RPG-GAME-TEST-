@@ -1,11 +1,12 @@
 extends Control
 
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Words = preload("res://文字/共用文字.gd")
+const Ui = preload("res://共用/介面主題.gd")
+
 signal retry_requested
 signal title_requested
 
-const BONE := Color("#cfb7a3")
-const EMBER := Color("#c87570")
-const INK := Color("#1a1318")
 
 
 func _ready() -> void:
@@ -36,10 +37,10 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.name = "DeathHeading"
-	title.text = "您已死亡"
+	title.text = Copy.Death.DEATH
 	title.theme_type_variation = &"JourneyHeading"
 	title.add_theme_font_size_override("font_size", 69)
-	title.add_theme_color_override("font_color", EMBER)
+	title.add_theme_color_override("font_color", Ui.DEATH_ACCENT)
 	title.add_theme_color_override("font_shadow_color", Color("#3e1a20"))
 	title.add_theme_constant_override("shadow_offset_y", 2)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -53,8 +54,8 @@ func _ready() -> void:
 	commands.position = Vector2(173, 327)
 	commands.add_theme_constant_override("separation", 16)
 	content.add_child(commands)
-	var retry := _choice(commands, "DeathRetry", "重新挑戰", true, func(): retry_requested.emit())
-	var back := _choice(commands, "DeathBack", "返回主畫面", false, func(): title_requested.emit())
+	var retry := _choice(commands, "DeathRetry", Copy.Death.RESTART, true, func(): retry_requested.emit())
+	var back := _choice(commands, "DeathBack", Words.TITLE, false, func(): title_requested.emit())
 	retry.focus_next = retry.get_path_to(back)
 	back.focus_next = back.get_path_to(retry)
 
@@ -105,7 +106,7 @@ func _paint_skull(mark: Control) -> void:
 		Vector2(12, -53), Vector2(29, -47), Vector2(39, -34), Vector2(42, -17),
 		Vector2(32, 4), Vector2(19, 16), Vector2(20, 40), Vector2(11, 47),
 		Vector2(-11, 47), Vector2(-21, 39), Vector2(-21, 17), Vector2(-35, 7),
-	]), BONE)
+	]), Ui.DEATH_TEXT)
 	bone.append(bone[0])
 	mark.draw_polyline(bone, Color("#e1c7b07d"), 1.25, true)
 
@@ -115,12 +116,12 @@ func _paint_skull(mark: Control) -> void:
 			Vector2(side * 37, -10), Vector2(side * 33, 1), Vector2(side * 24, 7),
 			Vector2(side * 15, 4),
 		])
-		mark.draw_colored_polygon(socket, INK)
+		mark.draw_colored_polygon(socket, Ui.DEATH_INK)
 		mark.draw_line(Vector2(side * 28, 14), Vector2(side * 35, 7), Color("#663f43"), 1.5, true)
 	mark.draw_colored_polygon(PackedVector2Array([
 		Vector2(0, 1), Vector2(7, 17), Vector2(1, 15), Vector2(-6, 18),
-	]), INK)
-	mark.draw_polyline(PackedVector2Array([Vector2(-17, 29), Vector2(0, 32), Vector2(17, 29)]), INK, 2, true)
+	]), Ui.DEATH_INK)
+	mark.draw_polyline(PackedVector2Array([Vector2(-17, 29), Vector2(0, 32), Vector2(17, 29)]), Ui.DEATH_INK, 2, true)
 	for x in range(-14, 15, 7):
 		mark.draw_line(Vector2(x, 25), Vector2(x, 38), Color("#785355"), 1, true)
 	mark.draw_polyline(PackedVector2Array([
@@ -133,23 +134,8 @@ func _choice(parent: HBoxContainer, key: String, label: String, prominent: bool,
 	button.name = key
 	button.text = label
 	button.custom_minimum_size = Vector2(179, 48)
-	button.theme_type_variation = &"JourneyCommand"
-	button.add_theme_font_size_override("font_size", 18)
-	button.add_theme_stylebox_override("normal", _frame(Color("#48282d") if prominent else Color("#171317"),
-		Color("#a26869") if prominent else Color("#5d484d")))
-	button.add_theme_stylebox_override("hover", _frame(Color("#704047"), Color("#cb8a82")))
-	button.add_theme_stylebox_override("pressed", _frame(Color("#382126"), EMBER))
-	button.add_theme_stylebox_override("disabled", _frame(Color("#2c1e23"), Color("#63474b")))
+	button.theme_type_variation = &"DeathPrimary" if prominent else &"DeathCommand"
 	button.disabled = true
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
-
-
-func _frame(fill: Color, line: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = line
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	return style

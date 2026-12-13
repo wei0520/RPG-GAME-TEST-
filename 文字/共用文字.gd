@@ -1,0 +1,23 @@
+extends RefCounted
+## 繁體中文。保留 %s、%d 等格式欄位及大括號內的操作名稱。
+
+const MISS := "落空"
+const HERO := "旅人"
+const HEALTH := "生命"
+const MANA := "魔力"
+const CHARGE := "行動讀條"
+const WOLF_FANG := "狼牙"
+const TITLE := "返回主畫面"
+const COUNTER_WINDOW := "反擊機會"
+const END_ACTION := "收手 [{cancel}]"
+const FOLLOW := "可接招"
+const STRIKE := "出手 [{confirm}]"
+const CAN_FOLLOW := "可接%s"
+const STRENGTH := "力量"
+const INTELLIGENCE := "智力"
+const SWORD := "大劍"
+const BOW := "弓"
+const STAFF := "法杖"
+const BODY := "身體"
+const HEAD := "頭部"
+const LEGS := "腿部"

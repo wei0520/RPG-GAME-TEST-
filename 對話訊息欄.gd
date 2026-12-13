@@ -1,4 +1,7 @@
 extends Control
+const Ui = preload("res://共用/介面主題.gd")
+const Copy = preload("res://文字/選單與序章文字.gd")
+const Controls = preload("res://共用/操作輸入.gd")
 
 signal closed
 signal expression_changed(expression: String)
@@ -40,18 +43,18 @@ func _ready() -> void:
 	_frame.add_child(_portrait)
 	_speaker.name = "Speaker"
 	_speaker.theme_type_variation = &"JourneyHeading"
-	_prepare_label(_speaker, 24, Color("#dedede"))
+	_prepare_label(_speaker, 24, Ui.DIALOGUE_NAME)
 	_body.name = "Line"
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prepare_label(_body, 23, Color("#ededed"))
+	_prepare_label(_body, 23, Ui.DIALOGUE_BODY)
 	_hint.name = "AdvanceHint"
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_prepare_label(_hint, 14, Color("#b0b0b0"))
+	_prepare_label(_hint, 14, Ui.DIALOGUE_HINT)
 	_history_button.flat = true
-	_history_button.text = "H 紀錄"
+	_history_button.text = Controls.hint(Copy.Dialogue.HISTORY_KEY)
 	_history_button.focus_mode = Control.FOCUS_NONE
 	_history_button.add_theme_font_size_override("font_size", 14)
-	_history_button.add_theme_color_override("font_color", Color("#b0b0b0"))
+	_history_button.add_theme_color_override("font_color", Ui.DIALOGUE_HINT)
 	_history_button.pressed.connect(_toggle_history)
 	_frame.add_child(_history_button)
 	_choices.name = "Choices"
@@ -74,19 +77,19 @@ func _build_history() -> void:
 	_shade.hide()
 	_history.name = "History"
 	var surface := StyleBoxFlat.new()
-	surface.bg_color = Color("#111111fa")
-	surface.border_color = Color("#777777")
+	surface.bg_color = Ui.HISTORY_PANEL
+	surface.border_color = Ui.DIALOGUE_EDGE
 	surface.set_border_width_all(1)
 	_history.add_theme_stylebox_override("panel", surface)
 	add_child(_history)
 	var heading := Label.new()
 	heading.theme_type_variation = &"JourneyHeading"
-	heading.text = "對話紀錄"
+	heading.text = Copy.Dialogue.HISTORY_TITLE
 	heading.add_theme_font_size_override("font_size", 24)
 	heading.position = Vector2(30, 16)
 	_history.add_child(heading)
 	var back := Button.new()
-	back.text = "返回  [H]"
+	back.text = Controls.hint(Copy.Dialogue.HISTORY_BACK)
 	back.flat = true
 	back.focus_mode = Control.FOCUS_NONE
 	back.pressed.connect(_toggle_history)
@@ -121,7 +124,7 @@ func _toggle_history() -> void:
 			var item: Dictionary = lines[index]
 			if index > 0:
 				_log.newline()
-			_log.push_color(Color("#d9bda1") if item.speaker == _flow.npc.display_name else Color("#b0c4cf"))
+			_log.push_color(Ui.HISTORY_NPC if item.speaker == _flow.npc.display_name else Ui.HISTORY_PLAYER)
 			_log.add_text(item.speaker)
 			_log.pop()
 			_log.add_text("　" + item.words)
@@ -193,7 +196,7 @@ func _show_line() -> void:
 	_layout()
 	_interval = 1.0 / clampf(float(_flow.line.get("字速", 22.0)), 4.0, 80.0)
 	_wait = maxf(0.0, float(_flow.line.get("開口前停頓", 0.0)))
-	_hint.text = "E／空白鍵／點擊"
+	_hint.text = Controls.hint(Copy.Dialogue.NEXT_LINE)
 	set_process(true)
 	_frame.queue_redraw()
 
@@ -220,25 +223,28 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not Controls.key_press(event):
 		return
-	var key: Key = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	var confirm := key in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
-	if key == KEY_H or (_history.visible and key == KEY_ESCAPE):
+	var confirm := Controls.confirms_dialogue(event)
+	var cancel := Controls.matches(event, &"cancel")
+	if Controls.matches(event, &"history") or (_history.visible and cancel):
 		_toggle_history()
 	elif _history.visible:
-		if key not in [KEY_DOWN, KEY_UP, KEY_PAGEDOWN, KEY_PAGEUP]:
+		var down := Controls.matches(event, &"history_down")
+		if not down and not Controls.matches(event, &"history_up"):
 			return
-		_log.get_v_scroll_bar().value += (1 if key in [KEY_DOWN, KEY_PAGEDOWN] else -1) * 68
-	elif key == KEY_ESCAPE:
+		_log.get_v_scroll_bar().value += (1 if down else -1) * 68
+	elif cancel:
 		_close()
 	elif _choices.visible:
 		var count := _flow.options().size()
-		if key in [KEY_UP, KEY_W, KEY_DOWN, KEY_S]:
-			_selected = posmod(_selected + (-1 if key in [KEY_UP, KEY_W] else 1), count)
+		var choice := Controls.choice(event, count)
+		var up := Controls.matches(event, &"move_up")
+		if up or Controls.matches(event, &"move_down"):
+			_selected = posmod(_selected + (-1 if up else 1), count)
 			_choices.queue_redraw()
-		elif key >= KEY_1 and key < KEY_1 + count:
-			_choose(key - KEY_1)
+		elif choice >= 0:
+			_choose(choice)
 		elif confirm:
 			_choose(_selected)
 		else:
@@ -253,7 +259,7 @@ func _input(event: InputEvent) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if _history.visible:
 		return
-	var click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	var click: bool = Controls.primary(event)
 	if _choices.visible and (click or event is InputEventMouseMotion) and _choices.get_rect().has_point(event.position):
 		var index := floori((event.position.y - _choices.position.y - 6) / CHOICE_HEIGHT)
 		if index >= 0 and index < _flow.options().size():
@@ -275,7 +281,7 @@ func _advance() -> void:
 		_finish_line()
 	elif not _flow.options().is_empty():
 		_selected = 0
-		_hint.text = "↑↓ 選擇　E 確定"
+		_hint.text = Controls.hint(Copy.Dialogue.CHOOSE)
 		_choices.show()
 		_layout()
 		_choices.queue_redraw()
@@ -297,7 +303,7 @@ func _finish_line() -> void:
 	set_process(false)
 	_flow.finish_line()
 	if not _flow.options().is_empty():
-		_hint.text = "E／點擊 回答"
+		_hint.text = Controls.hint(Copy.Dialogue.ANSWER)
 	_frame.queue_redraw()
 
 
@@ -316,35 +322,35 @@ func _draw_choices() -> void:
 	if not _choices.visible:
 		return
 	var bounds := Rect2(Vector2.ZERO, _choices.size)
-	_choices.draw_rect(bounds, Color("#131313fa"))
-	_choices.draw_rect(bounds.grow(-.5), Color("#777777"), false, 1.0)
+	_choices.draw_rect(bounds, Ui.CHOICE_PANEL)
+	_choices.draw_rect(bounds.grow(-.5), Ui.DIALOGUE_EDGE, false, 1.0)
 	var font := get_theme_default_font()
 	var options := _flow.options()
 	for i in options.size():
 		var y := 6 + i * CHOICE_HEIGHT
 		var focus := i == _selected
 		if focus:
-			_choices.draw_rect(Rect2(6, y, bounds.size.x - 12, CHOICE_HEIGHT), Color("#35302d"))
-			_choices.draw_rect(Rect2(6, y + 4, 2, CHOICE_HEIGHT - 8), Color("#dec29c"))
-		_choices.draw_string(font, Vector2(21, y + 28), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 22, 16, Color("#baa58d"))
+			_choices.draw_rect(Rect2(6, y, bounds.size.x - 12, CHOICE_HEIGHT), Ui.CHOICE_FOCUS)
+			_choices.draw_rect(Rect2(6, y + 4, 2, CHOICE_HEIGHT - 8), Ui.CHOICE_ACCENT)
+		_choices.draw_string(font, Vector2(21, y + 28), Controls.key_label("choice_%d" % (i + 1)) if i < 9 else str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, 22, 16, Ui.CHOICE_KEY)
 		_choices.draw_string(font, Vector2(49, y + 28), _flow.words(options[i]),
-			HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 65, 19, Color.WHITE if focus else Color("#cccccc"))
+			HORIZONTAL_ALIGNMENT_LEFT, bounds.size.x - 65, 19, Color.WHITE if focus else Ui.CHOICE_TEXT)
 
 
 func _draw_frame() -> void:
 	var extent := _frame.size
 	var bounds := Rect2(Vector2.ZERO, extent)
 	_frame.draw_rect(Rect2(Vector2(0, 5), extent), Color.BLACK)
-	_frame.draw_rect(bounds, Color("#171717"))
-	_frame.draw_rect(bounds.grow(-.55), Color("#868686"), false, 1.1)
-	_frame.draw_rect(bounds.grow(-5.0), Color("#363636"), false, 1.0)
+	_frame.draw_rect(bounds, Ui.DIALOGUE_PANEL)
+	_frame.draw_rect(bounds.grow(-.55), Ui.DIALOGUE_BORDER, false, 1.1)
+	_frame.draw_rect(bounds.grow(-5.0), Ui.DIALOGUE_INNER, false, 1.0)
 	if _portrait.visible:
 		var portrait_bounds := _portrait.get_rect()
-		_frame.draw_rect(Rect2(portrait_bounds.position + Vector2(0, 3), portrait_bounds.size).grow(2.0), Color("#080808"))
-		_frame.draw_rect(portrait_bounds.grow(1.0), Color("#535353"))
-		_frame.draw_rect(portrait_bounds, Color("#272526"))
-	_frame.draw_line(Vector2(_speaker.position.x, 45), Vector2(extent.x - 31, 45), Color("#343434"), 1.0)
+		_frame.draw_rect(Rect2(portrait_bounds.position + Vector2(0, 3), portrait_bounds.size).grow(2.0), Ui.BACKDROP)
+		_frame.draw_rect(portrait_bounds.grow(1.0), Ui.PORTRAIT_BORDER)
+		_frame.draw_rect(portrait_bounds, Ui.PORTRAIT_BG)
+	_frame.draw_line(Vector2(_speaker.position.x, 45), Vector2(extent.x - 31, 45), Ui.DIVIDER, 1.0)
 	if not is_processing() and not _choices.visible:
 		var arrow := Vector2(extent.x - 26, 133)
 		_frame.draw_polyline(PackedVector2Array([arrow + Vector2(-3, -4), arrow + Vector2(2, 0),
-			arrow + Vector2(-3, 4)]), Color("#cfcfcf"), 1.4, true)
+			arrow + Vector2(-3, 4)]), Ui.DIALOGUE_ARROW, 1.4, true)
