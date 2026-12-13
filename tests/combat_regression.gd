@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_expect_near(wolf_test.wolf_charge, 100.0, "Wolf fully charges in 6.2 seconds")
 	_test_wolf_pursuit_cost()
 	_test_walk_and_follow_up()
+	_test_follow_threshold()
 	_test_walk_interrupted()
 	_test_walk_around_wall()
 	_test_last_bleed_tick()
@@ -74,18 +75,16 @@ func _test_move_cost_formula() -> void:
 	_expect_near(Encounter.new(Encounter.Weapon.STAFF).player_move_cost_per_unit(), 25.0, "Basic staff movement cost")
 	_expect_near(Encounter.move_cost_per_unit(25.0, 8.0, 1.2), 25.9965, "Effective agility 8 with a greatsword")
 	_expect_near(Encounter.move_cost_per_unit(25.0, 8.0, 1.2, 0.9), 23.3969, "Apply a 10 percent talent discount")
-	_expect_near(Encounter.move_cost_per_unit(22.0, 1.0, 0.0), 10.0, "Explicit zero weight respects minimum cost")
+	_expect_near(Encounter.move_cost_per_unit(22.0, 1.0, 0.0), 5.0, "Wolf respects minimum cost")
 	_expect_near(Encounter.move_cost_per_unit(25.0, 0.0, 1.2), 30.0, "Effective agility has a minimum of one")
 	_expect_near(Encounter.move_cost_per_unit(25.0, 1.0, 10.0), 100.0, "Apply the maximum cost per unit")
-	# Effective agility for eight and nine invested points under the growth design.
-	var eight_points_cost := Encounter.move_cost_per_unit(25.0, 9.5517241, 1.2)
-	var nine_points_cost := Encounter.move_cost_per_unit(25.0, 10.6864407, 1.2)
-	_expect(100.0 - 1.2 * eight_points_cost < 70.0 and 100.0 - 1.2 * nine_points_cost >= 70.0,
-		"Nine agility points allow a 1.2-unit greatsword retreat followed by an attack")
-	var fifty_four_points_cost := Encounter.move_cost_per_unit(25.0, 69.0192308)
-	var fifty_five_points_cost := Encounter.move_cost_per_unit(25.0, 70.4047619)
-	_expect(fifty_four_points_cost > 10.0 and fifty_five_points_cost == 10.0,
-		"Bow and staff reach the 10-point floor at 55 invested agility points")
+	for weapon in [Encounter.Weapon.GREATSWORD, Encounter.Weapon.BOW, Encounter.Weapon.STAFF]:
+		var game := _encounter(2.0, weapon)
+		var points := 165 if weapon == Encounter.Weapon.GREATSWORD else 134
+		game.agility = 1.0 + Encounter.effective_investment(points - 1)
+		_expect(game.player_move_cost_per_unit() > 5.0, "Movement cost still decreases before the floor")
+		game.agility = 1.0 + Encounter.effective_investment(points)
+		_expect_near(game.player_move_cost_per_unit(), 5.0, "High agility reaches the 5-point floor")
 
 
 func _test_walk_at_modified_cost() -> void:
@@ -124,13 +123,30 @@ func _test_walk_and_follow_up() -> void:
 	game.step(0.24)
 	_expect_near(game.charge, 70.0, "Walking 1 unit spends 30 charge")
 	_expect_near(game.remaining, 3.0, "Walking pauses the shared choice timer")
-	_expect(not game.attack_block_reason_at(game.player, 65.0, true).is_empty(),
-		"65 charge must not allow a follow-up")
+	_expect(game.attack_block_reason_at(game.player, 65.0, true).is_empty(),
+		"65 charge now allows a follow-up")
 	_expect(game.choose_attack(true), "70 charge allows a follow-up heavy attack")
 	game.choose_part(Encounter.Parts.BODY)
 	_expect(game.finish_attack(), "Legal heavy attack should fire")
 	_expect_near(game.wolf_health, 61.4, "70-charge heavy damage at 1.4 units")
 	_expect_near(game.charge, 0.0, "An attack clears charge")
+
+
+func _test_follow_threshold() -> void:
+	for weapon in [Encounter.Weapon.GREATSWORD, Encounter.Weapon.BOW, Encounter.Weapon.STAFF]:
+		var distance := 40.0 / 30.0 if weapon == Encounter.Weapon.GREATSWORD else 1.6
+		var game := _encounter(distance + 1.0, weapon)
+		game.choose_move()
+		_expect(game.commit_move(game.player + Vector2(distance * Arena.UNIT, 0)), "Walk to follow-up boundary")
+		game.step(0.7)
+		_expect_near(game.charge, 60.0, "Walking spends exactly 40 charge")
+		var special: bool = weapon == Encounter.Weapon.STAFF
+		_expect(not game.attack_block_reason_at(game.player, 59.9, special).is_empty(), "59.9 blocks follow-up")
+		if weapon == Encounter.Weapon.BOW:
+			_expect(not game.can_attack(true), "Snipe still requires standing at full charge")
+		elif weapon == Encounter.Weapon.GREATSWORD:
+			_expect(game.can_attack(true), "Heavy can follow movement at 60")
+		_expect(game.choose_attack(special), "60 permits a follow-up")
 
 
 func _test_walk_interrupted() -> void:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## 試玩版數值設定。距離用身位，秒數預設為戰鬥時間，機率用 0～1。
-## 修改後重啟遊戲。待確認的替代方案只記在「數值核對.md」，不在程式中另設一份。
+## 修改後重啟遊戲。調整平衡時同步更新「數值核對.md」與測試案例。
 
 # 角色與新手裝備
 const NAME_LIMIT := 12                        # 名字字數上限
@@ -24,7 +24,7 @@ const MANA_PER_TICK := 1.0                    # 每次回復的魔力
 
 # 行動與時鐘
 const MAX_CHARGE := 100.0                     # 行動條上限
-const MIN_FOLLOW_CHARGE := 70.0               # 走位後接招門檻
+const MIN_FOLLOW_CHARGE := 60.0               # 走位後接招門檻
 const EMPTY_GUARD_CHARGE := 70.0              # 空防到期保留值，與接招門檻獨立
 const BASE_RECHARGE_SECONDS := 4.0            # 一般行動蓄滿時間
 const HEAVY_RECHARGE_SECONDS := 6.0           # 重擊蓄滿時間
@@ -43,7 +43,7 @@ const WOLF_MOVE_SPEED := 3.0 * UNIT           # 野狼移速
 const PLAYER_BASE_MOVE_COST := 25.0           # 玩家每身位基準耗條
 const WOLF_BASE_MOVE_COST := 22.0             # 野狼每身位基準耗條
 const AGILITY_MOVE_FACTOR := 0.022            # 敏捷對走位耗條的影響
-const MIN_MOVE_COST := 10.0                   # 每身位耗條下限
+const MIN_MOVE_COST := 5.0                    # 每身位耗條下限
 const MAX_MOVE_COST := 100.0                  # 每身位耗條上限
 const SWORD_MOVE_WEIGHT := 1.2                # 大劍重量倍率
 const BOW_MOVE_WEIGHT := 1.0                  # 弓重量倍率
