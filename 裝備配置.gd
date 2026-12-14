@@ -4,7 +4,7 @@ const Copy = preload("res://文字/名稱文字.gd")
 const Words = preload("res://文字/共用文字.gd")
 
 enum Slot { WEAPON, HEAD, TORSO, HANDS, WAIST, LEGS, FEET, NECK, RING_ONE, RING_TWO }
-enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK }
+enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK, MAX_MANA }
 
 const BAG_START := Slot.RING_TWO + 1
 const Rules = preload("res://遊戲數值.gd")
@@ -13,6 +13,7 @@ const CELL_COUNT := BAG_START + BAG_CAPACITY
 const SLOT_NAMES := [Copy.Gear.WEAPON, Words.HEAD, Words.BODY, Copy.Gear.HANDS, Copy.Gear.WAIST, Words.LEGS, Copy.Gear.FEET, Copy.Gear.NECK, Copy.Gear.RING_ONE, Copy.Gear.RING_TWO]
 const STAT_NAMES := {
 	Stat.MAX_HEALTH: Copy.Gear.MAX_HEALTH,
+	Stat.MAX_MANA: Copy.Gear.MAX_MANA,
 	Stat.STRENGTH: Words.STRENGTH,
 	Stat.INTELLIGENCE: Words.INTELLIGENCE,
 	Stat.PHYSICAL_ATTACK: Copy.Gear.WEAPON_PHYSICAL,

@@ -247,6 +247,16 @@ func _test_field_feedback(game: Game) -> void:
 
 
 func _test_weapon_affixes(game: Game) -> void:
+	var hero := Encounter.new(Encounter.Weapon.STAFF)
+	_expect(hero.mana == 26 and hero.max_mana == 26, "Starter staff starts full")
+	var bag := hero.loadout.first_bag_space()
+	hero.move_equipment(Gear.Slot.WEAPON, bag)
+	_expect(hero.mana == 20 and hero.max_mana == 20, "Unarmed mana clamps to base")
+	hero.move_equipment(bag, Gear.Slot.WEAPON)
+	_expect(hero.mana == 20 and hero.max_mana == 26, "No free mana on re-equip")
+	var plain := hero.loadout.store(Gear.Item.new("測試法杖", Gear.Slot.WEAPON, {}, Encounter.Weapon.STAFF, 50))
+	hero.move_equipment(plain, Gear.Slot.WEAPON)
+	_expect(hero.max_mana == 20, "A plain staff has no mana bonus")
 	var cases := [
 		{ "weapon": Encounter.Weapon.GREATSWORD, "label": "武器物攻", "bonus": "+5", "physical": "8.58（+7.36）", "magic": "8.97（+2.6）" },
 		{ "weapon": Encounter.Weapon.BOW, "label": "武器物攻", "bonus": "+3", "physical": "8.58（+5.36）", "magic": "8.97（+2.6）" },
@@ -280,9 +290,10 @@ func _test_weapon_affixes(game: Game) -> void:
 		player.health = 63.5
 		player.charge = 55.5
 		if player.weapon == Encounter.Weapon.STAFF:
-			player.mana = 33.79
+			_expect(inventory._detail_stats.text.contains("MP 上限　+6"), "Staff mana affix")
+			player.mana = 23.79
 		game._sync_field()
-		var mana_expected := "33.7 / 40" if player.weapon == Encounter.Weapon.STAFF else "0 / 0"
+		var mana_expected := "23.7 / 26" if player.weapon == Encounter.Weapon.STAFF else "20 / 20"
 		_expect(inventory._profile_values[&"health"].text == "63.5 / 100"
 			and inventory._profile_values[&"mana"].text == mana_expected
 			and inventory._profile_values[&"charge"].text == "55.5 / 100"
@@ -330,11 +341,11 @@ func _test_equipment_controls(game: Game) -> void:
 	await _drag_item(inventory._cells[carried_staff], inventory._figure)
 	_expect(player.weapon == Encounter.Weapon.STAFF and game._mana_row.visible and game._weapon_label.text == "法杖",
 		"Dropping a staff on the figure equips it and updates the field HUD")
-	_expect(player.max_mana == 40.0 and player.weapon_draw_cooldown == 4.0 and not player.weapon_drawn,
+	_expect(player.max_mana == 26.0 and player.mana == 20 and player.weapon_draw_cooldown == 4.0 and not player.weapon_drawn,
 		"Switching weapons activates their combat resources and preserves draw cooldown")
 	player.mana = 17.0
 	_double_click(inventory._cells[carried_staff])
-	_expect(player.weapon == Encounter.Weapon.GREATSWORD and player.durability == 31 and not game._mana_row.visible,
+	_expect(player.weapon == Encounter.Weapon.GREATSWORD and player.durability == 31 and game._mana_row.visible and player.max_mana == 20 and player.mana == 17,
 		"The swapped weapon retains its individual durability")
 	_double_click(inventory._cells[carried_staff])
 	_expect(player.weapon == Encounter.Weapon.STAFF and player.mana == 17.0, "Swapping a staff cannot refill mana")

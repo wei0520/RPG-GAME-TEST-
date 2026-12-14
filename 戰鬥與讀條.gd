@@ -54,8 +54,8 @@ var equipment_physical_attack := 0.0
 var equipment_magic_attack := 0.0
 var agility := STARTING_ATTRIBUTE
 var move_talent_multiplier := 1.0
-var max_mana := 0.0
-var mana := 0.0
+var max_mana := Rules.BASE_MANA
+var mana := Rules.BASE_MANA
 var player := Arena.PLAYER_START
 var enemy: Enemy
 var skills := Skills.new()
@@ -112,8 +112,6 @@ var _rng := RandomNumberGenerator.new()
 var _recharge := BASE_RECHARGE_SECONDS
 var _guard_hit := false
 var _mana_recovery_time := 0.0
-var _stored_mana := Rules.STARTING_MANA
-var _stored_mana_limit := Rules.STARTING_MANA
 var _battle_exit := -1.0
 var _path := Route.new()
 var _walk_remaining := 0.0
@@ -132,6 +130,7 @@ func _init(equipped: Weapon = Weapon.GREATSWORD, profile: Monster = null) -> voi
 	enemy.withdrew.connect(_on_enemy_withdrew)
 	if equipped != Weapon.UNARMED:
 		move_equipment(loadout.store(_starter_weapon(equipped)), Gear.Slot.WEAPON)
+	mana = max_mana
 	_rng.randomize()
 
 
@@ -142,7 +141,10 @@ func _starter_weapon(kind: Weapon) -> Gear.Item:
 		bonus = Rules.STARTER_BOW_ATTACK
 	elif kind == Weapon.STAFF:
 		bonus = Rules.STARTER_STAFF_MAGIC
-	return Gear.Item.new(Copy.STARTER + WEAPON_NAMES[kind], Gear.Slot.WEAPON, {stat: bonus}, kind, MAX_DURABILITY)
+	var stats: Dictionary[Gear.Stat, float] = {stat: bonus}
+	if kind == Weapon.STAFF:
+		stats[Gear.Stat.MAX_MANA] = Rules.STARTER_STAFF_MANA
+	return Gear.Item.new(Copy.STARTER + WEAPON_NAMES[kind], Gear.Slot.WEAPON, stats, kind, MAX_DURABILITY)
 
 
 func can_move_equipment(source: int, target: int) -> bool:
@@ -165,6 +167,9 @@ func move_equipment(source: int, target: int) -> bool:
 		var health_fraction := health / max_health
 		max_health += health_bonus
 		health = health_fraction * max_health
+	# 換裝只調整上限，避免重複裝卸補魔。
+	max_mana = Rules.BASE_MANA + current.get(Gear.Stat.MAX_MANA, 0.0)
+	mana = minf(mana, max_mana)
 	var next_weapon := loadout.item_at(Gear.Slot.WEAPON)
 	if next_weapon != last_weapon:
 		_change_weapon(next_weapon.weapon_id as Weapon if next_weapon != null else Weapon.UNARMED)
@@ -172,14 +177,6 @@ func move_equipment(source: int, target: int) -> bool:
 
 
 func _change_weapon(next: Weapon) -> void:
-	if weapon == Weapon.STAFF and next != Weapon.STAFF:
-		_stored_mana = mana
-		_stored_mana_limit = max_mana
-		mana = 0.0
-		max_mana = 0.0
-	elif weapon != Weapon.STAFF and next == Weapon.STAFF:
-		max_mana = _stored_mana_limit
-		mana = _stored_mana
 	weapon = next
 	weapon_drawn = false
 

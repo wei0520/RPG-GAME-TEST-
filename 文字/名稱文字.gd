@@ -13,6 +13,7 @@ class Gear:
 	const RING_TWO := "戒指二"
 	const MAX_HEALTH := "生命上限"
 	const WEAPON_PHYSICAL := "武器物攻"
+	const MAX_MANA := "MP 上限"
 	const WEAPON_MAGIC := "武器魔攻"
 
 

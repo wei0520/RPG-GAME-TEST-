@@ -122,8 +122,7 @@ func _ready() -> void:
 			var x := _meter.size.x * Encounter.MIN_FOLLOW_CHARGE / Encounter.MAX_CHARGE
 			_meter.draw_line(Vector2(x, -3), Vector2(x, 8), Ui.GUIDE_ACCENT, 1.0)
 	)
-	if weapon == Encounter.Weapon.STAFF:
-		_mana_label = _label("", Vector2(58, 637), 193, 16, Ui.RESOURCE)
+	_mana_label = _label("", Vector2(58, 637), 193, 16, Ui.RESOURCE)
 	_time_label = _label("", Vector2(58, 666), 193, 15, Ui.MUTED)
 	_subtext = _label("", Vector2(270, 622), 599, 17, Ui.TEXT)
 	_subtext.name = "LessonControls"

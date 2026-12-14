@@ -402,10 +402,8 @@ func _build_combat_vitals() -> void:
 
 
 func _update_equipment_hud() -> void:
-	var uses_mana := encounter.weapon == Encounter.Weapon.STAFF
-	_player_profile.size.y = 114.0 if uses_mana else 101.0
-	_mana_row.visible = uses_mana
-	var charge_y := 61.0 if uses_mana else 33.0
+	_player_profile.size.y = 114.0
+	var charge_y := 61.0
 	_charge_row.position.y = charge_y
 	weapon_status.position.y = charge_y + 29.0
 	_weapon_label.text = encounter.weapon_name()
@@ -576,9 +574,8 @@ func _show_report() -> void:
 	_text(stats, Copy.DURABILITY_TITLE % encounter.weapon_name(), Vector2(30, 248), 388, 17, Ui.MUTED)
 	_text(stats, "%d / %d" % [encounter.durability, Encounter.MAX_DURABILITY], Vector2(30, 275), 388, 29, Ui.EMPHASIS)
 	_sync_resource_bar(_bar(stats, Vector2(30, 323), Ui.EMPHASIS, 394, 8), encounter.durability, Encounter.MAX_DURABILITY)
-	if encounter.weapon == Encounter.Weapon.STAFF:
-		_text(stats, Copy.MANA_LEFT % [Encounter.fmt_available_points(encounter.mana), Encounter.fmt(encounter.max_mana)],
-			Vector2(30, 353), 390, 17, Ui.RESOURCE)
+	_text(stats, Copy.MANA_LEFT % [Encounter.fmt_available_points(encounter.mana), Encounter.fmt(encounter.max_mana)],
+		Vector2(30, 353), 390, 17, Ui.RESOURCE)
 
 
 func _sync_field() -> void:
