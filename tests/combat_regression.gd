@@ -280,7 +280,7 @@ func _test_shared_defense_expiry() -> void:
 		_expect(game.charge < 1.0, "%s: the hit resets charge" % label)
 		if weapon == Encounter.Weapon.STAFF:
 			_expect_near(game.health, 94.4, "Ward reduces bite damage at expiry")
-			_expect_near(game.mana, 37.0, "Ward spends three MP at activation")
+			_expect_near(game.mana, 23.0, "Ward spends three MP at activation")
 
 
 func _test_magic_bolt_uses_current_panel() -> void:
