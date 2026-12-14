@@ -119,15 +119,17 @@ func _check_shared_moods(room: Room) -> void:
 		chat._advance()
 	chat._finish_line()
 	chat._advance()
-	chat._choose(1)
-	_check(chat._body.text.contains("慢慢吸一口氣"), "保留安撫台詞")
+	_check(chat._choices.visible and chat._flow.options().size() == 1, "僅顯示唯一回答")
+	chat._choose(0)
+	_check(chat._body.text.contains("沒事的，我在……"), "保留安撫台詞")
 	chat._process(6.0)
 	_check(chat._portrait.texture == Room.Triss.portrait("安撫") and room._triss_motion.expression == "安撫",
 		"整句和讀完後都保持安撫表情")
 	chat._advance()
+	_check(chat._speaker.text == "" and not chat._portrait.visible and chat._body.text == "……", "獨立的無署名停頓")
 	chat._finish_line()
 	chat._advance()
-	_check(changes == ["難過", "安撫", "擔憂", "安撫", "平常"], "對話僅在情緒轉折時切換立繪")
+	_check(changes == ["難過", "安撫", "擔憂", "安撫", "", "平常"], "對話僅在情緒轉折時切換立繪")
 	chat._close()
 
 

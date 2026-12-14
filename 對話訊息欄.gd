@@ -167,6 +167,7 @@ func _layout() -> void:
 	var body_width := width - text_left - 31.0
 	_speaker.position = Vector2(text_left, 15)
 	_speaker.size = Vector2(body_width, 32)
+	_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _speaker.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
 	_body.position = Vector2(text_left, 53)
 	_body.size = Vector2(body_width, 66)
 	_history_button.position = Vector2(text_left - 7, 120)
@@ -281,7 +282,7 @@ func _advance() -> void:
 		_finish_line()
 	elif not _flow.options().is_empty():
 		_selected = 0
-		_hint.text = Controls.hint(Copy.Dialogue.CHOOSE)
+		_hint.text = Controls.hint(Copy.Dialogue.ANSWER if _flow.options().size() == 1 else Copy.Dialogue.CHOOSE)
 		_choices.show()
 		_layout()
 		_choices.queue_redraw()
@@ -349,7 +350,8 @@ func _draw_frame() -> void:
 		_frame.draw_rect(Rect2(portrait_bounds.position + Vector2(0, 3), portrait_bounds.size).grow(2.0), Ui.BACKDROP)
 		_frame.draw_rect(portrait_bounds.grow(1.0), Ui.PORTRAIT_BORDER)
 		_frame.draw_rect(portrait_bounds, Ui.PORTRAIT_BG)
-	_frame.draw_line(Vector2(_speaker.position.x, 45), Vector2(extent.x - 31, 45), Ui.DIVIDER, 1.0)
+	if not _speaker.text.is_empty():
+		_frame.draw_line(Vector2(_speaker.position.x, 45), Vector2(extent.x - 31, 45), Ui.DIVIDER, 1.0)
 	if not is_processing() and not _choices.visible:
 		var arrow := Vector2(extent.x - 26, 133)
 		_frame.draw_polyline(PackedVector2Array([arrow + Vector2(-3, -4), arrow + Vector2(2, 0),

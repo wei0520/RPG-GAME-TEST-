@@ -37,6 +37,8 @@ func _set_line(data: Dictionary) -> void:
 
 
 func speaker() -> String:
+	if line.get("無署名", false):
+		return ""
 	return player_name if line.get("主角", false) else npc.display_name
 
 
@@ -45,7 +47,7 @@ func words(data: Dictionary) -> String:
 
 
 func expression() -> String:
-	return "" if line.get("主角", false) else _mood
+	return "" if line.get("主角", false) or line.get("無署名", false) else _mood
 
 
 func picture() -> Texture2D:
