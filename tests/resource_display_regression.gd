@@ -252,9 +252,9 @@ func _test_weapon_affixes(game: Game) -> void:
 		player.health = 63.5
 		player.charge = 55.5
 		if player.weapon == Encounter.Weapon.STAFF:
-			player.mana = 33.79
+			player.mana = 23.79
 		game._sync_field()
-		var mana_expected := "33.7 / 40" if player.weapon == Encounter.Weapon.STAFF else "0 / 0"
+		var mana_expected := "23.7 / 26" if player.weapon == Encounter.Weapon.STAFF else "0 / 0"
 		_expect(inventory._profile_values[&"health"].text == "63.5 / 100"
 			and inventory._profile_values[&"mana"].text == mana_expected
 			and inventory._profile_values[&"charge"].text == "55.5 / 100"
@@ -302,7 +302,7 @@ func _test_equipment_controls(game: Game) -> void:
 	await _drag_item(inventory._cells[carried_staff], inventory._figure)
 	_expect(player.weapon == Encounter.Weapon.STAFF and game._mana_row.visible and game._weapon_label.text == "法杖",
 		"Dropping a staff on the figure equips it and updates the field HUD")
-	_expect(player.max_mana == 40.0 and player.weapon_draw_cooldown == 4.0 and not player.weapon_drawn,
+	_expect(player.max_mana == 26.0 and player.weapon_draw_cooldown == 4.0 and not player.weapon_drawn,
 		"Switching weapons activates their combat resources and preserves draw cooldown")
 	player.mana = 17.0
 	_double_click(inventory._cells[carried_staff])
