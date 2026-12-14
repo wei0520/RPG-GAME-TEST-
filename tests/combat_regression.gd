@@ -19,7 +19,7 @@ func _initialize() -> void:
 	var mage := _encounter(4, Encounter.Weapon.STAFF)
 	mage.equipment_magic_attack += 3
 	_expect_near(mage.attack_damage_at(4, 70, true), 15 * .85 * .9, "Magic scales")
-	_expect_near(mage.counter_damage(), 15 * .7, "Magic counter scales")
+	_expect_near(mage.counter_damage(), 15 * .7 * .9, "Magic counter scales")
 	_test_move_cost_formula()
 	_test_walk_at_modified_cost()
 	var wolf_test := _encounter(1.0)
@@ -317,8 +317,8 @@ func _expect_magic_bolt_damage(game: Encounter, expected: float, label: String) 
 
 
 func _test_counter_uses_current_panel() -> void:
-	var starting_damage: Array[float] = [8.4, 7.0, 8.4]
-	var level_twenty_damage: Array[float] = [14.580222, 13.180222, 16.125278]
+	var starting_damage: Array[float] = [8.4, 7.0, 4.2]
+	var level_twenty_damage: Array[float] = [14.580222, 13.180222, 8.062639]
 	for weapon: Encounter.Weapon in [Encounter.Weapon.GREATSWORD, Encounter.Weapon.BOW, Encounter.Weapon.STAFF]:
 		for points: int in [0, 58]:
 			var game := _encounter(1.0, weapon)
@@ -337,6 +337,14 @@ func _test_counter_uses_current_panel() -> void:
 			if weapon == Encounter.Weapon.STAFF:
 				_expect_near(mana_before - game.mana, Encounter.MAGIC_BOLT_COST, "%s spends MP" % label)
 
+	for trial in [[3.5, 0, 4.2], [4.5, 0, 3.78], [4.0, 70, 6.426], [3.5, 100, 8.4]]:
+		var caster := _encounter(trial[0], Encounter.Weapon.STAFF)
+		caster.counter_left = 1.0
+		caster.charge = trial[1]
+		_expect_near(caster.counter_damage(), trial[2], "Staff counter preview")
+		_expect(caster.counterattack(), "Staff counter fires")
+		_expect_near(Encounter.WOLF_MAX_HP - caster.wolf_health, trial[2], "Staff counter impact")
+
 	var staff := _encounter(4.2, Encounter.Weapon.STAFF)
 	staff.charge = 0.0
 	staff.counter_left = 1.0
@@ -344,7 +352,7 @@ func _test_counter_uses_current_panel() -> void:
 	staff.equipment_intelligence_bonus = 3.0
 	staff.equipment_magic_attack += 2.0
 	_expect(staff.counterattack(), "Staff can counter within its reach")
-	_expect_near(Encounter.WOLF_MAX_HP - staff.wolf_health, 17.840278,
+	_expect_near(Encounter.WOLF_MAX_HP - staff.wolf_health, 17.840278 * .5 * .9,
 		"Counter includes equipment intelligence and direct magic attack at release")
 
 

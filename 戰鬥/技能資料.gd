@@ -129,10 +129,15 @@ func _init() -> void:
 	bolt.far_multiplier = Rules.MAGIC_BOLT_LONG_RANGE_MULTIPLIER
 	bolt.exact_chance = Rules.BOLT_EXACT
 	bolt.hit_chance = Rules.BOLT_HIT
-	staff = Kit.new(null, bolt, _counter(&"counter_bolt", Copy.Skill.COUNTER_BOLT, "magic_bolt", bolt))
+	var counter_bolt := _counter(&"counter_bolt", Copy.Skill.COUNTER_BOLT, "magic_bolt", bolt)
+	counter_bolt.scales_with_charge = bolt.scales_with_charge
+	counter_bolt.falloff_distance = bolt.falloff_distance
+	counter_bolt.near_multiplier = bolt.near_multiplier
+	counter_bolt.far_multiplier = bolt.far_multiplier
+	staff = Kit.new(null, bolt, counter_bolt)
 
 
-# 反擊沿用對應招式的射程與耗魔，不套用距離或讀條折減。
+# 所有反擊沿用射程與耗魔，只有法杖繼承魔力彈的傷害折減。
 static func _counter(key: StringName, title: String, fx: String, source: Attack) -> Attack:
 	var skill := Attack.new(key, title, fx, source.reach, Vector2(Rules.COUNTER_DAMAGE_RATE * 100.0, 0))
 	skill.magic = source.magic

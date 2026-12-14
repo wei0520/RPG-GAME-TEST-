@@ -615,7 +615,7 @@ func end_counter() -> void:
 
 func counter_damage() -> float:
 	var skill := _kit().counter
-	return Calc.base_damage(skill, _attack_panel(skill)) if skill != null else 0.0
+	return Calc.attack_damage(skill, _attack_panel(skill), find_distance(), charge) if skill != null else 0.0
 
 
 func counter_block_reason() -> String:
