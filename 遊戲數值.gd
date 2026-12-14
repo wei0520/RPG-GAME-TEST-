@@ -18,7 +18,7 @@ const STARTER_BOW_ATTACK := 3.0               # 新手弓物攻加值
 const STARTER_STAFF_MAGIC := 5.0              # 新手法杖魔攻加值
 const MAX_DURABILITY := 50                    # 新手武器耐久上限
 const DURABILITY_COST := 1                    # 每次出手、反擊或防禦接到一擊
-const STARTING_MANA := 40.0                   # 法杖
+const STARTING_MANA := 26.0                   # 法杖（基礎 20＋新手法杖 MP 上限＋6）
 const MANA_TICK_SECONDS := 2.0                # 戰鬥回魔間隔
 const MANA_PER_TICK := 1.0                    # 每次回復的魔力
 
