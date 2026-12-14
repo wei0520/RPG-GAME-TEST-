@@ -39,16 +39,33 @@ func _run() -> void:
 		_check(pixel.y > 45 and pixel.y < frame.position.y - 80 and absf(pixel.x - 640) < 180, "兩人都在框上方")
 	var anim = chat._portrait._motion
 	_check(anim != null and anim.is_processing(), "立繪可見才啟用動作")
+	_check(anim._image.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "胸像保留像素色塊")
+	_check(anim._image.get_rect() == Rect2(6, 4, 160, 192), "標準框內的原尺寸胸像與留白")
+	var lifted := false
 	for mood in Room.Triss.portraits:
-		chat._portrait.present(Room.Triss.portrait(mood), Room.Triss.portrait_motion, mood)
-		_check(anim._pose.size() == 3 and anim._blink == 0, "眼位和呼吸資料：" + mood)
+		var face := Room.Triss.portrait(mood) as AtlasTexture
+		chat._portrait.present(face, Room.Triss.portrait_motion, mood)
+		_check(anim._ink.get_shader_parameter("origin_px") == face.region.position, "髮尾定位：" + mood)
+		_check(anim._target_period == anim.BREATH_SECONDS[mood] and anim._blink == 0, "表情呼吸週期：" + mood)
 		var air: float = anim._air
 		anim._next_blink = .03
-		anim._process(.11)
+		anim._process(.06)
+		_check(anim._ink.get_shader_parameter("blink_offset_px") == 192.0, "半閉眼：" + mood)
+		anim._process(.05)
 		_check(anim._air > air, "髮絲持續擺動：" + mood)
-		_check(anim._blink > .99, "閉眼：" + mood)
+		_check(anim._blink > .99 and anim._ink.get_shader_parameter("blink_offset_px") == 384.0, "閉眼：" + mood)
 		anim._process(.17)
-		_check(anim._blink == 0 and anim._image.position.y < 0, "睜眼與呼吸：" + mood)
+		_check(anim._blink == 0 and anim._ink.get_shader_parameter("blink_offset_px") == 0.0, "睜眼：" + mood)
+		var y: float = anim._image.position.y
+		_check(y == roundf(y) and y >= 2 and y <= 4, "呼吸在兩像素內以整格移動：" + mood)
+		lifted = lifted or y < 4
+	_check(lifted, "呼吸確實帶動胸像")
+	var portrait_size := chat._portrait.size
+	chat._portrait.size = portrait_size * .5
+	_check(anim._image.size == Vector2(80, 96), "縮小框時維持比例")
+	_check(Rect2(Vector2.ZERO, chat._portrait.size).encloses(anim._image.get_rect()), "小框內不溢出")
+	chat._portrait.size = portrait_size
+	_check(anim._image.size == Vector2(160, 192), "恢復原尺寸")
 	chat._toggle_history()
 	_check(not anim.is_processing(), "回顧紀錄暫停立繪")
 	chat._toggle_history()
@@ -95,7 +112,7 @@ func _check_shared_moods(room: Room) -> void:
 	animation._process(.11)
 	chat._finish_line()
 	chat._advance()
-	_check(chat._portrait.texture == portrait and changes == ["驚慌"], "同一情緒換句不重新觸發場景動作")
+	_check(chat._portrait.texture == portrait and changes == ["難過"], "同一情緒換句不重新觸發場景動作")
 	_check(animation._blink > .99, "眨眼中換句不會把眼睛突然打開")
 	for i in 2:
 		chat._finish_line()
@@ -110,7 +127,7 @@ func _check_shared_moods(room: Room) -> void:
 	chat._advance()
 	chat._finish_line()
 	chat._advance()
-	_check(changes == ["驚慌", "安撫", "擔憂", "安撫", "平常"], "對話僅在情緒轉折時切換立繪")
+	_check(changes == ["難過", "安撫", "擔憂", "安撫", "平常"], "對話僅在情緒轉折時切換立繪")
 	chat._close()
 
 

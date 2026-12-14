@@ -1,44 +1,43 @@
-[gd_resource type="Resource" load_steps=11 format=3]
+[gd_resource type="Resource" load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://NPC/角色資料.gd" id="1_profile"]
-[ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲床邊手勢.png" id="2_bed"]
-[ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲交談手勢.png" id="3_talk"]
+[ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲表情.png" id="2_faces"]
 [ext_resource type="Script" path="res://NPC/001_崔絲/立繪演出.gd" id="5_motion"]
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_reassure"]
-resource_name = "崔絲・安撫・撫心"
-atlas = ExtResource("2_bed")
-region = Rect2(1, 3, 669, 774)
+[sub_resource type="AtlasTexture" id="AtlasTexture_normal"]
+resource_name = "崔絲・平常"
+atlas = ExtResource("2_faces")
+region = Rect2(0, 0, 160, 192)
 filter_clip = true
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_alarm"]
-resource_name = "崔絲・驚慌・伸手"
-atlas = ExtResource("2_bed")
-region = Rect2(670, 3, 669, 774)
+[sub_resource type="AtlasTexture" id="AtlasTexture_sad"]
+resource_name = "崔絲・難過"
+atlas = ExtResource("2_faces")
+region = Rect2(160, 0, 160, 192)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_reassure"]
+resource_name = "崔絲・安撫"
+atlas = ExtResource("2_faces")
+region = Rect2(320, 0, 160, 192)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_worried"]
-resource_name = "崔絲・擔憂・抓袖"
-atlas = ExtResource("2_bed")
-region = Rect2(1340, 3, 669, 774)
+resource_name = "崔絲・擔憂"
+atlas = ExtResource("2_faces")
+region = Rect2(480, 0, 160, 192)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_happy"]
 resource_name = "崔絲・開心"
-atlas = ExtResource("3_talk")
-region = Rect2(1, 3, 669, 774)
+atlas = ExtResource("2_faces")
+region = Rect2(640, 0, 160, 192)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_angry"]
 resource_name = "崔絲・生氣"
-atlas = ExtResource("3_talk")
-region = Rect2(670, 3, 669, 774)
-filter_clip = true
-
-[sub_resource type="AtlasTexture" id="AtlasTexture_normal"]
-resource_name = "崔絲・平常・垂手微笑"
-atlas = ExtResource("3_talk")
-region = Rect2(1340, 3, 669, 774)
+atlas = ExtResource("2_faces")
+region = Rect2(800, 0, 160, 192)
 filter_clip = true
 
 [resource]
@@ -49,7 +48,7 @@ age = 16
 background = "與主角在孤兒院長大的青梅竹馬。八歲相識，有點冒失，卻很能吃苦。紅髮、紅眼，穿著挽袖的居家布衣。"
 portraits = {
 "平常": SubResource("AtlasTexture_normal"),
-"驚慌": SubResource("AtlasTexture_alarm"),
+"難過": SubResource("AtlasTexture_sad"),
 "擔憂": SubResource("AtlasTexture_worried"),
 "開心": SubResource("AtlasTexture_happy"),
 "生氣": SubResource("AtlasTexture_angry"),

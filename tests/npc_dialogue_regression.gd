@@ -4,8 +4,10 @@ const Triss = preload("res://NPC/001_崔絲/角色資料.tres")
 const Flow = preload("res://NPC/對話流程.gd")
 const Memory = preload("res://NPC/人物紀錄.gd")
 const Motion = preload("res://NPC/001_崔絲/場景動作.gd")
-const COMMON_MOODS := ["平常", "開心", "生氣", "擔憂", "驚慌", "安撫"]
-const MAIN_MOODS := ["", "驚慌", "驚慌", "安撫", "擔憂", "平常", "平常"]
+const COMMON_MOODS := ["平常", "難過", "安撫", "擔憂", "開心", "生氣"]
+const PORTRAIT_SIZE := Vector2(160, 192)
+const BLINK_ROWS := 3
+const MAIN_MOODS := ["", "難過", "難過", "安撫", "擔憂", "平常", "平常"]
 const CHOICE_MOODS := ["擔憂", "安撫", "安撫"]
 
 var failures := 0
@@ -20,20 +22,22 @@ func _initialize() -> void:
 		var face := Triss.portrait(mood) as AtlasTexture
 		_check(face != null and face.atlas != null, "可載入立繪：" + mood)
 		if face != null and face.atlas != null:
-			_check(Rect2(Vector2.ZERO, face.atlas.get_size()).encloses(face.region), "立繪在圖集範圍內")
+			var column := COMMON_MOODS.find(mood)
+			_check(face.region == Rect2(Vector2(column * PORTRAIT_SIZE.x, 0), PORTRAIT_SIZE), "表情欄位與原尺寸：" + mood)
+			_check(face.atlas.get_size() == PORTRAIT_SIZE * Vector2(COMMON_MOODS.size(), BLINK_ROWS), "三段眨眼不超出圖集：" + mood)
 			portraits[str(face.atlas.get_instance_id(), "/", face.region)] = true
 	_check(portraits.size() == COMMON_MOODS.size() and portraits.size() == Triss.portraits.size(), "只使用共用的六種情緒")
-	_check(Triss.portrait("平常") == Triss.portrait("未設定"), "預設為自然站姿")
+	_check(Triss.portrait("平常") == Triss.portrait("未設定"), "預設為平常表情")
 	for choice in range(3):
 		var state := Memory.new()
 		var scene := Flow.new(Triss, state, "小霧", "驚醒")
 		_check(scene.speaker() == "小霧" and scene.picture() == null, "主角的驚醒")
 		for i in range(4):
 			_check(scene.advance(), "開場第 %d 句" % i)
-			_check(scene.expression() == MAIN_MOODS[i + 1], "床邊的手勢與台詞一致")
+			_check(scene.expression() == MAIN_MOODS[i + 1], "床邊的表情與台詞一致")
 			if i == 0:
 				_check(scene.words(scene.line) == "小霧！你還好嗎？", "帶入取名與全形標點")
-				_check(scene.picture() == Triss.portraits["驚慌"], "驚慌")
+				_check(scene.picture() == Triss.portraits["難過"], "難過")
 		_check(scene.picture() == Triss.portraits["擔憂"], "擔憂")
 		if scene.options().size() != 3:
 			_check(false, "找不到三種回應")
@@ -44,7 +48,7 @@ func _initialize() -> void:
 		_check(not state.completed(Triss.id, "驚醒"), "中途離開不計為完成")
 		var answer: Dictionary = scene.options()[choice]
 		scene.answer(choice)
-		_check(scene.expression() == CHOICE_MOODS[choice], "回應使用對應的手勢")
+		_check(scene.expression() == CHOICE_MOODS[choice], "回應使用對應的表情")
 		_check(is_equal_approx(scene.line.get("開口前停頓", 0.0), .45 if choice == 2 else 0.0), "只有沉默時停一拍")
 		_check(state.recall(Triss.id, "惡夢") == answer["識別"], "選擇記憶")
 		_check(state.recall("other", "惡夢").is_empty(), "不同人物記憶獨立")
@@ -52,7 +56,7 @@ func _initialize() -> void:
 		replies[scene.words(scene.line)] = true
 		_check(scene.advance() and scene.words(scene.line).contains("院長"), "回到同一段劇本")
 		_check(scene.expression() == MAIN_MOODS[5], "轉達院長的話時回到平常")
-		_check(scene.advance() and scene.expression() == MAIN_MOODS[6] and not scene.advance(), "垂手微笑後結束對話")
+		_check(scene.advance() and scene.expression() == MAIN_MOODS[6] and not scene.advance(), "日常微笑後結束對話")
 		_check(state.history.size() == 9, "七句原文、玩家回答和崔絲回應")
 		for entry in state.history:
 			var words: String = entry.words

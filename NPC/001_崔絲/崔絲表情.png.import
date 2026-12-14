@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkiifpkcbsdtb"
-path="res://.godot/imported/崔絲交談手勢.png-743c27cfb61812e3b45c81a193724e42.ctex"
+uid="uid://bipnak5chqimv"
+path="res://.godot/imported/崔絲表情.png-7ef893a14fcf1dc25c9991472b269d53.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://NPC/001_崔絲/崔絲交談手勢.png"
-dest_files=["res://.godot/imported/崔絲交談手勢.png-743c27cfb61812e3b45c81a193724e42.ctex"]
+source_file="res://NPC/001_崔絲/崔絲表情.png"
+dest_files=["res://.godot/imported/崔絲表情.png-7ef893a14fcf1dc25c9991472b269d53.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

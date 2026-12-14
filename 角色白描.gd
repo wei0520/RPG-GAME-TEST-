@@ -137,7 +137,7 @@ static func _forearm(canvas: CanvasItem, elbow: Vector2, angle: float, skin: Col
 	canvas.draw_polyline(path, skin, 2.15, true)
 	canvas.draw_circle(palm, 1.18, skin, true, -1.0, true)
 	var fingers := axis * 1.55
-	if near and mood == "驚慌":
+	if near and mood == "難過":
 		fingers = Vector2(2.45, .58)
 	canvas.draw_line(palm, palm + fingers, skin, 1.45, true)
 
