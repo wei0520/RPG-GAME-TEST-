@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Copy = preload("res://文字/戰鬥文字.gd")
 const Names = preload("res://文字/名稱文字.gd")
 const Words = preload("res://文字/共用文字.gd")
 
@@ -19,7 +20,17 @@ const INK := Color("#151515")
 const MAX_AGE := 0.85
 
 
-static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2) -> void:
+static func damage_text(kind: String, amount: float) -> String:
+	var number := "−" + Encounter.fmt_skill_value(amount)
+	match kind:
+		"blocked": return Names.Skill.BLOCK + " " + number
+		"ward_hit": return Names.Skill.WARD + " " + number
+		"dodge_fail": return Copy.DODGE_FAILED + " " + number
+		"bleed": return Copy.BLEED + " " + number
+	return number
+
+
+static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2, font: Font) -> void:
 	var kind: String = event.kind
 	var age: float = event.age
 	if age < 0.0 or age >= MAX_AGE:
@@ -70,12 +81,16 @@ static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2) ->
 		return
 	if damage > 0.0:
 		var text_anchor := Arena.forward_limit(landing, landing + heading * Arena.UNIT) if kind == "heavy" else landing
-		_readout(canvas, text_anchor, "−" + Encounter.fmt_skill_value(damage), text_tint, readout_age, bounds,
-			25 if kind == "heavy" else 20, heading)
+		var caption: String = event.readout if event.has("readout") else "−" + Encounter.fmt_skill_value(damage)
+		var points := 25 if kind == "heavy" else 20
+		if kind == "bleed":
+			text_anchor.y += 26.0
+			points = 16
+		_readout(canvas, text_anchor, caption, text_tint, readout_age, bounds, points, heading, font)
 	elif kind == "miss" or kind.ends_with("_miss"):
-		_readout(canvas, landing, Words.MISS, DUST, readout_age, bounds, 17, heading)
+		_readout(canvas, landing, Words.MISS, DUST, readout_age, bounds, 17, heading, font)
 	elif kind == "dodge":
-		_readout(canvas, landing, Names.Skill.DODGE, MOSS, age, bounds, 17, heading)
+		_readout(canvas, landing, Names.Skill.DODGE, MOSS, age, bounds, 17, heading, font)
 
 
 static func _ranged(canvas: CanvasItem, from: Vector2, to: Vector2, age: float, flight: float, tint: Color,
@@ -315,12 +330,9 @@ static func _segment(canvas: CanvasItem, from: Vector2, to: Vector2, color: Colo
 
 
 static func _readout(canvas: CanvasItem, at: Vector2, message: String, color: Color, age: float,
-		bounds: Rect2, font_size: int, heading: Vector2) -> void:
+		bounds: Rect2, font_size: int, heading: Vector2, font: Font) -> void:
 	var opacity := 1.0 - smoothstep(.40, MAX_AGE, age)
 	var rise := 22.0 * smoothstep(0.0, MAX_AGE, age)
-	var font: Font = ThemeDB.fallback_font
-	if canvas is Control:
-		font = (canvas as Control).get_theme_default_font()
 	var width := font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
 	var right := at.x + 36.0
 	var left := at.x - width - 36.0

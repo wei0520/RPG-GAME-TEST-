@@ -399,7 +399,7 @@ func _new_practice() -> Encounter:
 	model._rng.seed = 51
 	model.charge = charge
 	model.impact.connect(_record_impact)
-	model.feedback.connect(_record_feedback)
+	model.strike_summary.connect(_record_feedback)
 	return model
 
 
@@ -852,7 +852,7 @@ func _draw_stage() -> void:
 	LineArt.traveler(_stage_world, player, weapon, Ui.TEXT, -1.0 if toward.x < player.x else 1.0)
 	_caption(player + Vector2(-26, 37), display_name, Ui.TEXT, 16)
 	for effect in _effects:
-		CombatFx.draw_effect(_stage_world, effect, FIELD.grow(-15))
+		CombatFx.draw_effect(_stage_world, effect, FIELD.grow(-15), get_theme_default_font())
 
 
 func _draw_clearing() -> void:

@@ -24,6 +24,8 @@ const ACTION_GAP := 6.0
 const ACTION_COLUMNS := 3
 const ACTION_WIDTH := 2.0 * HUD_INSET + ACTION_COLUMNS * ACTION_BUTTON_SIZE.x + (ACTION_COLUMNS - 1) * ACTION_GAP
 const ACTION_HINT_TOP := 34.0
+const NOTICE_SECONDS := 2.3
+const NOTICE_FADE := 0.45
 const VITALS_X := 74.0
 const VITALS_WIDTH := 189.0
 const DISPLAY_SETTINGS := "user://display.cfg"
@@ -45,10 +47,10 @@ var phase_line: Label
 var choice_time: Label
 var weapon_status: Label
 var field_dock: Panel
-var field_feed: Panel
+var field_feed: Label
 var guide: Label
-var notice: Label
-var previous_notice: Label
+var bleed_status: Label
+var _notice_left := 0.0
 var field_controls: Label
 var player_bar: ProgressBar
 var charge_bar: ProgressBar
@@ -85,6 +87,7 @@ func _draw() -> void:
 func _physics_process(delta: float) -> void:
 	if screen != "forest":
 		return
+	_step_notice(delta)
 	if encounter.defeated:
 		if not is_instance_valid(death_overlay):
 			_sync_field()
@@ -345,7 +348,7 @@ func start_forest() -> void:
 	_build_field_feed()
 	_build_field_actions()
 	_build_inventory()
-	encounter.feedback.connect(_announce)
+	encounter.field_notice.connect(_announce)
 	encounter.action_blocked.connect(_warn_action)
 	_action_warning = ""
 	_sync_field()
@@ -377,6 +380,7 @@ func _build_combat_vitals() -> void:
 	durability_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hp_y := 5.0
 	player_line = _vital_value(profile, Words.HEALTH, hp_y)
+	bleed_status = Ui.label(profile, "", Vector2(VITALS_X + 34, hp_y), 58, 12, Ui.HUD_ACCENT)
 	player_bar = _bar(profile, Vector2(VITALS_X, hp_y + 20.0), Ui.HUD_HEALTH, VITALS_WIDTH, 6, 1)
 	player_bar.step = 0.0
 	_mana_row = Control.new()
@@ -441,13 +445,17 @@ func _toggle_inventory() -> void:
 
 
 func _build_field_feed() -> void:
-	const FEED_WIDTH := 410.0
-	field_feed = _card(view, Vector2.ZERO, Vector2(FEED_WIDTH, 36), Color("#100f0fce"), Ui.HUD_EDGE)
-	field_feed.name = "FieldLog"
-	_place_layout(field_feed, Control.PRESET_BOTTOM_LEFT, Rect2(HUD_MARGIN, -HUD_MARGIN - 36, FEED_WIDTH, 36))
-	_text(field_feed, Copy.LOG, Vector2(11, 6), 45, 14, Ui.HUD_ACCENT)
-	notice = _text(field_feed, "", Vector2(54, 6), FEED_WIDTH - 66, 14, Ui.TEXT)
-	previous_notice = _text(field_feed, "", Vector2(54, 28), FEED_WIDTH - 66, 13, Ui.MUTED)
+	_notice_left = 0.0
+	field_feed = Ui.label(view, "", Vector2.ZERO, 0, 14, Ui.TEXT)
+	field_feed.name = "FieldNotice"
+	field_feed.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var strip := Ui.box(Color("#100f0fce"), Ui.HUD_ACCENT)
+	strip.set_border_width_all(0)
+	strip.border_width_left = 2
+	strip.set_corner_radius_all(1)
+	field_feed.add_theme_stylebox_override("normal", strip)
+	_place_layout(field_feed, Control.PRESET_BOTTOM_LEFT, Rect2(HUD_MARGIN, -HUD_MARGIN - 34, 0, 34))
+	field_feed.hide()
 
 
 func _build_field_actions() -> void:
@@ -504,15 +512,32 @@ func _terrain_clicked(point: Vector2) -> void:
 
 
 func _warn_action(reason: String) -> void:
-	# 操作受阻只在指令區短暫提示，保留前兩筆戰鬥結果。
+	# 操作受阻只在指令區短暫提示。
 	_action_warning = reason
 	_warning_until = Time.get_ticks_msec() + 2000
 
 
 func _announce(message: String) -> void:
-	if message != notice.text:
-		previous_notice.text = notice.text
-		notice.text = message
+	field_feed.text = message
+	field_feed.size.x = field_feed.get_combined_minimum_size().x
+	field_feed.modulate.a = 1.0
+	field_feed.show()
+	_notice_left = NOTICE_SECONDS
+
+
+func _step_notice(delta: float) -> void:
+	if _notice_left <= 0.0:
+		return
+	_notice_left = maxf(0.0, _notice_left - delta)
+	field_feed.modulate.a = minf(1.0, _notice_left / NOTICE_FADE)
+	if _notice_left <= 0.0:
+		_clear_notice()
+
+
+func _clear_notice() -> void:
+	_notice_left = 0.0
+	field_feed.hide()
+	field_feed.text = ""
 
 
 func _at_camp() -> bool:
@@ -574,6 +599,10 @@ func _sync_field() -> void:
 		_damage_details_open = false
 	player_line.text = "%s / %s" % [Encounter.fmt(game.health), Encounter.fmt(game.max_health)]
 	_sync_resource_bar(player_bar, game.health, game.max_health)
+	bleed_status.visible = game.bleed_stacks > 0 and not game.defeated
+	bleed_status.text = Copy.BLEED_STATUS % game.bleed_stacks if bleed_status.visible else ""
+	if field_feed.visible and (game.defeated or _inventory.visible):
+		_clear_notice()
 	durability_line.text = Copy.DURABILITY % [game.durability, Encounter.MAX_DURABILITY] if game.has_weapon() else ""
 	charge_line.text = "%s / %s" % [Encounter.fmt_charge(game.charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	charge_bar.value = game.charge
@@ -608,7 +637,7 @@ func _sync_field() -> void:
 	elif game.quest_ready:
 		var at_camp := _at_camp()
 		if at_camp:
-			_phase(Copy.REPORT, Copy.CAMP_CLICK, "")
+			_phase(Copy.REPORT, "", "")
 		else:
 			_phase(Copy.RETURN_TO_CAMP, Copy.CAMP_MOVE, Controls.hint(Copy.MOVEMENT))
 		_action(0, "report", Controls.hint(Copy.GIVE_FANG), at_camp, true)
@@ -625,15 +654,13 @@ func _sync_field() -> void:
 				_action(1, "engage", Controls.hint(Copy.ENGAGE), true, true)
 			else:
 				hint = Controls.hint(Copy.ENGAGE_GUIDE)
-		if game.charge < Encounter.MAX_CHARGE - Encounter.EPS:
-			hint += Copy.CHARGING
 		_phase(Copy.EXPLORE, hint, Controls.hint(Copy.MOVEMENT))
-	elif game.counter_left > 0.0:
-		var can_counter := game.durability >= Encounter.Rules.DURABILITY_COST and game.can_counter_reach()
-		var hint := Copy.COUNTER_UNAVAILABLE if game.durability >= Encounter.Rules.DURABILITY_COST else Copy.COUNTER_BROKEN
+	elif game.counter_left > Encounter.EPS:
+		var hint := game.counter_block_reason()
+		var can_counter := hint.is_empty()
 		if can_counter:
 			hint = Copy.COUNTER_PREVIEW % Encounter.fmt_skill_value(game.counter_damage())
-		_phase(Words.COUNTER_WINDOW, hint, Copy.CANCEL_HINT, Ui.EMPHASIS)
+		_phase(Words.COUNTER_WINDOW if can_counter else Copy.COUNTER_BLOCKED, hint, Copy.CANCEL_HINT, Ui.EMPHASIS)
 		_show_clock(game.counter_left, Encounter.Rules.COUNTER_SECONDS)
 		_action(0, "counter", Controls.hint(Copy.COUNTER), can_counter, true)
 		_action(1, "no_counter", Controls.hint(Words.END_ACTION))
@@ -645,7 +672,7 @@ func _sync_field() -> void:
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, slow_label)
 		_action(5, "cancel", Controls.hint(Copy.CANCEL))
 	elif game.phase == Encounter.Phase.WALK:
-		_phase(Copy.WALK, Copy.WOLF_SPEED, "", Ui.READY)
+		_phase(Copy.WALK, "", "", Ui.READY)
 		_show_clock(game.remaining, Encounter.CHOICE_SECONDS, Copy.PAUSED)
 	elif game.phase == Encounter.Phase.FOLLOW:
 		var blocker := game.attack_block_reason()
@@ -719,14 +746,6 @@ func _layout_field_hud() -> void:
 				buttons_top + row * (ACTION_BUTTON_SIZE.y + ACTION_GAP))
 	var controls_height := rows * ACTION_BUTTON_SIZE.y + maxi(0, rows - 1) * ACTION_GAP
 	field_dock.offset_top = -buttons_top - controls_height - HUD_INSET
-
-	field_feed.visible = not notice.text.is_empty()
-	if not field_feed.visible:
-		return
-	previous_notice.visible = (encounter.in_battle or encounter.quest_ready) and not previous_notice.text.is_empty()
-	var feed_bottom := _stack_hud_text(notice, 6.0)
-	feed_bottom = _stack_hud_text(previous_notice, feed_bottom + 3.0)
-	field_feed.offset_top = -HUD_MARGIN - feed_bottom - 6.0
 
 
 func _stack_hud_text(label: Label, top: float) -> float:

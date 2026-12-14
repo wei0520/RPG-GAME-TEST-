@@ -127,7 +127,11 @@ func _test_magic_bolt_skill_hud(game: Game) -> void:
 	game._trigger_shortcut("strike")
 	_expect(is_equal_approx(wolf_health_before - player.wolf_health, 9.18),
 		"The aim preview matches a landed bolt")
-	_expect(game.notice.text.contains("傷害 9.18"), "Attack feedback retains the precision of the estimate")
+	_expect(game.field._effects.back().readout == "−9.18" and not game.field_feed.visible, "Attack feedback retains the precision of the estimate")
+	player.mana = 0.0
+	player.counter_left = 1.0
+	game._sync_field()
+	_expect(not player.can_counter() and game.guide.text.contains("MP"), "Low mana explains why a counter is blocked")
 
 
 func _test_physical_damage_hud(game: Game) -> void:
@@ -162,15 +166,16 @@ func _test_physical_damage_hud(game: Game) -> void:
 		var health_before := player.wolf_health
 		game._trigger_shortcut("strike")
 		_expect(is_equal_approx(health_before - player.wolf_health, trial.damage), "%s preview matches the hit" % attack)
-		_expect(game.notice.text.contains("傷害 %s" % expected), "%s feedback matches the preview" % attack)
+		_expect(game.field._effects.back().readout == "−" + expected and not game.field_feed.visible, "%s feedback matches the preview" % attack)
 
 	var player := game.encounter
 	player.counter_left = 1.0
 	game._sync_field()
-	_expect(game.action_buttons[0].disabled, "Counterattack still requires ordinary bow range")
+	_expect(game.action_buttons[0].disabled and not player.can_counter() and game.phase_line.text == "反擊受阻",
+		"Out-of-reach counters have no active prompt")
 	player.wolf = player.player + Vector2(3.5 * Arena.UNIT, 0.0)
 	game._sync_field()
-	_expect(game.guide.text.contains("命中預估　7 點") and not game.action_buttons[0].disabled,
+	_expect(game.guide.text.contains("命中預估　7 點") and not game.action_buttons[0].disabled and player.can_counter(),
 		"Counterattack previews 70 percent of starter bow panel attack")
 	var health_before := player.wolf_health
 	game._trigger_shortcut("counter")
@@ -194,25 +199,48 @@ func _test_field_feedback(game: Game) -> void:
 	_expect(player.in_battle and not game.field_feed.visible and game._action_warning.is_empty(), "Drawing and engaging clear the warning")
 	player.wolf_state = Encounter.Wolf.HOSTILE
 	player._hurt_player(8.0, "bite")
-	var hit := game.notice.text
+	_expect(game.field._effects.back().readout == "−8" and not game.field_feed.visible,
+		"Damage appears only beside the affected character")
 	player.enemy.start_windup(player.enemy.data.close_attack)
 	game._sync_field()
-	_expect(game.field_feed.visible and game.notice.text == hit and game.field._wolf_activity().contains("快咬"),
-		"Windup appears overhead without displacing damage")
+	_expect(not game.field_feed.visible and game.field._wolf_activity().contains("快咬"),
+		"Windup appears only overhead")
 	player.sheath()
 	game._sync_field()
-	_expect(game.guide.text.contains("無法收起") and game.notice.text == hit, "Failed sheath preserves damage")
+	_expect(game.guide.text.contains("無法收起") and not game.field_feed.visible, "Failed sheath stays in the controls")
 	game._warning_until = 0
 	game._sync_field()
 	_expect(game._action_warning.is_empty(), "Action warnings expire")
+	for trial in [["blocked", "格擋"], ["ward_hit", "魔力防禦"], ["dodge_fail", "閃避失敗"]]:
+		player._hurt_player(4.8, trial[0])
+		_expect(game.field._effects.back().readout == trial[1] + " −4.8" and not game.field_feed.visible,
+			"Defensive outcome and damage share a single readout")
+	player.bleed_stacks = 2
+	player._hurt_player(4.0, "bleed")
+	game._sync_field()
+	_expect(game.bleed_status.visible and game.bleed_status.text == "流血 ×2" and not game.field_feed.visible
+		and game.field._effects.back().readout == "流血 −4", "Bleed stacks stay beside health without a log")
+	player.bleed_stacks = 0
+	player._damage_wolf(1.0, "normal", "普通攻擊", "身體", "頭部")
+	game._sync_field()
+	_expect(not game.bleed_status.visible and game.field_feed.visible and game.field_feed.text.contains("身體"),
+		"Expired bleed disappears and an off-target hit identifies the actual location")
+	game._step_notice(Game.NOTICE_SECONDS - Game.NOTICE_FADE * 0.5)
+	_expect(is_equal_approx(game.field_feed.modulate.a, 0.5), "Field notice fades on real time")
+	player.guard_left = 0.1
+	player._step_guard(0.2)
+	_expect(game.field_feed.text.contains("保留") and game.field_feed.modulate.a == 1.0, "Empty guard replaces the fading notice")
+	game._step_notice(Game.NOTICE_SECONDS)
+	_expect(not game.field_feed.visible and game.field_feed.text.is_empty(), "Old notices fully clear")
 	player._damage_wolf(Encounter.WOLF_MAX_HP, "normal", "普通攻擊", "身體")
 	game._sync_field()
-	_expect(game.notice.text.contains("傷害") and game.previous_notice.text == hit and game.choice_bar.visible,
-		"Defeat keeps the last hit while showing the exit timer")
+	_expect(not game.field_feed.visible and game.choice_bar.visible, "Defeat shows only the exit timer")
 	player.step(Encounter.DISENGAGE_SECONDS)
 	game._sync_field()
-	_expect(game.notice.text == "取得狼牙。" and game.previous_notice.text.contains("傷害") and game.phase_line.text.contains("回營地"),
-		"Loot and final damage remain visible with separate turn-in instructions")
+	_expect(game.field_feed.visible and game.field_feed.text == "取得狼牙" and game.phase_line.text.contains("回營地"),
+		"Loot appears once alongside return instructions")
+	game._step_notice(Game.NOTICE_SECONDS)
+	_expect(not game.field_feed.visible and game.phase_line.text.contains("回營地"), "Return objective persists")
 	player.player = Arena.CAMP
 	game._sync_field()
 	_expect(game.phase_line.text == "交付委託" and not game.action_buttons[0].disabled, "Camp arrival replaces travel instructions")

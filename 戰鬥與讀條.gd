@@ -4,7 +4,9 @@ const Copy = preload("res://文字/戰鬥文字.gd")
 const Words = preload("res://文字/共用文字.gd")
 const Controls = preload("res://共用/操作輸入.gd")
 
-signal feedback(message: String)
+## 教學保留完整命中解說，林地只補充角色跳字無法表達的結果。
+signal strike_summary(message: String)
+signal field_notice(message: String)
 signal action_blocked(reason: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
@@ -522,7 +524,7 @@ func finish_attack() -> bool:
 	close_choice()
 	wolf_state = Wolf.HOSTILE
 	if hit < 0:
-		feedback.emit(Copy.MISS % skill.label)
+		strike_summary.emit(Copy.MISS % skill.label)
 		impact.emit(skill.miss_effect, player, wolf, 0.0)
 		return true
 	_damage_wolf(damage, skill.effect, skill.label, part_name(hit), part_name(selected) if hit != selected else "")
@@ -606,7 +608,6 @@ func begin_guard(use_dodge: bool = false) -> bool:
 	guard_left = skill.duration
 	if skill.mana_cost > 0.0:
 		mana -= skill.mana_cost
-		feedback.emit(Copy.MP_SPENT % [skill.label, fmt_skill_value(skill.mana_cost)])
 	impact.emit(skill.effect, player, player, 0.0)
 	return true
 
@@ -620,8 +621,21 @@ func counter_damage() -> float:
 	return Calc.base_damage(skill, _attack_panel(skill)) if skill != null else 0.0
 
 
+func counter_block_reason() -> String:
+	if durability < Rules.DURABILITY_COST:
+		return Copy.COUNTER_BROKEN
+	var skill := _kit().counter
+	if skill != null and mana < skill.mana_cost:
+		return Copy.MANA_REQUIREMENT % [skill.label, fmt_skill_value(skill.mana_cost)]
+	return "" if can_counter_reach() else Copy.COUNTER_UNAVAILABLE
+
+
+func can_counter() -> bool:
+	return counter_left > EPS and counter_block_reason().is_empty()
+
+
 func counterattack() -> bool:
-	if counter_left <= EPS or durability < Rules.DURABILITY_COST or not can_counter_reach():
+	if not can_counter():
 		return false
 	var skill := _kit().counter
 	end_counter()
@@ -691,9 +705,7 @@ func step(delta: float) -> void:
 				_leave_battle()
 				quest_ready = wolf_state == Wolf.DOWN
 				if quest_ready:
-					feedback.emit(Copy.LOOT)
-				else:
-					feedback.emit(Copy.DISENGAGED)
+					field_notice.emit(Copy.LOOT)
 		if slice <= TIME_EPS and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
 			break
 		unspent -= slice
@@ -735,7 +747,7 @@ func _step_guard(dt: float) -> void:
 	if not _guard_hit:
 		charge = Rules.EMPTY_GUARD_CHARGE
 		_recharge = BASE_RECHARGE_SECONDS
-		feedback.emit(Copy.GUARD_END % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
+		field_notice.emit(Copy.GUARD_END % [defense_name(guard_mode == Defense.DODGE), fmt_charge(charge)])
 
 
 func _on_enemy_started() -> void:
@@ -767,7 +779,6 @@ func _resolve_enemy_attack(skill: Skills.MonsterAttack) -> void:
 						received = 0.0
 						if result == Calc.DodgeResult.COUNTER and can_counter_reach():
 							counter_left = Rules.COUNTER_SECONDS
-						feedback.emit(Copy.EVADED)
 						impact.emit("dodge", wolf, player, 0.0)
 					else:
 						dodge_unbalanced = true
@@ -790,9 +801,7 @@ func _resolve_enemy_attack(skill: Skills.MonsterAttack) -> void:
 					_bleed_tick = _clock + Rules.BLEED_INTERVAL
 				bleed_stacks += 1
 				_bleed_end = _clock + Rules.BLEED_DURATION
-				feedback.emit(Copy.BLEED_STACK % [enemy.data.bleed_source, bleed_stacks])
 	else:
-		feedback.emit(Copy.ENEMY_MISS % [enemy.data.label, skill.label])
 		impact.emit("miss", wolf, player, 0.0)
 	enemy.advance_after_attack(player, skill.advance)
 
@@ -809,11 +818,14 @@ func _on_enemy_withdrew() -> void:
 func _damage_wolf(amount: float, kind: String, action: String, location: String, aimed_location: String = "") -> void:
 	wolf_health = maxf(0.0, wolf_health - amount)
 	enemy.lost_target = 0.0
-	var displayed_damage := fmt_skill_value(amount)
-	var result := Copy.HIT % [action, location, displayed_damage]
 	if not aimed_location.is_empty():
-		result = Copy.DEVIATE % [action, aimed_location, location, displayed_damage]
-	feedback.emit(result)
+		field_notice.emit(Copy.DEVIATED_TO % location)
+	if strike_summary.has_connections():
+		var displayed_damage := fmt_skill_value(amount)
+		var result := Copy.HIT % [action, location, displayed_damage]
+		if not aimed_location.is_empty():
+			result = Copy.DEVIATE % [action, aimed_location, location, displayed_damage]
+		strike_summary.emit(result)
 	impact.emit(kind, player, wolf, amount)
 	if wolf_health <= 0.0:
 		wolf_state = Wolf.DOWN
@@ -831,17 +843,6 @@ func _hurt_player(amount: float, kind: String) -> void:
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
 		_defeat_player()
-	var displayed_damage := fmt_skill_value(amount)
-	var action := Copy.DAMAGE % displayed_damage
-	if kind == "blocked":
-		action = Copy.BLOCKED_DAMAGE % displayed_damage
-	elif kind == "ward_hit":
-		action = Copy.WARD_DAMAGE % displayed_damage
-	elif kind == "dodge_fail":
-		action = Copy.DODGE_FAILED % displayed_damage
-	elif kind == "bleed":
-		action = Copy.BLEED_DAMAGE % displayed_damage
-	feedback.emit(action)
 	impact.emit(kind, wolf, player, amount)
 
 
@@ -867,7 +868,7 @@ func _advance_player(budget: float) -> void:
 		last_move_cost += cost
 		charge = maxf(0.0, charge - cost)
 	if _path.blocked:
-		feedback.emit(Copy.PATH_BLOCKED % enemy.data.label)
+		field_notice.emit(Copy.PATH_BLOCKED % enemy.data.label)
 
 
 static func fmt(value: float) -> String:

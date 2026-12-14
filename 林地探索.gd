@@ -173,7 +173,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _add_effect(kind: String, from: Vector2, to: Vector2, amount: float) -> void:
-	_effects.push_back({"kind": kind, "from": from, "to": to, "amount": amount, "age": 0.0})
+	_effects.push_back({"kind": kind, "from": from, "to": to, "amount": amount, "age": 0.0,
+		"readout": CombatFx.damage_text(kind, amount) if amount > 0.0 else ""})
 
 
 func _process(delta: float) -> void:
@@ -280,7 +281,7 @@ func _draw_world() -> void:
 	var wolf_info := _draw_combatants()
 	for effect in _effects:
 		if _visible_world().grow(45.0).has_point(effect.to):
-			CombatFx.draw_effect(_world, effect, _visible_world())
+			CombatFx.draw_effect(_world, effect, _visible_world(), get_theme_default_font())
 	if model.phase == Encounter.Phase.PLACE:
 		_draw_route_preview(wolf_info)
 	elif model.phase in [Encounter.Phase.WALK, Encounter.Phase.FOLLOW]:
@@ -847,7 +848,7 @@ func _draw_combatants() -> Rect2:
 				away = 1.0 if hero.x < visible.get_center().x else -1.0
 			name_anchor.x += away * (name_width * .5 + 89.0)
 	_world_label(name_anchor + Vector2(0, side * 38.0), display_name, Ui.TEXT, 15)
-	if model.counter_left > 0.0:
+	if model.can_counter():
 		_world_label(name_anchor + Vector2(0, side * 58.0), Words.COUNTER_WINDOW, Ui.EMPHASIS, 14)
 	return wolf_info
 
