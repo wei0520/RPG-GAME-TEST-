@@ -54,7 +54,7 @@ void fragment() {
 	vec2 texture_size = vec2(textureSize(paper_texture, 0));
 	vec2 uv = fract((p + room_origin + (texture_size - room_size) * .5) / texture_size);
 	float fibers = paper_tone(uv) - paper_tone(uv + vec2(5.0, 3.0) / texture_size);
-	float grain = clamp(fibers * .23, -.010, .010);
+	float grain = clamp(fibers * .30, -.013, .013);
 
 	// 木紋按房間座標平鋪，床面與牆面不受地板投影影響。
 	float bed_distance = distance_from_bed(p, bed_bounds.xy);

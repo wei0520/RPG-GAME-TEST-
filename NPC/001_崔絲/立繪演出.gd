@@ -16,6 +16,7 @@ const CREASE := Color("#ad6e59")
 const HAIR := Color("#853836")
 const OUTLINE := Color("#431e22")
 
+var _ink := ShaderMaterial.new()
 var _image: TextureRect
 var _pose: Array
 var _rng := RandomNumberGenerator.new()
@@ -30,6 +31,8 @@ var _elapsed := 0.0
 
 func _ready() -> void:
 	_image = get_parent() as TextureRect
+	_ink.shader = preload("res://NPC/001_崔絲/立繪筆觸.gdshader")
+	_image.material = _ink
 	_image.offset_left = -1.3
 	_image.offset_right = 1.3
 	_image.offset_bottom = 3.0
@@ -46,6 +49,9 @@ func _sync_process() -> void:
 
 
 func cue(expression: String) -> void:
+	var sheet := _image.texture as AtlasTexture
+	_ink.set_shader_parameter("origin_px", sheet.region.position if sheet else Vector2.ZERO)
+	_ink.set_shader_parameter("reaching", expression == "驚慌")
 	_pose = POSES.get(expression, [])
 	# 只重設眼皮，呼吸和風的節奏持續。
 	_blink = 0.0

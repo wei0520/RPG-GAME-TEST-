@@ -350,10 +350,11 @@ func _draw_pencil_line(from: Vector2, to: Vector2, ink: Color, weight: float) ->
 	var count := clampi(ceili(span / 39.0), 2, 14)
 	var normal := from.direction_to(to).orthogonal()
 	var seed := from.dot(Vector2(.14, .11)) + to.x * .04
+	var amplitude := 1.0 + .2 * sin(seed * .73)
 	var points := PackedVector2Array([from])
 	for step in range(1, count):
 		var progress := float(step) / float(count)
-		var sway := sin(seed + step * 2.19) * .57 * sin(progress * PI)
+		var sway := sin(seed + step * 2.19) * amplitude * sin(progress * PI)
 		points.append(from.lerp(to, progress) + normal * sway)
 	points.append(to)
 	draw_polyline(points, Color(ink, ink.a * .19), weight + 1.2, true)
@@ -385,6 +386,9 @@ func _draw_bed(bed: Rect2, style := 0) -> void:
 	draw_rect(Rect2(1, -5, frame.size.x - 2, 15), Color("#262626"))
 	_draw_pencil_line(Vector2(2, -5), Vector2(frame.end.x - 2, -5), Color("#777777"), 1.7)
 	_draw_pencil_line(Vector2(4, 6), Vector2(frame.end.x - 4, 6), WOOD_EDGE, 1.0)
+	var angle := deg_to_rad([1.5, -5.0, 3.8][style])
+	var pivot := Vector2(34, 21)
+	draw_set_transform(bed.position + pivot - pivot.rotated(angle), angle)
 	var pillow := PackedVector2Array([Vector2(12, 13), Vector2(30, 14), Vector2(55, 13),
 		Vector2(57, 20), Vector2(55, 30), Vector2(33, 29), Vector2(12, 30), Vector2(11, 19)])
 	draw_colored_polygon(pillow, Color("#ababab"))
@@ -392,6 +396,7 @@ func _draw_bed(bed: Rect2, style := 0) -> void:
 	draw_polyline(pillow.slice(0, 4), Color("#cccccc"), 1.2, true)
 	_draw_pencil_line(Vector2(13, 28), Vector2(18, 24), Color("#858585"), 1.2)
 	_draw_pencil_line(Vector2(54, 15), Vector2(50, 19), Color("#939393"), .9)
+	draw_set_transform(bed.position)
 	for y: float in [-7.0, frame.end.y - 10]:
 		for x: float in [0.0, frame.end.x - 6]:
 			draw_rect(Rect2(x, y, 6, 13), Color("#383838"))
@@ -415,12 +420,22 @@ static func draw_quilt(canvas: CanvasItem, origin := Vector2.ZERO, style := 0) -
 	elif style == 2:
 		for x in [14, 19, 49, 54]:
 			canvas.draw_line(Vector2(x, 47), Vector2(x, 82), Color(1,1,1,.09), 1)
-	canvas.draw_line(Vector2(13, 50), Vector2(18, 68), Color("#393939"), 1.2, true)
-	canvas.draw_line(Vector2(54, 49), Vector2(48, 60), Color("#686868"), 1.3, true)
+	# 被角收束到不同位置，摺痕以窄三角形逐漸收尖。
+	var left_tip: Vector2 = [Vector2(19, 70), Vector2(26, 58), Vector2(16, 64)][style]
+	var right_tip: Vector2 = [Vector2(47, 62), Vector2(51, 75), Vector2(39, 67)][style]
+	for fold: Vector2 in [left_tip, right_tip]:
+		var start := Vector2(12 if fold.x < 34 else 56, 46)
+		var width := Vector2(3 if fold.x < 34 else -3, 0)
+		canvas.draw_colored_polygon(PackedVector2Array([start, start + width, fold]), Color(0, 0, 0, .22))
+		canvas.draw_line(start + width, fold, Color(1, 1, 1, .13), .85, true)
 	for y: float in [84.0, 87.0]:
 		canvas.draw_line(Vector2(9, y), Vector2(59, y - .4), Color("#686868"), .95, true)
 	var cuff := PackedVector2Array([Vector2(4, 39), Vector2(31, 38), Vector2(50, 39), Vector2(63, 38),
 		Vector2(64, 46), Vector2(43, 48), Vector2(4, 47)])
+	var tuck: float = [0.0, 1.8, -1.4][style]
+	cuff[1].y += tuck
+	cuff[4].y -= tuck
+	cuff[5].y += tuck
 	canvas.draw_colored_polygon(cuff, Color("#929292"))
 	canvas.draw_polyline(cuff.slice(0, 4), Color("#bebebe"), 1.0, true)
 	canvas.draw_polyline(cuff.slice(4, 7), Color("#222222"), 1.25, true)

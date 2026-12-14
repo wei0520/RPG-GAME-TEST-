@@ -24,6 +24,7 @@ func present(picture: Texture2D, motion_script: Script, expression: String) -> v
 		_image.remove_child(_motion)
 		_motion.queue_free()
 		_motion = null
+		_image.material = null
 		_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 		_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if picture == null or motion_script == null:
