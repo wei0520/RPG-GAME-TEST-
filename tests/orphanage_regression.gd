@@ -263,22 +263,35 @@ func _check_edges_and_doors() -> void:
 
 
 func _check_gait() -> void:
+	for start: float in [0.0, PI]:
+		var early := absf(Room.Gait.foot_lift(start + PI * .25))
+		var late := absf(Room.Gait.foot_lift(start + PI * .75))
+		_check(early > late and is_zero_approx(Room.Gait.foot_lift(start)), "雙腳提早抬起，接地點不變")
 	for frames in [40, 80, 120]:
 		var gait := Room.Gait.new()
 		var contacts := 0
-		var step := Room.Gait.STEP_LENGTH * 4.0 / float(frames)
+		var expected := 22.5
+		var step := Room.MOVE_SPEED / float(frames)
 		var dt := step / Room.MOVE_SPEED
-		for i in frames:
+		for i in ceili(450.0 / step):
 			if gait.advance(Vector2.UP * step, dt):
 				contacts += 1
-				var expected := (contacts - .5) * Room.Gait.STEP_LENGTH
-				_check(absf((i + 1) * step - expected) <= step + .001, "音效對應落腳時機")
-		_check(contacts == 4 and gait.facing.is_equal_approx(Vector2.UP), "不同幀率下步數一致，往上走顯示背影")
+				var error := (i + 1) * step - expected
+				_check(error >= -.001 and error <= step + .001, "音效對應落腳時機")
+				expected += Room.Gait.STRIDES[contacts % Room.Gait.STRIDES.size()]
+		_check(contacts == 10 and gait.facing.is_equal_approx(Vector2.UP), "不同幀率下步數一致，往上走顯示背影")
+		gait.advance(Vector2.DOWN * step, dt)
+		_check(gait.weight < 1.0, "急轉時收小步幅")
+		for i in frames / 2:
+			gait.advance(Vector2.DOWN * step, dt)
+		_check(is_equal_approx(gait.weight, 1.0), "轉身後恢復步幅")
+		gait.advance(Vector2.ZERO, .025)
+		_check(gait.weight > .9 and gait.weight < 1, "剛停步仍保留少量慣性")
 		for i in 15:
 			_check(not gait.advance(Vector2.ZERO, .016), "撞牆或靜止時不發出腳步聲")
 		_check(gait.weight == 0.0, "停止後雙腳著地")
 		gait.advance(Vector2.LEFT * step, dt)
-		_check(gait.facing.x < 0 and gait.facing.y < 0, "轉向經過斜側身")
+		_check(gait.facing.x < 0 and gait.facing.y > 0, "轉向經過斜側身")
 
 
 func _wait_for_door() -> void:
