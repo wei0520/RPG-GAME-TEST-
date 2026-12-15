@@ -49,7 +49,7 @@ var people := preload("res://NPC/人物紀錄.gd").new()
 var _hero := Words.HERO
 var _triss_pos: Vector2 = HOME_ORIGIN + VISIT["起點"]
 var _triss_motion := TrissMotion.new()
-var _stride := 0.0
+var _approach := 0.0
 var _alarm := 0.0
 var _next_step := 0
 var _gait := Gait.new()
@@ -64,7 +64,7 @@ var _rooms: Dictionary[String, Wing] = {}
 var _trim := Node2D.new()
 var _doors: Dictionary[String, Door] = {}
 var _closed_doors: Array[Door] = []
-var _resident := Node2D.new()
+var _resident := _triss_motion
 var _focus := HOME_CENTER
 var _reveal := -1.0
 var _actor := Node2D.new()
@@ -127,7 +127,7 @@ func _ready() -> void:
 	_cabin.add_child(_quilt)
 	_dialogue.name = "Dialogue"
 	_dialogue.closed.connect(_resume_exploration)
-	_dialogue.expression_changed.connect(_triss_motion.change.bind(_resident))
+	_dialogue.expression_changed.connect(_triss_motion.change)
 	add_child(_dialogue)
 	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sleep.name = "SleepPrompt"
@@ -170,13 +170,14 @@ func sit_up(seconds: float) -> void:
 	var progress := clampf((seconds - .83) / .78, 0.0, 1.0)
 	var start: Vector2 = HOME_ORIGIN + VISIT["起點"]
 	_triss_pos = start.lerp(TRISS, progress)
-	_stride = sin(progress * TAU * 1.5) if progress < 1.0 else 0.0
+	_approach = progress
 	if _next_step < 3 and progress >= .16 + _next_step / 3.0:
 		_next_step = mini(3, floori((progress - .16) * 3) + 1)
 		if progress < 1.0:
 			_play_step(-13.5)
 	if progress >= 1.0:
 		_triss_pos = TRISS
+		_triss_motion.face(_player - TRISS)
 	_resident.queue_redraw()
 	_actor.queue_redraw()
 
@@ -213,7 +214,7 @@ func _leave_bed() -> void:
 	# 下床鏡頭會在半秒內插值到這個位置，落地就能接續一般跟隨。
 	_focus = BEDSIDE - Vector2(0, 39)
 	_gait.rest(Vector2.RIGHT)
-	_resident.queue_redraw()
+	_triss_motion.face(_player - TRISS)
 	var step := create_tween().tween_method(_step_off_bed, 0.0, 1.0, .5)
 	step.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
@@ -456,6 +457,7 @@ func _process(delta: float) -> void:
 		_actor.queue_redraw()
 	_rooms[House.BEDROOM].mirror.reflect_player(_player - HOME_ORIGIN, _gait)
 	if previous != _player:
+		_triss_motion.face(_player - _triss_pos)
 		for section in _rooms:
 			_rooms[section].finish.set_shader_parameter("traveler_position", _player)
 		# 只在跨入邊界時詢問。保留滑鼠路徑，答完後可繼續穿過床。
@@ -467,8 +469,6 @@ func _process(delta: float) -> void:
 		_actor.queue_redraw()
 	elif was_moving:
 		_actor.queue_redraw()
-	if (previous.x <= _triss_pos.x) != (_player.x <= _triss_pos.x):
-		_resident.queue_redraw()
 	_track_player(delta, displacement)
 	if at_mirror and _active:
 		_open_mirror()
@@ -578,8 +578,7 @@ func _draw_alarm() -> void:
 
 
 func _draw_triss() -> void:
-	var feet := _triss_pos - Vector2(0, absf(_stride) * 1.75)
-	LineArt.triss(_resident, feet, -1.0 if _player.x <= feet.x else 1.0, _stride, _window_light(feet), _triss_motion)
+	_triss_motion.paint(_triss_pos, _approach, _window_light(_triss_pos))
 	if _alarm > .01:
 		_draw_alarm()
 

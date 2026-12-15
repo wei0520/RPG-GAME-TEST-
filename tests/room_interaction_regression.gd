@@ -17,7 +17,17 @@ func _run() -> void:
 	game.free()
 	room.size = Vector2(1280, 720)
 	root.add_child(room)
+	var npc := room._triss_motion
+	_check(npc.SHEET.get_size() == Vector2(512, 60), "崔絲動作圖集包含十六格")
+	for step in 3:
+		var progress := .16 + step / 3.0
+		_check(npc.frame_for(progress) == [13, 15, 13][step], "快步左右腳交替落地")
+	npc.face(Vector2.DOWN)
+	_check(npc.frame_for(0.0) == 0, "主角在身前時轉正面")
+	npc.face(Vector2.RIGHT)
+	_check(npc.facing == Vector2.RIGHT and npc.frame_for(0.0) == 6, "主角在右側時轉向右方")
 	room.sit_up(2.0)
+	_check(npc.facing == Vector2.LEFT and npc.frame_for(room._approach) == 6, "到床邊停步並看向主角")
 	var wide := room._cabin.transform
 	room.greet_after_waking("林夜")
 	var chat := room._dialogue

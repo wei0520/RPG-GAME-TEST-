@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Encounter = preload("res://戰鬥與讀條.gd")
-const TrissMotion = preload("res://NPC/001_崔絲/場景動作.gd")
 const Appearance = preload("res://主角造型.gd")
 const UNARMED := -1
 
@@ -24,122 +23,6 @@ static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, 
 				Vector2(9, 6), Vector2(18, -7), Vector2(23, -9), Vector2(22, -4), Vector2(12, 8),
 			]), tint, 1.2, true)
 	canvas.draw_set_transform(Vector2.ZERO)
-
-
-static func triss(canvas: CanvasItem, at: Vector2, facing: float, stride: float, light: float, motion: TrissMotion) -> void:
-	canvas.draw_set_transform(at + Vector2(0, 16), 0.0, Vector2(1.0, .26))
-	canvas.draw_circle(Vector2.ZERO, 10.0, Color(Color.BLACK, .64), true, -1.0, true)
-	canvas.draw_set_transform(at, 0.0, Vector2(facing, 1.0))
-	var cloth_edge := Color("#aaa6a3").lightened(.18 * light)
-	var skin := Color("#bea398").lightened(.13 * light)
-	var hair := Color("#854346")
-	var hair_edge := Color("#a25a56").lerp(Color("#ca8476"), .62 * light)
-
-	# 兩腳錯開時只抬起向前跨的那一側，腰線以下仍貼著地面。
-	var step_amount := absf(stride)
-	var far_foot := Vector2(2.5 * stride, -1.55 * maxf(stride, 0.0))
-	var near_foot := Vector2(-2.5 * stride, 1.55 * minf(stride, 0.0))
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-.8, 7), Vector2(4.5, 7), Vector2(4.8, 13) + far_foot * .6,
-		Vector2(7, 15.6) + far_foot, Vector2(6.3, 16.8) + far_foot,
-		Vector2(1.6, 16.8) + far_foot, Vector2(.2, 11.4) + far_foot * .3,
-	]), Color("#2e2c2b"), Color("#777370"), 1.0)
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-5, 7), Vector2(-.8, 7), Vector2(-1.9, 11.4) + near_foot * .3,
-		Vector2(-2.8, 16.7) + near_foot, Vector2(-7.4, 16.7) + near_foot,
-		Vector2(-7.7, 15.3) + near_foot, Vector2(-5.4, 13.9) + near_foot * .6,
-	]), Color("#2e2c2b"), Color("#777370"), 1.0)
-	# 遠側上臂在身後，前臂可以橫到衣服前方。走動時雙臂反向擺動。
-	var lean := (.059 * step_amount + deg_to_rad(motion.posture.x)) * facing
-	var body := at + Vector2(lean * 8.0, 0)
-	var flip := Vector2(facing, 1.0)
-	canvas.draw_set_transform(body, lean, flip)
-	var cloth := Color("#827e7b").lightened(.11 * light)
-	var arms := motion.arms + Vector4(-17, -12, 17, 12) * stride
-	var far_elbow := _sleeve(canvas, Vector2(5.0, -4.6), arms.z, cloth.darkened(.14), cloth_edge)
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-5.9, -7), Vector2(-2.3, -8.8), Vector2(4.4, -8), Vector2(6.2, -5.9),
-		Vector2(5.6, 3.6), Vector2(6.1, 8.2), Vector2(2.5, 9.4), Vector2(-3.3, 9.1),
-		Vector2(-6.6, 8.2), Vector2(-5.9, 3.7),
-	]), cloth, cloth_edge, 1.05)
-	canvas.draw_polyline(PackedVector2Array([
-		Vector2(-4.9, -5.8), Vector2(-.1, -4), Vector2(1.9, -2.5), Vector2(5.4, -5.7),
-	]), Color("#c4c1bd"), 1.2, true)
-	canvas.draw_line(Vector2(2, -2.4), Vector2(.8, 8.2), Color("#55514e"), 1.0, true)
-	_forearm(canvas, far_elbow, arms.w, skin.darkened(.08), motion.expression, false)
-	var near_elbow := _sleeve(canvas, Vector2(-5.2, -4.6), arms.x, cloth, cloth_edge)
-
-	# 以頸部為支點低頭，瀏海、五官與後髮保持對齊。
-	var neck := Vector2(0, -7.8)
-	var tilt := deg_to_rad(motion.posture.y) * facing
-	var head := body + neck.rotated(lean) - neck.rotated(lean + tilt)
-	canvas.draw_set_transform(head, lean + tilt, flip)
-	var tips := Vector2(-1.0 * step_amount - .45 * stride, -.63 * step_amount)
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-9, -15), Vector2(-6.2, -18.3), Vector2(-2.7, -20), Vector2(2.5, -19.7),
-		Vector2(5.9, -18), Vector2(7.5, -15.1), Vector2(6.3, -11.4), Vector2(8, -7),
-		Vector2(7.4, -4.8), Vector2(4.4, -3.7), Vector2(5.4, -6.3), Vector2(3.9, -8.2),
-		Vector2(.6, -8), Vector2(-.9, -4.8), Vector2(-3.4, -2.7), Vector2(-3, -5.4),
-		Vector2(-6.1, -3.1) + tips * .5, Vector2(-10, -3.2) + tips,
-		Vector2(-11.6, -5.4) + tips, Vector2(-8.8, -4.8) + tips * .65,
-		Vector2(-10.3, -7.6), Vector2(-9.3, -10.7),
-	]), Color("#663337"), hair_edge, .9)
-	canvas.draw_colored_polygon(PackedVector2Array([
-		Vector2(-1.1, -10.4), Vector2(3.7, -10.1), Vector2(4.3, -6.6), Vector2(1.9, -5.6),
-		Vector2(-.4, -7.4),
-	]), Color("#98796f"))
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-4.8, -14.7), Vector2(-1.7, -17.8), Vector2(3.3, -17.2), Vector2(5.6, -15.1),
-		Vector2(6.1, -13.3), Vector2(7, -12.2), Vector2(5.8, -11.6), Vector2(5.3, -9.4),
-		Vector2(3, -8.3), Vector2(.8, -8.8), Vector2(-2.7, -10.3), Vector2(-4.2, -12.2),
-	]), skin, Color("#c9ada0"), .78)
-	if motion.expression == "生氣":
-		canvas.draw_line(Vector2(2.9, -14.0), Vector2(5.1, -12.7), Color("#663233"), 1.15, true)
-	elif motion.expression == "開心":
-		canvas.draw_polyline(PackedVector2Array([Vector2(3.0, -12.7), Vector2(4.2, -13.45),
-			Vector2(5.1, -12.7)]), Color("#663233"), .95, true)
-	else:
-		canvas.draw_line(Vector2(3.5, -13.1), Vector2(4.9, -13.2), Color("#663233"), 1.15, true)
-	_ink_shape(canvas, PackedVector2Array([
-		Vector2(-8.9, -14.8), Vector2(-6.1, -18.2), Vector2(-2.6, -19.8), Vector2(2.4, -19.5),
-		Vector2(5.4, -17.8), Vector2(6.8, -15.7), Vector2(6, -14.7), Vector2(4.7, -16),
-		Vector2(3.1, -16.4), Vector2(1, -14.2), Vector2(-1.1, -13.4), Vector2(-3, -10.5),
-		Vector2(-5.5, -9.9), Vector2(-4.8, -13.3), Vector2(-7.1, -12.2),
-	]), hair, hair_edge, .8)
-	canvas.draw_polyline(PackedVector2Array([
-		Vector2(-6.3, -15.2), Vector2(-3.5, -17.6), Vector2(.3, -18.1),
-	]), Color("#b96e62").lightened(.18 * light), 1.2, true)
-	canvas.draw_polyline(PackedVector2Array([
-		Vector2(-7.3, -10.3), Vector2(-8.2, -7.5) + tips * .25, Vector2(-7.2, -5.9) + tips * .6,
-	]), hair, 1.25, true)
-	canvas.draw_set_transform(body, lean, flip)
-	_forearm(canvas, near_elbow, arms.y, skin, motion.expression, true)
-	canvas.draw_set_transform(Vector2.ZERO)
-
-
-static func _sleeve(canvas: CanvasItem, shoulder: Vector2, angle: float, cloth: Color, edge: Color) -> Vector2:
-	var axis := Vector2.from_angle(deg_to_rad(angle))
-	var elbow := shoulder + axis * 7.1
-	var side := axis.orthogonal() * 1.95
-	canvas.draw_line(shoulder, elbow, edge, 5.0, true)
-	canvas.draw_circle(shoulder, 2.5, edge, true, -1.0, true)
-	canvas.draw_line(shoulder, elbow, cloth, 3.7, true)
-	canvas.draw_circle(shoulder, 1.9, cloth, true, -1.0, true)
-	canvas.draw_line(elbow - side, elbow + side, edge, 1.55, true)
-	return elbow
-
-
-static func _forearm(canvas: CanvasItem, elbow: Vector2, angle: float, skin: Color, mood: String, near: bool) -> void:
-	var axis := Vector2.from_angle(deg_to_rad(angle))
-	var palm := elbow + axis * 6.7
-	var path := PackedVector2Array([elbow, elbow + axis * 1.3, palm])
-	canvas.draw_polyline(path, Color("#433633"), 3.25, true)
-	canvas.draw_polyline(path, skin, 2.15, true)
-	canvas.draw_circle(palm, 1.18, skin, true, -1.0, true)
-	var fingers := axis * 1.55
-	if near and mood == "難過":
-		fingers = Vector2(2.45, .58)
-	canvas.draw_line(palm, palm + fingers, skin, 1.45, true)
 
 
 static func equipment_outline(canvas: CanvasItem, at: Vector2, ink: Color) -> void:
