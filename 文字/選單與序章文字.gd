@@ -5,6 +5,8 @@ extends RefCounted
 # 主選單
 class Menu:
 	const PLAY := "開始試玩"
+	const ART_CREDITS := "場景美術"
+	const BACK_TO_MENU := "返回"
 	const PAUSE := "暫停動態"
 	const RESUME := "播放動態"
 	const WINDOWED := "視窗模式 [{fullscreen}]"
@@ -31,13 +33,9 @@ class Creation:
 class Room:
 	const MIRROR := "[{interact}] 整理儀容"
 	const TALK := "[{interact}] 與%s交談"
-	const GATE := "大門"
-	const BEDROOM := "臥室"
-	const HALL := "走廊"
-	const DINING := "餐廳"
-	const CLASSROOM := "教室"
-	const OFFICE := "院長室"
-	const HOUSE := "孤兒院　"
+	const OPEN_DOOR := "[{interact}] 開門"
+	const CLOSE_DOOR := "[{interact}] 關門"
+	const LOCKED := "已上鎖"
 	const BEDSIDE := "{interact} 與%s交談　　{movement}／方向鍵／點地面下床"
 	const LEAVE := "[{interact}] 選擇武器"
 

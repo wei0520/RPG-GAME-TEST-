@@ -32,10 +32,12 @@ func advance(displacement: Vector2, delta: float) -> bool:
 	return landed
 
 
-func draw(canvas: CanvasItem, at: Vector2, ink: Color) -> void:
+func draw(canvas: CanvasItem, at: Vector2, ink: Color, light := Vector3.ZERO) -> void:
 	# 鏡射時保留左右腳的先後順序，原地轉身不重置步伐。
-	var mirror := -1.0 if facing.x < -.001 else 1.0
-	var direction := Vector2(absf(facing.x), facing.y)
+	var mirror := -1.0 if facing.x < -.001 and facing.y >= -.32 else 1.0
+	var direction := Vector2(facing.x * mirror, facing.y)
+	if mirror < 0:
+		light = Vector3(light.y, light.x, light.z)
 	canvas.draw_set_transform(at, 0.0, Vector2(mirror, 1))
-	Appearance.draw(canvas, direction, ink, cos(phase) * weight * mirror, sin(phase) * weight * mirror, weight)
+	Appearance.draw(canvas, direction, ink, cos(phase) * weight * mirror, sin(phase) * weight * mirror, light)
 	canvas.draw_set_transform(Vector2.ZERO)

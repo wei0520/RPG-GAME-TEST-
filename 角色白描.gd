@@ -8,7 +8,7 @@ const UNARMED := -1
 
 static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, facing := 1.0, fallen := false) -> void:
 	canvas.draw_set_transform(at, -PI / 2.0 if fallen else 0.0, Vector2(facing, 1.0))
-	Appearance.draw(canvas, Vector2(.61, .79), tint, 0.0, 0.0, 0.0, fallen)
+	Appearance.draw(canvas, Vector2(.61, .79), tint)
 	match weapon:
 		Encounter.Weapon.BOW:
 			canvas.draw_arc(Vector2(10, -1), 9.0, -1.32, 1.32, 20, tint, 1.35, true)

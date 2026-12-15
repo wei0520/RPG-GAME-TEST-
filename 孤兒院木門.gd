@@ -1,9 +1,8 @@
 extends Node2D
 
-# 以門檻的最短距離判斷靠近。單扇門朝同一側收進牆內。
-const OPEN_AT := 58.0
-const CLOSE_AT := 74.0
-const HOLD := .38
+const Arena = preload("res://戰場座標與路徑.gd")
+const House = preload("res://孤兒院.gd")
+const REACH := 24.0
 const OPEN_TIME := .21
 const SHUT_TIME := .36
 const DARK := Color("#101010")
@@ -11,18 +10,20 @@ const EDGE := Color("#777777")
 const STEEL := Color("#cacaca")
 
 var gap: Rect2
+var passage: Rect2
 var half_span: float
 var depth: float
 var amount := 0.0
 var locked: bool
-var _linger := 0.0
-var _opening := false
+var open_requested := false
 var _rattle := 0.0
 
 
 func _init(opening: Rect2, vertical: bool, entrance := false, sealed := false) -> void:
 	locked = sealed
 	gap = opening
+	# 側門的門框對齊鞋底。換算到角色中心，避免貼近上緣穿過門板。
+	passage = gap.grow_individual(0, House.TOE, 0, -House.HEEL) if vertical else gap
 	position = gap.get_center()
 	rotation = PI * .5 if vertical else 0.0
 	half_span = (gap.size.y if vertical else gap.size.x) * .5
@@ -52,22 +53,31 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-func update_distance(player: Vector2, delta: float) -> void:
-	if locked:
-		return
-	var closest := player.clamp(gap.position, gap.end)
-	var distance := player.distance_to(closest)
-	if distance <= OPEN_AT:
-		_opening = true
-		_linger = HOLD
-	elif distance >= CLOSE_AT:
-		_linger = maxf(0.0, _linger - delta)
-		if _linger <= 0:
-			_opening = false
+func in_reach(player: Vector2) -> bool:
+	return player.distance_to(player.clamp(gap.position, gap.end)) <= REACH
+
+
+func can_toggle(player: Vector2) -> bool:
+	# 門洞內保留通行空間，走到任一側才可關門。
+	if locked or not in_reach(player):
+		return false
+	return not open_requested or Arena.segment_clear(player, player, passage)
+
+
+func toggle(player: Vector2) -> void:
+	if can_toggle(player):
+		open_requested = not open_requested
+
+
+func blocks(from: Vector2, to: Vector2) -> bool:
+	if open_requested and amount >= 1.0:
+		return false
+	return not Arena.segment_clear(from, to, passage)
+
+
+func advance(delta: float) -> void:
 	var old := amount
-	amount = move_toward(amount, 1.0 if _opening else 0.0, delta / (OPEN_TIME if _opening else SHUT_TIME))
-	# 低幀率、急轉或折返時，鞋底抵達門檻前一定留好淨空。
-	amount = maxf(amount, 1.0 - smoothstep(22.0, OPEN_AT, distance))
+	amount = move_toward(amount, 1.0 if open_requested else 0.0, delta / (OPEN_TIME if open_requested else SHUT_TIME))
 	if amount != old:
 		queue_redraw()
 
@@ -124,6 +134,10 @@ func _leaf(right: float, h: float) -> void:
 		draw_circle(pull - Vector2(0,1.64), 1.46, STEEL, true, -1.0, true)
 	if locked:
 		# 門閂在試開時短暫晃動，門板本身始終關閉。
+		var padlock := Vector2(half_span - 10, -7)
+		draw_arc(padlock, 3, PI, TAU, 10, STEEL, 1.4)
+		draw_rect(Rect2(padlock - Vector2(4, 0), Vector2(8, 6)), STEEL)
+		draw_circle(padlock + Vector2(0, 2), 1.0, DARK)
 		var slide := sin(_rattle * 46) * _rattle * 4.0
 		var metal := EDGE.lerp(STEEL, _rattle * 2.0)
 		draw_rect(Rect2(half_span - 19 + slide, -12, 22, 5), DARK)

@@ -7,15 +7,10 @@ const Controls = preload("res://共用/操作輸入.gd")
 
 signal exit_requested
 
-enum Arrival { FLOOR, TALK, EXIT, MIRROR }
+enum Arrival { FLOOR, TALK, MIRROR }
 
 const Wing = preload("res://孤兒院房間.gd")
 const House = preload("res://孤兒院.gd")
-# 房間識別碼保留在地圖，顯示名稱可獨立調整。
-const ROOM_LABELS := {
-	House.BEDROOM: Copy.Room.BEDROOM, House.HALL: Copy.Room.HALL,
-	House.DINING: Copy.Room.DINING, House.CLASSROOM: Copy.Room.CLASSROOM, House.OFFICE: Copy.Room.OFFICE,
-}
 const Door = preload("res://孤兒院木門.gd")
 const LineArt = preload("res://角色白描.gd")
 const Gait = preload("res://主角步態.gd")
@@ -34,10 +29,11 @@ const TALK_ZOOM := 1.82
 const WALK_ZOOM := 1.45
 const BED := Rect2(HOME_ORIGIN + House.BED.position, House.BED.size)
 const BED_SEAT := BED.position + Vector2(34, 34)
-const BEDSIDE := BED.position + Vector2(98, 92)
+const BEDSIDE := Vector2(BED.end.x + 14, BED_SEAT.y)
+const MIRROR_REACH := 15.0
 const DOOR: Rect2 = House.OPENINGS[House.BEDROOM]
 const MIRROR := Rect2(HOME_ORIGIN + House.MIRROR.position, House.MIRROR.size)
-const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRROR.size.x * .5, House.WALL_BASE + 24)
+const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRROR.size.x * .5, House.WALL_BASE + 9)
 # 起點、床邊停靠點和對話稱呼均取自角色檔，碰撞與點擊區共用停靠點。
 static var VISIT: Dictionary = Triss.routine["序章清晨"]
 static var TRISS: Vector2 = HOME_ORIGIN + VISIT["停留"]
@@ -71,10 +67,8 @@ var _closed_doors: Array[Door] = []
 var _resident := Node2D.new()
 var _focus := HOME_CENTER
 var _reveal := -1.0
-var _where := House.BEDROOM
-var _heading := Label.new()
-var _heading_fade: Tween
 var _actor := Node2D.new()
+var _quilt := Node2D.new()
 var _dialogue := DialogueBox.new()
 var _sleep := SleepPrompt.new()
 var _grooming := preload("res://整理儀容.gd").new()
@@ -102,7 +96,8 @@ func _ready() -> void:
 	_cabin.add_child(_trim)
 	# 封閉臥室只在走廊牆面顯示。它們不在開門或尋路目的地清單裡。
 	for room: Rect2 in House.CLOSED_ROOMS:
-		var facade := Door.new(House.closed_door(room), false, false, true)
+		var south := room.position.y >= House.CROSS_HALL.end.y
+		var facade := Door.new(House.closed_door(room), false, south, true)
 		facade.name = "臥室門" + str(_closed_doors.size() + 1)
 		_trim.add_child(facade)
 		_closed_doors.append(facade)
@@ -126,15 +121,10 @@ func _ready() -> void:
 	_actor.name = "Traveler"
 	_actor.draw.connect(_draw_traveler)
 	_cabin.add_child(_actor)
-	_heading.theme_type_variation = &"JourneyHeading"
-	_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_heading.add_theme_font_size_override("font_size", 21)
-	_heading.add_theme_color_override("font_color", Ui.ROOM_LIGHT)
-	_heading.add_theme_constant_override("outline_size", 6)
-	_heading.add_theme_color_override("font_outline_color", Color("#0a0a0a"))
-	_heading.position = Vector2(29, 22)
-	_heading.hide()
-	add_child(_heading)
+	_quilt.position = HOME_ORIGIN
+	_quilt.material = _rooms[House.BEDROOM].material
+	_quilt.draw.connect(Wing.draw_quilt.bind(_quilt))
+	_cabin.add_child(_quilt)
 	_dialogue.name = "Dialogue"
 	_dialogue.closed.connect(_resume_exploration)
 	_dialogue.expression_changed.connect(_triss_motion.change.bind(_resident))
@@ -233,7 +223,7 @@ func _step_off_bed(progress: float) -> void:
 		_play_step(-16)
 	_dismount = progress
 	# 雙腳越過床沿，落地後再交由實際走位驅動。
-	_gait.facing = Vector2.RIGHT.rotated(.68 + .55 * sin(PI * progress))
+	_gait.facing = Vector2.RIGHT.rotated(.32 * sin(PI * progress))
 	_gait.weight = sin(PI * progress)
 	_gait.phase = PI * (progress + .1)
 	if progress >= 1.0:
@@ -250,7 +240,6 @@ func _speak(event: String) -> void:
 	_waypoints.clear()
 	_arrival = Arrival.FLOOR
 	_camera_lead = Vector2.ZERO
-	_heading.hide()
 	_gait.rest(TRISS - _player)
 	set_active(false)
 	_frame_conversation(true)
@@ -323,26 +312,6 @@ func _track_player(delta: float, displacement: Vector2) -> void:
 		_place_camera(_shot)
 
 
-func _update_location() -> void:
-	var next := House.location(_player)
-	if _where == next:
-		return
-	var same_hall := House.is_corridor(_where) and House.is_corridor(next)
-	_where = next
-	if same_hall:
-		return
-	_heading.text = Copy.Room.HOUSE + str(ROOM_LABELS.get(House.HALL if House.is_corridor(next) else next, next))
-	_heading.show()
-	if _heading_fade and _heading_fade.is_valid():
-		_heading_fade.kill()
-	_heading.modulate.a = 0
-	_heading_fade = create_tween()
-	_heading_fade.tween_property(_heading, "modulate:a", 1.0, .23)
-	_heading_fade.tween_interval(1.6)
-	_heading_fade.tween_property(_heading, "modulate:a", 0.0, .65)
-	_heading_fade.tween_callback(_heading.hide)
-
-
 func _fit_room() -> void:
 	_place_camera(_shot)
 	queue_redraw()
@@ -361,8 +330,9 @@ func _gui_input(event: InputEvent) -> void:
 	if _seated and not House.HOME.has_point(point) and not _door_hit(House.BEDROOM, point):
 		return
 	for door in _closed_doors:
-		if door.gap.grow(4.0).has_point(point) or _plaque(door.gap, true).has_point(point):
-			door.rattle()
+		if door.gap.grow(4.0).has_point(point):
+			if door.in_reach(_player):
+				door.rattle()
 			accept_event()
 			return
 	var arrival := Arrival.FLOOR
@@ -381,7 +351,6 @@ func _gui_input(event: InputEvent) -> void:
 		arrival = Arrival.MIRROR
 		point = MIRROR_STEP
 	elif House.GATE.grow_individual(10,0,10,0).has_point(point):
-		arrival = Arrival.EXIT
 		point = House.GATE_STEP
 	elif BED.has_point(point):
 		point.y = maxf(point.y, HOME_ORIGIN.y + House.WALL_BASE - House.HEEL)
@@ -417,22 +386,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_leave_house()
 	else:
 		for door in _closed_doors:
-			if door.gap.grow_individual(16, 0, 16, 46).has_point(_player):
+			if door.in_reach(_player):
 				door.rattle()
 				get_viewport().set_input_as_handled()
 				return
 		for section: String in House.OPENINGS:
-			var opening: Rect2 = House.OPENINGS[section]
-			if opening.grow(46.0).has_point(_player):
+			var door := _doors[section]
+			if door.can_toggle(_player):
+				door.toggle(_player)
 				get_viewport().set_input_as_handled()
-				_waypoints = _path_to(House.crossing(section, _player))
+				_waypoints.clear()
 				_arrival = Arrival.FLOOR
 				_actor.queue_redraw()
 				break
 
 
 func _near_gate() -> bool:
-	return House.GATE.grow_individual(10, 53, 10, 0).has_point(_player)
+	return _doors["大門"].in_reach(_player)
 
 
 func _direction() -> Vector2:
@@ -458,20 +428,23 @@ func _process(delta: float) -> void:
 		_walk(direction.normalized() * distance)
 	elif not _waypoints.is_empty():
 		var next := _waypoints[0]
-		_player = _player.move_toward(next, distance)
-		if _player == next:
+		var target := _player.move_toward(next, distance)
+		var barrier := _blocking_door(_player, target)
+		if barrier == null:
+			_player = target
+		elif not barrier.open_requested:
+			_waypoints.clear()
+			_arrival = Arrival.FLOOR
+			_actor.queue_redraw()
+		if not _waypoints.is_empty() and _player == next:
 			_waypoints.remove_at(0)
 			_actor.queue_redraw()
-			if _waypoints.is_empty():
-				match _arrival:
-					Arrival.TALK:
-						_chat_again()
-						return
-					Arrival.EXIT:
-						_leave_house()
-						return
+			if _waypoints.is_empty() and _arrival == Arrival.TALK:
+				_chat_again()
+				return
+
 	for section in _doors:
-		_doors[section].update_distance(_player, delta)
+		_doors[section].advance(delta)
 	var displacement := _player - previous
 	var was_moving := _gait.weight > 0.0
 	if _gait.advance(displacement, delta):
@@ -486,7 +459,6 @@ func _process(delta: float) -> void:
 		for section in _rooms:
 			_rooms[section].finish.set_shader_parameter("traveler_position", _player)
 		# 只在跨入邊界時詢問。保留滑鼠路徑，答完後可繼續穿過床。
-		_update_location()
 		if BED.has_point(_player) and not BED.has_point(previous):
 			_gait.rest(_gait.facing)
 			_camera_lead = Vector2.ZERO
@@ -503,7 +475,7 @@ func _process(delta: float) -> void:
 
 
 func _near_mirror() -> bool:
-	return not _seated and absf(_player.x - MIRROR_STEP.x) < 30 and absf(_player.y - MIRROR_STEP.y) < 39
+	return not _seated and _player.distance_squared_to(MIRROR_STEP) <= MIRROR_REACH * MIRROR_REACH
 
 
 func _open_mirror() -> void:
@@ -521,7 +493,7 @@ func _on_mirror_closed() -> void:
 
 
 func _near_triss() -> bool:
-	if _near_mirror():
+	if _near_mirror() or _doors[House.BEDROOM].in_reach(_player):
 		return false
 	return _player.distance_squared_to(TRISS) <= TRISS_REACH * TRISS_REACH
 
@@ -558,23 +530,40 @@ func _slide_axis(to: Vector2) -> void:
 
 
 func _clear_walk(from: Vector2, to: Vector2) -> bool:
-	return _house.clear_path(from, to)
+	return _house.clear_path(from, to) and _blocking_door(from, to) == null
+
+
+func _blocking_door(from: Vector2, to: Vector2) -> Door:
+	for section: String in House.OPENINGS:
+		var door := _doors[section]
+		if door.blocks(from, to):
+			return door
+	return null
 
 
 func _path_to(point: Vector2) -> PackedVector2Array:
 	return _house.route(BEDSIDE if _seated else _player, point)
 
 
-func _window_light(at: Vector2) -> float:
-	var plan: Dictionary = House.PLANS[House.location(at)]
-	var local: Vector2 = at - plan.area.position
+func _window_light(at: Vector2, offset := Vector2.ZERO) -> float:
+	var section := House.location(at)
+	var plan: Dictionary = House.PLANS[section]
+	var local: Vector2 = at - plan.area.position + offset
+	var edge := minf(local.x, plan.area.size.x - local.x)
+	if section == House.BEDROOM:
+		var foot := local + Vector2(0, 16)
+		if House.BED.has_point(foot):
+			return 0.0
+		for bed: Rect2 in House.OTHER_BEDS:
+			if bed.has_point(foot):
+				return 0.0
 	var depth := local.y + 16 - House.WALL_BASE
 	var across := absf(local.x - plan.window.get_center().x + depth * .68)
 	var width := 38.0 + depth * .14
 	var spread := 4.0 + depth * .05
 	var beam := 1.0 - smoothstep(width - spread, width + spread, across)
 	var panes := smoothstep(1, spread, across) * smoothstep(1.5, spread, absf(depth - 110))
-	return beam * smoothstep(40, 54, depth) * (1.0 - smoothstep(165, 192, depth)) * lerpf(.19, 1.0, panes)
+	return smoothstep(0.0, 31.0, edge) * beam * smoothstep(40, 54, depth) * (1.0 - smoothstep(165, 192, depth)) * lerpf(.19, 1.0, panes)
 
 
 func _draw_alarm() -> void:
@@ -600,17 +589,25 @@ func _draw_traveler() -> void:
 		_draw_interaction_hints()
 	var at := _player
 	if _dismount < 1.0:
-		at = BED_SEAT.bezier_interpolate(BED_SEAT + Vector2(47, -7), BEDSIDE + Vector2(-32, 3), BEDSIDE, _dismount)
+		at = BED_SEAT.bezier_interpolate(BED_SEAT + Vector2(16, -6), BEDSIDE + Vector2(-15, -4), BEDSIDE, _dismount)
 		at.y += _wake_offset
 	_actor.draw_set_transform(at + Vector2(0, 16), 0.0, Vector2(1, .29))
 	_actor.draw_circle(Vector2.ZERO, 12.0, Color(Color.BLACK, .69 * _dismount), true, -1.0, true)
-	var ink := Color("#dedede").lerp(Color.WHITE, _window_light(at))
+	# 在兩肩與鞋底分別取樣，穿過窗格時光線逐側掃過身體。
+	var sun := Vector3(_window_light(at, Vector2(-9, 0)), _window_light(at, Vector2(9, 0)), _window_light(at))
+	var strength := maxf(sun.z, (sun.x + sun.y) * .5) * _dismount
+	if strength > .01:
+		_actor.draw_set_transform(at + Vector2(0, 16), 0.0)
+		for i in 8:
+			var along := float(i) / 7.0
+			var center := Vector2(-.68, 1.0) * (4.0 + 24.0 * along)
+			_actor.draw_circle(center, 5.5 + 2.0 * along, Color(Color.BLACK, .14 * strength * (1.0 - .65 * along)), true, -1, true)
+	var ink := Color("#dedede")
 	if _dismount == 0.0:
 		LineArt.traveler(_actor, at, LineArt.UNARMED, ink)
 	else:
-		_gait.draw(_actor, at, ink)
-	if _dismount < 1.0 and at.x < BED.end.x + 12:
-		Wing.draw_quilt(_actor, HOME_ORIGIN)
+		_gait.draw(_actor, at, ink, sun)
+	_quilt.visible = _dismount < 1.0 and at.x < BED.end.x + 12
 
 
 func _draw_interaction_hints() -> void:
@@ -630,52 +627,30 @@ func _draw_interaction_hints() -> void:
 		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(110, 21)), Color(0, 0, 0, .66))
 		_actor.draw_string(font, caption, Controls.hint(Copy.Room.TALK) % TRISS_NAME,
 			HORIZONTAL_ALIGNMENT_CENTER, 110, 15, Color("#dedede"))
-	var face := get_theme_font("font", "JourneyHeading")
-	for section: String in House.OPENINGS:
-		var opening: Rect2 = House.OPENINGS[section]
-		var distance := opening.get_center().distance_to(_player)
-		var nearby := 1.0 - smoothstep(247, 345, distance)
-		if _where == section:
-			nearby = 1.0
-		if nearby > .01:
-			var sign := _sign_rect(section)
-			var label: String = House.HALL if _where == section else section
-			_draw_plaque(_actor, sign, label, nearby)
-	var exit_text := Controls.hint(Copy.Room.LEAVE) if _near_gate() else Copy.Room.GATE
-	_actor.draw_string(face, House.GATE.position + Vector2(House.GATE.size.x * .5 - 70, 61), exit_text,
-		HORIZONTAL_ALIGNMENT_CENTER, 140, 14, Ui.ROOM_LIGHT)
+	var prompt := ""
+	if _near_gate():
+		prompt = Controls.hint(Copy.Room.LEAVE)
+	else:
+		for door in _closed_doors:
+			if door.in_reach(_player):
+				prompt = Copy.Room.LOCKED
+				break
+		for section: String in House.OPENINGS:
+			var door := _doors[section]
+			if door.can_toggle(_player):
+				prompt = Controls.hint(Copy.Room.CLOSE_DOOR if door.open_requested else Copy.Room.OPEN_DOOR)
+				break
+	if not prompt.is_empty():
+		var anchor := _player - Vector2(57, 52)
+		_actor.draw_rect(Rect2(anchor, Vector2(114, 22)), Color(0, 0, 0, .78))
+		_actor.draw_string(font, anchor + Vector2(0, 16), prompt, HORIZONTAL_ALIGNMENT_CENTER, 114, 15, Color.WHITE)
 
 
 func _door_hit(section: String, point: Vector2) -> bool:
 	# 縮小可見門板後，保留原來的滑鼠點擊範圍。
 	var gap: Rect2 = House.OPENINGS[section]
 	var target := gap.grow_individual(14,4,14,4) if section == House.CLASSROOM else gap.grow_individual(4,14,4,14)
-	return target.has_point(point) or _sign_rect(section).grow(4).has_point(point)
-
-
-func _sign_rect(section: String) -> Rect2:
-	return _plaque(House.OPENINGS[section], section == House.CLASSROOM)
-
-
-func _plaque(gap: Rect2, horizontal: bool) -> Rect2:
-	var y := gap.position.y + 28 if horizontal else gap.position.y - 28
-	return Rect2(gap.get_center().x - 24, y, 48, 19)
-
-
-func _draw_plaque(layer: CanvasItem, sign: Rect2, title: String, opacity: float, locked := false) -> void:
-	var face := get_theme_font("font", "JourneyHeading")
-	var p := sign.position
-	layer.draw_rect(sign, Color(Color("#131313"), opacity * .95))
-	layer.draw_rect(sign, Color(Color("#555555"), opacity), false, .8)
-	layer.draw_line(p + Vector2(1,1), p + Vector2(47,1), Color(Ui.ROOM_LIGHT, opacity * .28), .72)
-	var fg := Color(Ui.ROOM_LIGHT, opacity)
-	if locked:
-		var lock := p + Vector2(38.5, 9)
-		layer.draw_arc(lock, 2.3, PI, TAU, 10, fg, 1.1, true)
-		layer.draw_rect(Rect2(lock - Vector2(3.3,0), Vector2(6.6,5)), fg)
-		layer.draw_circle(lock + Vector2(0,2.1), .92, Color(0,0,0,opacity))
-	layer.draw_string(face, p + Vector2(0, 14.4), title, HORIZONTAL_ALIGNMENT_CENTER,
-		34 if locked else 48, 13, fg)
+	return target.has_point(point)
 
 
 func _draw_thresholds() -> void:
@@ -694,8 +669,6 @@ func _draw_thresholds() -> void:
 			for edge: float in [rect.position.x, rect.end.x]:
 				_trim.draw_rect(Rect2(edge - 6, rect.position.y, 12, rect.size.y), Color("#101010"))
 				_trim.draw_line(Vector2(edge, rect.position.y), Vector2(edge, rect.end.y), Color("#494949"), 1.3)
-	for door in _closed_doors:
-		_draw_plaque(_trim, _plaque(door.gap, true), House.BEDROOM, .86, true)
 	var gate := House.GATE
 	for i in 3:
 		var tread := Rect2(gate.position + Vector2(2 - i * 2, 14 + i * 12), Vector2(gate.size.x - 4 + 4 * i, 12))

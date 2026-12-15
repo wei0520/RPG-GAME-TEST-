@@ -28,6 +28,7 @@ var _start_button: Button
 var _start_flash: Panel
 var _motion_toggle: Button
 var _fullscreen_toggle: Button
+var _art_credits: Button
 var _animation_enabled := true
 var _settle := 0.0
 var _wildlife := Wildlife.new()
@@ -102,9 +103,28 @@ func _ready() -> void:
 	_fullscreen_toggle = _footer_button("FullscreenToggle", -296.0, -143.0)
 	set_fullscreen_label(get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN])
 	_fullscreen_toggle.pressed.connect(func(): fullscreen_requested.emit())
+	_art_credits = _footer_button("ArtCredits", -411.0, -306.0)
+	_art_credits.text = Copy.Menu.ART_CREDITS
+	_art_credits.pressed.connect(_show_art_credits)
 	_start_button.grab_focus()
 	resized.connect(_layout_layers)
 	_layout_layers()
+
+
+func _show_art_credits() -> void:
+	var credits := AcceptDialog.new()
+	credits.title = Copy.Menu.ART_CREDITS
+	credits.ok_button_text = Copy.Menu.BACK_TO_MENU
+	credits.exclusive = true
+	var body := RichTextLabel.new()
+	body.text = FileAccess.get_file_as_string("res://素材/序章/房間紙紋授權.txt")
+	body.selection_enabled = true
+	body.add_theme_font_size_override("normal_font_size", 16)
+	credits.add_child(body)
+	add_child(credits)
+	credits.confirmed.connect(credits.queue_free)
+	credits.canceled.connect(credits.queue_free)
+	credits.popup_centered_clamped(Vector2i(720, 500), .9)
 
 
 func _footer_button(id: String, left: float, right: float) -> Button:
@@ -139,6 +159,7 @@ func _confirm_start() -> void:
 	_start_button.disabled = true
 	_motion_toggle.disabled = true
 	_fullscreen_toggle.disabled = true
+	_art_credits.disabled = true
 	var settle := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	settle.tween_method(_set_settle, 0.0, 1.0, 0.64)
 	settle.tween_property(_motion_toggle, "modulate:a", 0.0, 0.36)

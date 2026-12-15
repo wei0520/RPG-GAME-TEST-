@@ -30,16 +30,16 @@ func _ready() -> void:
 func reflect_player(at: Vector2, pose: Gait) -> void:
 	var dx := at.x - FRAME.get_center().x
 	var depth := at.y - House.WALL_BASE
-	if absf(dx) >= 50.0 or depth >= 108.0:
+	if absf(dx) >= 34.0 or depth >= 60.0:
 		reflection.hide()
 		return
-	var far := smoothstep(0.0, 108.0, depth)
+	var far := smoothstep(0.0, 60.0, depth)
 	var facing := Vector2(pose.facing.x, -pose.facing.y)
 	var changed := not reflection.visible or _pose.phase != pose.phase or _pose.weight != pose.weight or _pose.facing != facing
 	reflection.show()
 	reflection.position = Vector2(GLASS.size.x * .5 + dx * .72, 46.0 - 21.0 * far)
 	reflection.scale = Vector2.ONE * lerpf(1.08, .72, far)
-	reflection.modulate.a = .8 * (1.0 - far) * (1.0 - smoothstep(35.0, 50.0, absf(dx)))
+	reflection.modulate.a = .8 * (1.0 - far) * (1.0 - smoothstep(19.0, 34.0, absf(dx)))
 	if changed:
 		_pose.facing = facing
 		_pose.phase = pose.phase

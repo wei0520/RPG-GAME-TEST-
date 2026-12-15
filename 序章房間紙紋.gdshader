@@ -4,6 +4,8 @@ render_mode unshaded;
 uniform sampler2D paper_texture : filter_linear, repeat_disable;
 uniform sampler2D wood_texture : filter_linear_mipmap, repeat_enable;
 uniform vec2 room_size;
+uniform int cover_count = 0;
+uniform vec4 covers[8];
 uniform vec2 hall_edges;
 uniform vec2 entry_center;
 uniform vec2 window_sill;
@@ -86,6 +88,10 @@ void fragment() {
 	vec2 halo_offset = (p - window_sill + vec2(0., 53.)) / vec2(106.0, 74.0);
 	float halo = exp(-dot(halo_offset, halo_offset));
 	float spill = exp(-abs(across) * .013 - abs(depth) * .005) * boards;
+	for (int i = 0; i < cover_count; i++) {
+		vec2 margin = min(p - covers[i].xy, covers[i].zw - p);
+		wood *= 1.0 - smoothstep(-1.0, 1.0, min(margin.x, margin.y));
+	}
 	float tone = wood * wood_strength * (.36 + .43 * sun + .14 * spill) * boards + grain;
 	float lift = max(tone, 0.0) + .12 * sun + .058 * halo + .06 * spill + .16 * dust;
 

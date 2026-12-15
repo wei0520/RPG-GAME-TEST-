@@ -29,12 +29,32 @@ func _run() -> void:
 	var world := room._cabin
 	var wings := room._rooms.duplicate()
 	_check_edges_and_doors()
+	_check(room._window_light(Vector2(1050, 565)) > .9, "走廊右窗格照到人物")
+	_check(room._window_light(Vector2(1110, 565)) < .01, "離開光束後不再受光")
+	_check(room._window_light(Room.BED_SEAT) == 0, "床面遮住地面投影")
 	_click(Room.DOOR.get_center())
-	_check(not room._seated and room._arrival == Room.Arrival.FLOOR, "點臥室門口會起身走進內廊")
+	_check(not room._seated and room._arrival == Room.Arrival.FLOOR, "點臥室門口會起身")
 	room._step_off_bed(1.0)
+	_check(room._player.y == Room.BED_SEAT.y and room._player.x > Room.BED.end.x, "從座位側邊落地")
+	_check(room._clear_walk(room._player, room._player), "落腳點和崔絲留有空間")
 	var initial := world.position
 	_walk_route()
-	_check(room._where == House.NORTH and room._active, "穿過臥室門口不會停住")
+	_check(House.location(room._player) == House.BEDROOM and room._doors[House.BEDROOM].amount == 0, "點門停在門內")
+	for i in 20:
+		room._walk(Vector2.RIGHT * 4.0)
+	_check(House.location(room._player) == House.BEDROOM, "鍵盤也不能穿過關門")
+	var doorstep := room._player
+	_press_e()
+	_wait_for_door()
+	_check(room._player == doorstep and room._waypoints.is_empty(), "開門後原地等待")
+	_press_e()
+	_wait_for_door()
+	_check(room._player == doorstep and room._doors[House.BEDROOM].amount == 0, "原地手動關門")
+	_press_e()
+	_wait_for_door()
+	_click(Room.DOOR.get_center())
+	_walk_route()
+	_check(House.location(room._player) == House.NORTH and room._active, "穿過臥室門口不會停住")
 	_check(room._doors[House.BEDROOM].amount == 1.0, "穿過臥室門板順利打開")
 	_check(world.position.x < initial.x - 200, "鏡頭向東跟隨")
 	_check(room._camera_lead.x > 0 and room._gait.weight > 0, "行進時鏡頭稍微往前帶")
@@ -53,14 +73,14 @@ func _run() -> void:
 		var direction: Vector2 = House.ENTRY_DIRECTION[section]
 		var start := House.crossing(section, gap.get_center() + direction * 90)
 		var stop := House.crossing(section, gap.get_center() - direction * 90)
-		_check(room._clear_walk(start, stop), section + "門洞雙向可通行")
+		_check(room._house.clear_path(start, stop), section + "門洞沒有靜態障礙")
 	for section: String in House.PLANS:
 		var plan: Dictionary = House.PLANS[section]
 		for fixture: Array in plan.fixtures:
 			var center: Vector2 = plan.area.position + fixture[1].get_center()
 			_check(room._path_to(center).is_empty(), section + "不穿桌椅")
 	_walk_to(Vector2(626, 581), House.NORTH)
-	_check(room._doors[House.BEDROOM].amount == 0, "離開後臥室門自動關閉")
+	_check(room._doors[House.BEDROOM].amount == 1, "走遠後臥室門仍然開著")
 	_check(world.position.y < initial.y - 400, "鏡頭向南跟隨")
 	# 直接點下一個房間的地面。路線必須經門洞，不依靠換房事件。
 	_walk_to(Vector2(28, 620), House.DINING)
@@ -75,9 +95,9 @@ func _run() -> void:
 	_check(room._cabin.transform * room._player != room._player, "點地路徑使用移動後的座標")
 	_check_closed_bedrooms()
 	_walk_to(Vector2(626, 235), House.NORTH)
-	_click(room._sign_rect(House.BEDROOM).get_center())
+	_click(Room.DOOR.get_center())
 	_walk_route()
-	_check(room._where == House.BEDROOM and not room._seated and not room._dialogue.visible, "回臥室不重播驚醒")
+	_check(House.location(room._player) == House.BEDROOM and not room._seated and not room._dialogue.visible, "回臥室不重播驚醒")
 	_check_beds_and_mirror()
 	_click(Room.TRISS)
 	_walk_route()
@@ -99,6 +119,11 @@ func _check_beds_and_mirror() -> void:
 	_check(House.OTHER_BEDS.size() == 2, "主角床以外再放兩張床")
 	for bed: Rect2 in House.OTHER_BEDS:
 		_check(room._path_to(Room.HOME_ORIGIN + bed.get_center()).is_empty(), "其他床不會進入睡覺選項")
+	_walk_to(Room.MIRROR_STEP + Vector2(0, 16), House.BEDROOM)
+	_check(not room._near_mirror(), "離鏡子 16 像素不顯示提示")
+	_walk_to(Room.MIRROR_STEP + Vector2(0, 15), House.BEDROOM)
+	_check(room._near_mirror(), "距離 15 像素可操作鏡子")
+	_walk_to(Room.BEDSIDE, House.BEDROOM)
 	var mirror := room._rooms[House.BEDROOM].mirror
 	_click(Room.MIRROR.get_center())
 	_walk_route()
@@ -139,7 +164,9 @@ func _check_closed_bedrooms() -> void:
 		var door: Room.Door = room._closed_doors[index]
 		for plan: Dictionary in House.PLANS.values():
 			_check(not area.intersects(plan.area), "封閉房間沒有任何室內圖層")
-		_walk_to(Vector2(door.position.x, door.gap.end.y + 19), House.HALL)
+		var south := area.position.y >= House.CROSS_HALL.end.y
+		var approach_y := door.gap.position.y - 22 if south else door.gap.end.y + 19
+		_walk_to(Vector2(door.position.x, approach_y), House.HALL)
 		_check(room._path_to(area.get_center()).is_empty(), "不能尋路到封閉臥室")
 		_click(door.position)
 		_check(door._rattle > 0, "點上鎖臥室有門閂回饋")
@@ -149,9 +176,9 @@ func _check_closed_bedrooms() -> void:
 		_check(door._rattle > 0, "上鎖臥室門前按 E 有回饋")
 		_check(room._waypoints.is_empty() and room._active, "點門或按 E 不能穿入，也不會誤入院長室")
 		for i in 18:
-			room._walk(Vector2.UP * 4.4)
-			door.update_distance(room._player, .025)
-		_check(room._player.y >= door.gap.end.y - House.HEEL - .1, "鍵盤不能穿過門面")
+			room._walk((Vector2.DOWN if south else Vector2.UP) * 4.4)
+			door.advance(.025)
+		_check(House.location(room._player) == House.HALL and room._house.walkable.has_point(room._player), "鍵盤不能穿過門面")
 		_check(door.locked and door.amount == 0.0, "貼著門仍維持關閉")
 
 
@@ -160,6 +187,10 @@ func _check_narrow_passages() -> void:
 	for section: String in House.OPENINGS:
 		var gap: Rect2 = House.OPENINGS[section]
 		_check(not room._path_to(gap.get_center()).is_empty(), section + "下床後可尋路至可見門心")
+		var door := room._doors[section]
+		var approach := gap.position - Vector2(8, 0)
+		door.toggle(approach)
+		door.advance(1.0)
 		var center := House.passage_center(section)
 		var extent := 95.0 if section == House.CLASSROOM else 36.0
 		for side: float in [-1.0, 1.0]:
@@ -179,6 +210,8 @@ func _check_narrow_passages() -> void:
 				for i in 17:
 					room._walk(axis * 4.0 + axis.orthogonal() * 1.4)
 				_check((room._player - center).dot(axis) > 32, section + "斜走通過側門")
+		door.toggle(approach)
+		door.advance(2.0)
 	room._player = saved
 
 
@@ -200,24 +233,21 @@ func _check_edges_and_doors() -> void:
 		var axis: Vector2 = House.ENTRY_DIRECTION[section]
 		for side: float in [-1, 1]:
 			_check(door.amount == 0.0, section + "門平常關閉")
-			for n in range(168, -1, -8):
-				door.update_distance(gap.get_center() + axis * side * n, 8.0 / Room.MOVE_SPEED)
-			_check(door.amount == 1.0, section + "雙向靠近都能打開")
-			door.update_distance(gap.get_center(), 2.0)
-			_check(door.amount == 1.0, section + "停在門檻不夾人")
-			var away := gap.get_center() - axis * side * 180
-			door.update_distance(away, .2)
-			_check(door.amount == 1.0, section + "離開有緩衝時間")
-			door.update_distance(away, 1.0)
-			_check(door.amount == 0.0, section + "走遠關門")
-			# 快要關門時轉身折返，不等關完就能再次進去。
-			door.update_distance(gap.get_center(), .02)
-			door.update_distance(away, .35)
-			door.update_distance(away, .19)
-			_check(door.amount > 0.0 and door.amount < 1.0, section + "門板關到一半")
-			door.update_distance(gap.get_center() + axis * side * 17.0, .02)
-			_check(door.amount == 1.0, section + "折返時門口不會卡住")
-			door.update_distance(away, 1.0)
+			var edge := gap.get_center() + axis * side * absf(gap.size.dot(axis)) * .5
+			var nearby := edge + axis * side * 24.0
+			door.toggle(edge + axis * side * 25.0)
+			door.advance(1.0)
+			_check(door.amount == 0.0, section + "距離 25 像素不能開門")
+			door.toggle(nearby)
+			door.advance(1.0)
+			_check(door.amount == 1.0, section + "距離 24 像素可以開門")
+			door.toggle(gap.get_center())
+			door.advance(10.0)
+			_check(door.amount == 1.0, section + "站在門洞內不會被夾住")
+			door.toggle(nearby)
+			_check(door.blocks(nearby, gap.get_center()), section + "開始關閉便停止通行")
+			door.advance(1.0)
+			_check(door.amount == 0.0, section + "按第二次才關閉")
 	_check(room._doors.has("大門"), "大門有門板")
 	for section: String in House.PLANS:
 		var plan: Dictionary = House.PLANS[section]
@@ -251,10 +281,21 @@ func _check_gait() -> void:
 		_check(gait.facing.x < 0 and gait.facing.y < 0, "轉向經過斜側身")
 
 
+func _wait_for_door() -> void:
+	for frame in 20:
+		room._process(.025)
+
+
 func _walk_to(point: Vector2, expected: String) -> void:
-	_click(point)
-	_walk_route()
-	_check(room._player.distance_to(point) < .1 and room._where == expected, "抵達" + expected + str(point))
+	crossed.clear()
+	for attempt in 3:
+		_click(point)
+		_walk_route()
+		if room._player.distance_to(point) < .1:
+			break
+		_press_e()
+		_wait_for_door()
+	_check(room._player.distance_to(point) < .1 and House.location(room._player) == expected, "抵達" + expected + str(point))
 
 
 func _click(point: Vector2) -> void:
@@ -273,15 +314,14 @@ func _press_e() -> void:
 
 
 func _walk_route() -> void:
-	crossed.clear()
 	for i in 600:
 		if room._waypoints.is_empty() or not room._active:
 			break
 		var from := room._player
 		var before := room._cabin.position
 		room._process(.025)
-		if not crossed.has(room._where):
-			crossed.append(room._where)
+		if not crossed.has(House.location(room._player)):
+			crossed.append(House.location(room._player))
 		_check(room._clear_walk(from, room._player), "路徑不穿牆")
 		for section: String in House.OPENINGS:
 			var threshold: Rect2 = House.OPENINGS[section]

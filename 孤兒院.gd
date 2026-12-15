@@ -30,8 +30,8 @@ const GATE_STEP := Vector2(GATE.position.x + DOOR_WIDTH * .5, 640)
 
 # 不開放的兩間臥室只畫走廊一側的門面，不建立房內圖層或尋路入口。
 const CLOSED_ROOMS := [
-	Rect2(SCHOOL.end.x, 0, 112, CROSS_HALL.position.y),
-	Rect2(SCHOOL.end.x + 112, 0, STUDY.position.x - SCHOOL.end.x - 112, CROSS_HALL.position.y)
+	Rect2(SCHOOL.end.x, 0, STUDY.position.x - SCHOOL.end.x, CROSS_HALL.position.y),
+	Rect2(1040, CROSS_HALL.end.y, 200, 300)
 ]
 
 # 同一張平面圖。房間原點、門洞及大門使用世界座標。家具和窗戶的位置相對於各室原點。
@@ -137,7 +137,10 @@ func _block(body: Rect2) -> void:
 
 
 static func closed_door(room: Rect2) -> Rect2:
-	return Rect2(room.get_center().x - DOOR_WIDTH * .5, room.end.y, DOOR_WIDTH, WALL_BASE)
+	var x := room.get_center().x - DOOR_WIDTH * .5
+	if room.position.y >= CROSS_HALL.end.y:
+		return Rect2(x, CROSS_HALL.end.y - 22, DOOR_WIDTH, 30)
+	return Rect2(x, room.end.y, DOOR_WIDTH, WALL_BASE)
 
 
 static func location(at: Vector2) -> String:

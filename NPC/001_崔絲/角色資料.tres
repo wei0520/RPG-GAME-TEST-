@@ -56,6 +56,6 @@ portraits = {
 }
 portrait_motion = ExtResource("5_motion")
 routine = {
-"序章清晨": {"場景": "孤兒院房間", "起點": Vector2(385, 217), "停留": Vector2(310, 162)}
+"序章清晨": {"場景": "孤兒院房間", "起點": Vector2(385, 217), "停留": Vector2(322, 156)}
 }
 dialogue_file = "res://NPC/001_崔絲/序章.json"

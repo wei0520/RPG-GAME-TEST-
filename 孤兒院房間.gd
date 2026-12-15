@@ -6,7 +6,23 @@ const PaperTexture = preload("res://素材/序章/房間紙紋.jpg")
 const FloorTexture = preload("res://素材/序章/房間舊木地板.jpg")
 const Valley = preload("res://素材/河谷遠景.png")
 const Curtain = preload("res://序章窗簾.gdshader")
+const FurnishingInk = preload("res://孤兒院陳設.gdshader")
+const BEDS = preload("res://素材/孤兒院/單人床.png")
+const CABINET = preload("res://素材/孤兒院/櫥櫃.png")
+const PLANTS = preload("res://素材/孤兒院/盆栽.png")
+const OAK = preload("res://素材/孤兒院/拼板木桌.png")
+const CLOCK = preload("res://素材/孤兒院/擺鐘.png")
+const PANELING = preload("res://素材/孤兒院/牆裙.png")
+const PAINTINGS = preload("res://素材/孤兒院/風景畫.png")
+const DISHES = preload("res://素材/孤兒院/餐具.png")
+const KITCHEN = preload("res://素材/孤兒院/餐房用品.png")
+const PAPERS = preload("res://素材/孤兒院/書信.png")
+const LAMPS = preload("res://素材/孤兒院/桌燈.png")
+const DESK = preload("res://素材/孤兒院/辦公桌.png")
+const CHAIR = preload("res://素材/孤兒院/辦公椅.png")
+const RUG = preload("res://素材/孤兒院/藤紋織毯.png")
 const BED := House.BED
+const OFFICE_RUG := Rect2(78, 141, 242, 135)
 const Mirror = preload("res://寢室鏡子.gd")
 const WALL_BASE := House.WALL_BASE
 const INK := Color("#0b0b0b")
@@ -26,6 +42,9 @@ func _init(section: String) -> void:
 
 
 func _ready() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader = FurnishingInk
+	material = ink
 	var window: Rect2 = plan.window
 	if place == House.BEDROOM:
 		for side: float in [1.0, -1.0]:
@@ -47,6 +66,16 @@ func _ready() -> void:
 	finish.shader = RoomPaper
 	finish.set_shader_parameter("paper_texture", PaperTexture)
 	finish.set_shader_parameter("wood_texture", FloorTexture)
+	# 紙紋和窗光仍保留在家具表面，地板紋理只出現在空地。
+	var covers: Array[Vector4] = []
+	for fixture: Array in plan.fixtures:
+		var bounds: Rect2 = fixture[1]
+		covers.append(Vector4(bounds.position.x, bounds.position.y, bounds.end.x, bounds.end.y))
+	if place == House.OFFICE:
+		covers.append(Vector4(OFFICE_RUG.position.x, OFFICE_RUG.position.y, OFFICE_RUG.end.x, OFFICE_RUG.end.y))
+	finish.set_shader_parameter("cover_count", mini(covers.size(), 8))
+	covers.resize(8)
+	finish.set_shader_parameter("covers", covers)
 	finish.set_shader_parameter("room_size", paper.size)
 	finish.set_shader_parameter("room_origin", position)
 	finish.set_shader_parameter("corridor", House.is_corridor(place))
@@ -96,6 +125,8 @@ func _draw() -> void:
 	_draw_window(plan.window)
 	match place:
 		House.BEDROOM:
+			_prop(PAINTINGS, Rect2(7, 101, 81, 25), Rect2(24, 43, 56, 23), .75)
+			_prop(CLOCK, Rect2(6, 22, 20, 74), Rect2(132, 30, 23, 89), .86)
 			for i in House.OTHER_BEDS.size():
 				_draw_bed(House.OTHER_BEDS[i], i + 1)
 			_draw_bed(BED)
@@ -117,7 +148,7 @@ func _draw() -> void:
 		House.OFFICE:
 			_shelf(Rect2(24, 19, 85, 111))
 			_shelf(Rect2(289, 19, 87, 111))
-			_mat(Rect2(77, 143, 244, 138))
+			_prop(RUG, Rect2(0, 64, 160, 64), OFFICE_RUG, .37)
 	for fixture: Array in plan.fixtures:
 		var bounds: Rect2 = fixture[1]
 		draw_set_transform(bounds.position)
@@ -174,66 +205,44 @@ func _mat(rect: Rect2) -> void:
 			_line(p, p + Vector2(4 * signf(x - rect.get_center().x), .55 * sin(y)), .21)
 
 
+# 圖集裁切以原圖像素為準，目的矩形沿用原有家具和通行範圍。
+func _prop(sheet: Texture2D, region: Rect2, dest: Rect2, tone := 1.0) -> void:
+	draw_texture_rect_region(sheet, dest, region, Color(tone, tone, tone))
+
+
 func _plant(p: Vector2) -> void:
-	draw_set_transform(p)
-	draw_colored_polygon(PackedVector2Array([Vector2(-11, -19), Vector2(11, -19),
-		Vector2(7, 0), Vector2(-8, 0)]), Color("#363636"))
-	_wood(Rect2(-12, -23, 24, 4), .26, 2)
-	for i in 7:
-		var root := Vector2(0, -22)
-		var tip := Vector2((i - 3) * 6.6, -51 + absf(i - 3) * 5 + 5 * sin(i * 4.6))
-		var mid := root.lerp(tip, .6) - Vector2(0, 5)
-		var side := root.direction_to(tip).orthogonal() * 4
-		draw_colored_polygon(PackedVector2Array([root, mid + side, tip, mid - side]),
-			Color("#545454") if i % 2 else Color("#393939"))
-		_line(mid + side, tip, .49)
+	var region := Rect2(128, 33, 32, 47)
+	if place == House.HALL:
+		region = Rect2(0, 33, 32, 47)
+	elif place == House.DINING:
+		region = Rect2(64, 0, 32, 80)
+	var height := 46 if place != House.DINING else 66
+	draw_set_transform(p, 0, Vector2(1, .32))
+	draw_circle(Vector2(-3, 1), 14, Color(0, 0, 0, .51))
 	draw_set_transform(Vector2.ZERO)
+	_prop(PLANTS, region,
+		Rect2(p.x - 17, p.y - height, 34, height), .86)
 
 
 func _notice_board() -> void:
 	_wood(Rect2(65, 34, 77, 47), .13, 3)
 	for i in 3:
-		var p := Vector2(71 + i * 22, 43 + sin(i * 4) * 3)
-		draw_rect(Rect2(p, Vector2(17, 24 + i * 2)), Color("#888888") if i != 1 else Color("#666666"))
-		draw_circle(p + Vector2(8, 2), 1.5, Color("#191919"))
-		for n in 3:
-			_line(p + Vector2(3, 9 + n * 4), p + Vector2(14 - n, 9.4 + n * 4), .26, .75)
+		var p := Vector2(72 + i * 21, 42 + [2, -3, 4][i])
+		_prop(PAPERS, Rect2(42 if i != 1 else 10, 67, 15, 23), Rect2(p, Vector2(16, 25)), .68)
+		draw_circle(p + Vector2(7, 3), 1.45, Color("#282321"))
 
 
 func _shelf(rect: Rect2, dishes := false) -> void:
-	draw_set_transform(rect.position)
-	var w := rect.size.x
-	var h := rect.size.y
-	draw_rect(Rect2(-4, 0, w + 7, h + 6), Color("#0a0a0a"))
-	for x: float in [0., w - 6]:
-		draw_rect(Rect2(x, 0, 6, h), Color("#252525"))
-		_line(Vector2(x, 3), Vector2(x + .2, h), .36)
-	var rows := 3 if h < 100 else 4
-	for i in rows:
-		var y := (i + 1) * (h - 6) / rows
-		_wood(Rect2(1, y, w - 2, 4), .19, 2)
-		if dishes and i == rows - 1:
-			for left: float in [7., w * .5 + 1]:
-				_wood(Rect2(left, y - 20, w * .5 - 8, 18), .19, 2)
-				draw_circle(Vector2(w * .5 - 8 if left < 8 else w * .5 + 8, y - 11), 1.8, Color("#919191"))
-		elif dishes:
-			for j in 4:
-				var p := Vector2(23 + j * 30, y - 9)
-				for n in (1 + (i + j * 2) % 3):
-					var rim := p - Vector2(0, n * 3)
-					draw_arc(rim, 9, .2, PI - .2, 14, Color("#747474"), 2, true)
-					_line(rim - Vector2(10, 0), rim + Vector2(10, 0), .54)
+	draw_rect(rect.grow_individual(4, 0, 0, 5), Color(0, 0, 0, .52))
+	var slots := 3 if dishes else 2
+	var slot_width := rect.size.x / slots
+	for i in slots:
+		var column := 1 if dishes else 2 + (i + int(rect.position.x)) % 3
+		var dest := Rect2(rect.position + Vector2(i * slot_width, 0), Vector2(slot_width, rect.size.y))
+		if dishes and i == 1:
+			_prop(CABINET, Rect2(64, 5, 32, 69), dest, 1.22)
 		else:
-			var x := 9.0
-			while x < w - 12:
-				var tone := .24 + .13 * sin(x * 3.2 + y)
-				var spine := 4 + fmod(x * 1.7 + y, 4)
-				var height := (h / rows - 8.0) * (.84 + .16 * sin(x + i))
-				draw_rect(Rect2(x, y - height, spine, height), Color(tone, tone, tone))
-				_line(Vector2(x, y - 4), Vector2(x + spine, y - 4), tone + .19)
-				x += spine + 1.5
-	_wood(Rect2(-3, -3, w + 6, 5), .26, 2)
-	draw_set_transform(Vector2.ZERO)
+			_prop(CABINET, Rect2(32 * column, 101, 32, 69), dest, 1.05)
 
 
 func _blackboard() -> void:
@@ -252,59 +261,49 @@ func _blackboard() -> void:
 
 func _dining_table(width: float) -> void:
 	_bench(Vector2(11, 0), width - 22)
-	_wood(Rect2(0, 17, width, 55), .26, 10)
+	_wood(Rect2(0, 17, width, 55), .22, 10)
 	for y in [34, 54]:
-		_line(Vector2(1, y), Vector2(width - 1, y + .5), .15)
-	for x: float in [46., 122., 204., 279.]:
+		_line(Vector2(1, y), Vector2(width - 1, y + .5), .14)
+	for x: float in [40., 117., 206., 285.]:
 		for y: float in [29., 60.]:
 			var p := Vector2(x + 3 * sin(y + x), y + 1.6 * sin(x))
-			draw_circle(p + Vector2(-1, 1), 9.0, Color("#181818"), true, -1, true)
-			draw_circle(p, 8.2, Color("#757575"), true, -1, true)
-			draw_circle(p, 5.3, Color("#535353"), false, 1.0, true)
-			draw_arc(p, 7.6, PI, 1.9 * PI, 15, Color("#bbbbbb"), 1.15, true)
-			var spoon := p + Vector2(14 + 1.6 * sin(x + y), -4)
-			_line(spoon, p + Vector2(14, 6), .62, 1.15)
-			draw_circle(spoon, 1.75, Color("#a1a1a1"), true, -1, true)
+			_prop(DISHES, Rect2(3, 37, 27, 22), Rect2(p - Vector2(11, 8), Vector2(22, 16)), .70)
+			_line(p + Vector2(15, -4), p + Vector2(14, 6), .53, 1)
+			draw_circle(p + Vector2(15, -4), 1.6, Color("#908c82"))
+	_prop(KITCHEN, Rect2(34, 69, 30, 20), Rect2(66, 36, 37, 20), .88)
+	_prop(KITCHEN, Rect2(34, 99, 28, 27), Rect2(150, 27, 27, 26), .96)
+	_prop(KITCHEN, Rect2(98, 68, 30, 21), Rect2(234, 31, 37, 22), 1.0)
 	_bench(Vector2(11, 86), width - 22)
 
 
 func _school_desk(at: Vector2) -> void:
-	for x: float in [6., 81.]:
-		draw_rect(Rect2(x, 28, 5, 15), Color("#161616"))
-		_line(Vector2(x, 32), Vector2(x, 43), .31)
 	_bench(Vector2(25, 29), 41)
-	_wood(Rect2(0, 0, 91, 28), .22 + .025 * sin(at.x + at.y), 6)
-	_line(Vector2(3, 14), Vector2(88, 14.4), .15, .9)
+	_prop(OAK, Rect2(7, 21, 82, 43), Rect2(0, 0, 91, 44), .79)
 	if at.x == 160 or (at.x == 36 and at.y > 250):
-		draw_set_transform(at + Vector2(29 + sin(at.y + at.x) * 10, 5), sin(at.y + at.x) * .115)
-		draw_rect(Rect2(-1, 1, 26, 18), Color("#131313"))
-		draw_rect(Rect2(0, 0, 25, 17), Color("#969696"))
-		_line(Vector2(12, 0), Vector2(12, 17), .32)
-		for y in [4, 7, 10]:
-			_line(Vector2(3, y), Vector2(9, y), .32, .65)
-		_line(Vector2(31, 15), Vector2(35, 4), .7, 1.4)
+		var x := 28 + sin(at.y + at.x) * 10
+		if at.y < 250:
+			_prop(PAPERS, Rect2(69, 66, 22, 22), Rect2(x, 2, 23, 21), .72)
+		elif at.x == 36:
+			_prop(PAPERS, Rect2(4, 37, 22, 17), Rect2(50, 6, 23, 15), .75)
+		else:
+			_prop(PAPERS, Rect2(40, 72, 18, 20), Rect2(x, 4, 19, 19), .67)
+			_line(Vector2(x + 26, 17), Vector2(x + 30, 6), .65, 1.3)
 
 
 func _office_desk() -> void:
-	_wood(Rect2(61, -13, 50, 42), .18)
-	_wood(Rect2(66, -8, 40, 21), .12)
-	_wood(Rect2(0, 18, 172, 41), .23, 24)
-	for x: float in [4., 124.]:
-		_wood(Rect2(x, 63, 44, 13), .16, 4)
-		draw_circle(Vector2(x + 22, 69), 1.8, Color("#b6b6b6"))
-	for i in 3:
-		_wood(Rect2(12 + i * 2, 33 - i * 4, 28, 14), .32 - i * .08, 3)
-	draw_rect(Rect2(69, 25, 34, 25), Color("#b1b1b1"))
-	for n in 4:
-		_line(Vector2(74, 31 + n * 4), Vector2(98 - n, 31 + n * 4), .33, .8)
-	draw_rect(Rect2(130, 29, 11, 10), Color("#090909"))
-	_line(Vector2(135, 30), Vector2(151, 6), .73, 1.3)
-	draw_colored_polygon(PackedVector2Array([Vector2(139, 23), Vector2(141, 11),
-		Vector2(154, 2), Vector2(149, 16)]), Color("#acacac"))
+	_prop(CHAIR, Rect2(1, 2, 31, 38), Rect2(61, -12, 50, 60), 1.55)
+	_prop(DESK, Rect2(96, 12, 96, 39), Rect2(0, 18, 172, 66), 1.1)
+	_prop(PAPERS, Rect2(9, 67, 16, 22), Rect2(19, 20, 20, 25), .69)
+	_prop(PAPERS, Rect2(38, 71, 20, 21), Rect2(68, 23, 26, 22), .87)
+	_prop(LAMPS, Rect2(0, 0, 32, 32), Rect2(124, -1, 35, 37), .91)
 
 
 func _back_wall(left: float, right: float) -> void:
 	draw_rect(Rect2(left, 0, right - left, WALL_BASE), Color("#242424"))
+	var panels := maxi(1, roundi((right - left) / 36.0))
+	var width := (right - left) / panels
+	for i in panels:
+		_prop(PANELING, Rect2(0, 8, 32, 24), Rect2(left + i * width, WALL_BASE - 37, width, 27), .76)
 	for y: float in [0.0, WALL_BASE - 11]:
 		draw_rect(Rect2(left, y, right - left, 12), INK)
 		_draw_pencil_line(Vector2(left + 5, y + 2), Vector2(right - 5, y + 2), WOOD_EDGE, 1.0)
@@ -320,7 +319,7 @@ func _draw_window(window: Rect2) -> void:
 	draw_set_transform(window.position)
 	var frame := Rect2(Vector2.ZERO, window.size)
 	_draw_worn_frame(frame.grow(5), INK, WOOD_EDGE)
-	var view_x := 530 if place in [House.NORTH, House.CLASSROOM] else 1110
+	var view_x := clampf(position.x * .82 + 75.0, 0, Valley.get_width() - 578.0)
 	draw_texture_rect_region(Valley, frame, Rect2(view_x, 104, 578, 475))
 	draw_rect(frame, Color(Color.WHITE, .12))
 	var center := frame.get_center()
@@ -378,65 +377,19 @@ func _draw_worn_frame(bounds: Rect2, fill: Color, edge: Color) -> void:
 
 
 func _draw_bed(bed: Rect2, style := 0) -> void:
-	draw_set_transform(bed.position)
-	var frame := Rect2(Vector2.ZERO, BED.size)
-	draw_rect(Rect2(Vector2(-3, 6), BED.size), Color(Color.BLACK, .68))
-	_draw_worn_frame(frame, Color("#212121"), WOOD_EDGE)
-	_draw_worn_frame(frame.grow(-5), Color("#737373"), Color("#363636"))
-	draw_rect(Rect2(1, -5, frame.size.x - 2, 15), Color("#262626"))
-	_draw_pencil_line(Vector2(2, -5), Vector2(frame.end.x - 2, -5), Color("#777777"), 1.7)
-	_draw_pencil_line(Vector2(4, 6), Vector2(frame.end.x - 4, 6), WOOD_EDGE, 1.0)
-	var angle := deg_to_rad([1.5, -5.0, 3.8][style])
-	var pivot := Vector2(34, 21)
-	draw_set_transform(bed.position + pivot - pivot.rotated(angle), angle)
-	var pillow := PackedVector2Array([Vector2(12, 13), Vector2(30, 14), Vector2(55, 13),
-		Vector2(57, 20), Vector2(55, 30), Vector2(33, 29), Vector2(12, 30), Vector2(11, 19)])
-	draw_colored_polygon(pillow, Color("#ababab"))
-	draw_polyline(pillow.slice(3, 8), Color("#494949"), 1.8, true)
-	draw_polyline(pillow.slice(0, 4), Color("#cccccc"), 1.2, true)
-	_draw_pencil_line(Vector2(13, 28), Vector2(18, 24), Color("#858585"), 1.2)
-	_draw_pencil_line(Vector2(54, 15), Vector2(50, 19), Color("#939393"), .9)
-	draw_set_transform(bed.position)
-	for y: float in [-7.0, frame.end.y - 10]:
-		for x: float in [0.0, frame.end.x - 6]:
-			draw_rect(Rect2(x, y, 6, 13), Color("#383838"))
-			_draw_pencil_line(Vector2(x, y), Vector2(x + 6, y), Color("#9c9c9c"), 1.65)
-	_draw_pencil_line(Vector2(6, frame.end.y - 6), frame.end - Vector2(6, 6), WOOD_EDGE, 1.3)
-	draw_set_transform(Vector2.ZERO)
-	draw_quilt(self, bed.position - BED.position, style)
-
-
-static func draw_quilt(canvas: CanvasItem, origin := Vector2.ZERO, style := 0) -> void:
-	# 同一條被面也覆在剛驚醒的主角腰間。
-	canvas.draw_set_transform(origin + BED.position)
-	var cover := PackedVector2Array([Vector2(4, 40), Vector2(63, 39), Vector2(65, 92), Vector2(4, 93)])
-	canvas.draw_polygon(cover, PackedColorArray([Color("#494949"), Color("#626262"), Color("#434343"), Color("#303030")]))
-	canvas.draw_polyline(cover, Color("#797979"), .95, true)
-	canvas.draw_line(Vector2(9, 48), Vector2(8, 91), Color("#212121"), 1.7, true)
-	canvas.draw_line(Vector2(58, 49), Vector2(60, 91), Color("#797979"), 1.1, true)
+	var source: Rect2 = [Rect2(262, 232, 50, 88), Rect2(134, 8, 50, 88), Rect2(390, 8, 50, 88)][style]
+	draw_rect(Rect2(bed.position + Vector2(-3, 5), bed.size), Color(Color.BLACK, .61))
 	if style == 1:
-		canvas.draw_rect(Rect2(10, 67, 47, 13), Color(0,0,0,.24))
-		canvas.draw_line(Vector2(10, 66), Vector2(57, 66), Color("#898989"), 1.0)
-	elif style == 2:
-		for x in [14, 19, 49, 54]:
-			canvas.draw_line(Vector2(x, 47), Vector2(x, 82), Color(1,1,1,.09), 1)
-	# 被角收束到不同位置，摺痕以窄三角形逐漸收尖。
-	var left_tip: Vector2 = [Vector2(19, 70), Vector2(26, 58), Vector2(16, 64)][style]
-	var right_tip: Vector2 = [Vector2(47, 62), Vector2(51, 75), Vector2(39, 67)][style]
-	for fold: Vector2 in [left_tip, right_tip]:
-		var start := Vector2(12 if fold.x < 34 else 56, 46)
-		var width := Vector2(3 if fold.x < 34 else -3, 0)
-		canvas.draw_colored_polygon(PackedVector2Array([start, start + width, fold]), Color(0, 0, 0, .22))
-		canvas.draw_line(start + width, fold, Color(1, 1, 1, .13), .85, true)
-	for y: float in [84.0, 87.0]:
-		canvas.draw_line(Vector2(9, y), Vector2(59, y - .4), Color("#686868"), .95, true)
-	var cuff := PackedVector2Array([Vector2(4, 39), Vector2(31, 38), Vector2(50, 39), Vector2(63, 38),
-		Vector2(64, 46), Vector2(43, 48), Vector2(4, 47)])
-	var tuck: float = [0.0, 1.8, -1.4][style]
-	cuff[1].y += tuck
-	cuff[4].y -= tuck
-	cuff[5].y += tuck
-	canvas.draw_colored_polygon(cuff, Color("#929292"))
-	canvas.draw_polyline(cuff.slice(0, 4), Color("#bebebe"), 1.0, true)
-	canvas.draw_polyline(cuff.slice(4, 7), Color("#222222"), 1.25, true)
-	canvas.draw_set_transform(Vector2.ZERO)
+		draw_set_transform(Vector2(bed.end.x, bed.position.y), 0, Vector2(-1, 1))
+		_prop(BEDS, source, Rect2(Vector2.ZERO, bed.size), .90)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		_prop(BEDS, source, bed, .90)
+
+
+static func draw_quilt(canvas: CanvasItem) -> void:
+	# 起身時只把床單下半段疊回主角腰前，與底層床鋪對齊。
+	var start := 32.0
+	var drop := start / 88.0 * BED.size.y
+	var dest := BED.grow_side(SIDE_TOP, -drop)
+	canvas.draw_texture_rect_region(BEDS, dest, Rect2(262, 232 + start, 50, 88 - start), Color(.90, .90, .90))
