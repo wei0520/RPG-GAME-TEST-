@@ -1,6 +1,6 @@
 extends Node2D
 
-# 第七版，單格 32×60。正面和右側各六格，最後四格為快步。
+# 第七版，單格 32×60。正面和右側各六格，最後八格為快步。
 const SHEET := preload("res://NPC/001_崔絲/場景動作.png")
 const CELL := Vector2(32, 60)
 const BODY := Rect2(-12.64, -23.12, 25.28, 40.8)
@@ -27,15 +27,6 @@ func change(mood: String) -> void:
 	queue_redraw()
 
 
-func face(offset: Vector2) -> void:
-	# 主角走到身前才轉正面，臨界處留一點距離，避免斜走時反覆切換。
-	var side_limit := absf(offset.x) * (1.0 if facing == Vector2.DOWN else 1.25)
-	var next := Vector2.DOWN if offset.y > side_limit else Vector2.LEFT if offset.x <= 0 else Vector2.RIGHT
-	if facing != next:
-		facing = next
-		queue_redraw()
-
-
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -51,8 +42,8 @@ func _process(delta: float) -> void:
 
 func frame_for(progress: float) -> int:
 	if progress > 0.0 and progress < 1.0:
-		# 換腳、右腳落地、換腳、左腳落地。接觸點與三次腳步聲同步。
-		return 12 + mini(5, floori(progress * 6.0 + .04)) % 4
+		# 每步四格，手肘帶動袖口。第 2、6 格落腳，最後半步把手收回。
+		return 12 + mini(11, floori(progress * 12.0 + .08)) % 8
 	var base := 0 if facing == Vector2.DOWN else 6
 	var pose: int = POSES[expression]
 	if pose == Pose.REST and _breath >= 2.2:

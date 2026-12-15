@@ -36,7 +36,7 @@ class Room:
 	const OPEN_DOOR := "[{interact}] 開門"
 	const CLOSE_DOOR := "[{interact}] 關門"
 	const LOCKED := "已上鎖"
-	const BEDSIDE := "{interact} 與%s交談　　{movement}／方向鍵／點地面下床"
+	const BEDSIDE := "{movement}／方向鍵／點地面下床"
 	const LEAVE := "[{interact}] 選擇武器"
 
 
@@ -80,4 +80,4 @@ class Opening:
 	const SCREAMS := "街道上，只剩尖叫、哭喊和揮之不去的血腥味。"
 	const STEPS := "腳步聲越來越近了。"
 	const CAUGHT := "抓到你了。"
-	const SKIP := "略過序章 [{cancel}]"
+	const SKIP := "長按{skip_intro}跳過"

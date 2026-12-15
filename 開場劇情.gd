@@ -48,6 +48,7 @@ const WAKE_START := LUNGE_START + 3.33
 const WAKE_BREATH_START := WAKE_START - .10
 const WAKE_GREETING := WAKE_START + 1.70
 const WAKE_AUDIO_END := WAKE_START + 3.07
+const SKIP_HOLD := 1.2
 const SCREAMS := Copy.Opening.SCREAMS
 const FOOTSTEPS := Copy.Opening.STEPS
 const CAUGHT := Copy.Opening.CAUGHT
@@ -63,6 +64,9 @@ var _lunge_material := ShaderMaterial.new()
 var _waking: WakingRoom
 var _caption: Label
 var _skip: Button
+var _skip_bar: ColorRect
+var _held := 0.0
+var _skipping := false
 var _eyelids: ColorRect
 var _blackout: ColorRect
 var _sound: AudioStreamPlayer
@@ -111,15 +115,21 @@ func _ready() -> void:
 	_skip.name = "SkipStory"
 	_skip.text = Controls.hint(Copy.Opening.SKIP)
 	_skip.flat = true
-	_skip.add_theme_font_size_override("font_size", 17)
+	_skip.focus_mode = Control.FOCUS_NONE
+	_skip.add_theme_font_size_override("font_size", 14)
 	_skip.add_theme_color_override("font_color", Ui.OPENING_SKIP)
-	_skip.pressed.connect(_close_story)
+	_skip.pressed.connect(_skip_nightmare)
 	add_child(_skip)
-	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_skip.offset_left = -170.0
-	_skip.offset_right = -25.0
-	_skip.offset_top = -57.0
-	_skip.offset_bottom = -24.0
+	_skip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_skip.offset_left = -70.0
+	_skip.offset_right = 70.0
+	_skip.offset_top = -42.0
+	_skip.offset_bottom = -14.0
+	_skip_bar = ColorRect.new()
+	_skip_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_bar.color = Ui.OPENING_SKIP
+	_skip.add_child(_skip_bar)
+	_skip_bar.position = Vector2(21, 27)
 	_eyelids = _fill(Color.WHITE)
 	var eyelid_material := ShaderMaterial.new()
 	eyelid_material.shader = Blink
@@ -138,6 +148,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _skipping:
+		return
+	if _elapsed < WAKE_BREATH_START:
+		_held = _held + delta if Input.is_action_pressed(&"skip_intro") else 0.0
+		if _held >= SKIP_HOLD:
+			_skip_nightmare()
+			return
 	var previous := _elapsed
 	_elapsed = minf(_elapsed + delta, WAKE_AUDIO_END)
 	_update_frame()
@@ -152,6 +169,32 @@ func _process(delta: float) -> void:
 		_waking.greet_after_waking(player_name)
 	if _elapsed >= WAKE_AUDIO_END:
 		set_process(false)
+
+
+func _skip_nightmare() -> void:
+	if _skipping or _ending or _elapsed >= WAKE_BREATH_START:
+		return
+	_skipping = true
+	_skip.hide()
+	var fade := create_tween().set_parallel(true)
+	fade.tween_property(_blackout, "color:a", 1.0, .18)
+	for player in _audio_players:
+		if player.playing:
+			fade.tween_property(player, "volume_db", minf(player.volume_db, -60.0), .18)
+	fade.chain().tween_callback(_resume_at_wake)
+
+
+func _resume_at_wake() -> void:
+	if _ending:
+		return
+	for player in _audio_players:
+		player.stop()
+	# 從驚醒音效前接回正常時間軸，避免補播已略過的音效。
+	_elapsed = WAKE_BREATH_START - .01
+	_held = 0.0
+	_skipping = false
+	_blackout.color.a = 0.0
+	_update_frame()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -170,10 +213,10 @@ func _update_frame() -> void:
 	_update_blinks()
 	_update_caption()
 	_update_audio_levels()
-	var skip_alpha := maxf(_opacity_between(DARK_HOLD + .7, STREET_END - 1.8, .75, .22),
-		_opacity_between(HIDING_START + .55, FOOTSTEPS_STOP - .44, .55, .24))
-	_skip.modulate.a = skip_alpha * .78
-	_skip.visible = skip_alpha > .001
+	var progress := clampf(_held / SKIP_HOLD, 0.0, 1.0)
+	_skip.visible = _elapsed < WAKE_BREATH_START - .01
+	_skip.modulate.a = .38 + .45 * progress
+	_skip_bar.size = Vector2(98.0 * progress, 1.0)
 
 
 func _make_shot(node_name: String, texture: Texture2D) -> TextureRect:

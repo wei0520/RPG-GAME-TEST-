@@ -29,24 +29,42 @@ static func draw(canvas: CanvasItem, facing: Vector2, ink: Color, swing := 0.0,
 	var right := shade.lerp(Color(1.18, 1.15, 1.09), light.y)
 	var hem := shade.lerp(Color(1.04, 1.02, 1.0), light.z)
 	_strip(canvas, src, Rect2(0, 0, 32, 23), sway, sway, left, right, left, right)
-	# 肩膀與跨出的腿反向擺動，手臂和軀幹共享邊緣。
-	var roll := Vector2(0, swing * .85)
-	_strip(canvas, src, Rect2(0, 23, 32, 12), sway, waist, left, right, hem, hem, Vector2.ZERO, roll)
-	_strip(canvas, src, Rect2(0, 35, 32, 8), waist, waist, hem, hem, hem, hem, roll)
+	# 兩種體型的袖縫差一格，肩頭固定，讓衣襟和腰線不受擺臂影響。
+	var seam := 10 + build
+	var across := absf(facing.x) * Vector2(swing, lift).length()
 	for side: int in [-1, 1]:
-		var foot := Vector2(3.2 * facing.x * swing * side,
+		var foot := Vector2(1.65 * facing.x * swing * side,
 			1.65 * facing.y * swing * side - 2.0 * maxf(lift * side, 0.0))
 		var leg := Rect2(0 if side < 0 else 16, 43, 16, 17)
 		_strip(canvas, src, leg, waist, foot, hem, hem, hem, hem)
+	# 橫走時遠側手從衣身後露出，近側手在身前掠過。
+	var near_side := -1 if facing.x >= 0.0 else 1
+	for side: int in [-near_side, near_side]:
+		if side == near_side:
+			_strip(canvas, src, Rect2(seam, 23, 32 - 2 * seam, 20), sway, waist, left, right, hem, hem)
+		var x := 0 if side < 0 else 32 - seam
+		var sleeve := left if side < 0 else right
+		# 肩線固定。肘先擺，手腕略晚，前擺微屈、後擺自然垂下。
+		var reach := -side * (.98 * swing + .18 * lift)
+		var forward := maxf(reach, 0.0)
+		var back := maxf(-reach, 0.0)
+		var tuck := -side * across * (1.35 if side == near_side else .65)
+		var shoulder := sway + Vector2(tuck * .45, 0)
+		var elbow := sway.lerp(waist, .5) + Vector2(
+			tuck * .68 - facing.x * side * swing * .8, -.28 * forward)
+		var wrist := waist + Vector2(
+			tuck + facing.x * (2.35 * forward - 1.8 * back) - side * absf(facing.y) * forward * .75,
+			-1.25 * forward * forward - .3 * back * back - .6 * facing.y * reach)
+		_strip(canvas, src, Rect2(x, 23, seam, 10), shoulder, elbow, sleeve, sleeve, hem, hem)
+		_strip(canvas, src, Rect2(x, 33, seam, 10), elbow, wrist, hem, hem, hem, hem)
 
 
 static func _strip(canvas: CanvasItem, src: Vector2, part: Rect2, top: Vector2, bottom: Vector2,
-		tl: Color, tr: Color, bl: Color, br: Color,
-		top_roll := Vector2.ZERO, bottom_roll := Vector2.ZERO) -> void:
+		tl: Color, tr: Color, bl: Color, br: Color) -> void:
 	var a := part.position
 	var b := part.end
 	var vertices := PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)])
-	var offsets := [top - top_roll, top + top_roll, bottom + bottom_roll, bottom - bottom_roll]
+	var offsets := [top, top, bottom, bottom]
 	var uv := PackedVector2Array()
 	for i in 4:
 		uv.append((src + vertices[i]) / SPRITES.get_size())

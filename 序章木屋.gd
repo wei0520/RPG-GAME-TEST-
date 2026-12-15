@@ -7,7 +7,7 @@ const Controls = preload("res://共用/操作輸入.gd")
 
 signal exit_requested
 
-enum Arrival { FLOOR, TALK, MIRROR }
+enum Arrival { FLOOR, MIRROR }
 
 const Wing = preload("res://孤兒院房間.gd")
 const House = preload("res://孤兒院.gd")
@@ -37,9 +37,8 @@ const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRRO
 # 起點、床邊停靠點和對話稱呼均取自角色檔，碰撞與點擊區共用停靠點。
 static var VISIT: Dictionary = Triss.routine["序章清晨"]
 static var TRISS: Vector2 = HOME_ORIGIN + VISIT["停留"]
-static var TRISS_STEP: Vector2 = TRISS + Vector2(0, 47)
+const TRISS_REACH := 40.0
 static var TRISS_HIT := Rect2(TRISS - Vector2(16, 23), Vector2(32, 48))
-const TRISS_REACH := 77.0
 static var TRISS_NAME: String = Triss.display_name
 const MOVE_SPEED := 176.0
 const BIRDS_DB := -27.0
@@ -177,7 +176,6 @@ func sit_up(seconds: float) -> void:
 			_play_step(-13.5)
 	if progress >= 1.0:
 		_triss_pos = TRISS
-		_triss_motion.face(_player - TRISS)
 	_resident.queue_redraw()
 	_actor.queue_redraw()
 
@@ -214,7 +212,6 @@ func _leave_bed() -> void:
 	# 下床鏡頭會在半秒內插值到這個位置，落地就能接續一般跟隨。
 	_focus = BEDSIDE - Vector2(0, 39)
 	_gait.rest(Vector2.RIGHT)
-	_triss_motion.face(_player - TRISS)
 	var step := create_tween().tween_method(_step_off_bed, 0.0, 1.0, .5)
 	step.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
@@ -338,12 +335,15 @@ func _gui_input(event: InputEvent) -> void:
 			return
 	var arrival := Arrival.FLOOR
 	if TRISS_HIT.has_point(point):
+		# 點人物只檢查當下的交談距離，並取消尚未走完的路線。
+		accept_event()
+		_waypoints.clear()
+		_arrival = Arrival.FLOOR
+		_walk_released = _direction().is_zero_approx()
+		_actor.queue_redraw()
 		if _near_triss():
-			accept_event()
 			_chat_again()
-			return
-		arrival = Arrival.TALK
-		point = TRISS_STEP
+		return
 	elif MIRROR.has_point(point):
 		if _near_mirror():
 			accept_event()
@@ -440,9 +440,6 @@ func _process(delta: float) -> void:
 		if not _waypoints.is_empty() and _player == next:
 			_waypoints.remove_at(0)
 			_actor.queue_redraw()
-			if _waypoints.is_empty() and _arrival == Arrival.TALK:
-				_chat_again()
-				return
 
 	for section in _doors:
 		_doors[section].advance(delta)
@@ -457,7 +454,6 @@ func _process(delta: float) -> void:
 		_actor.queue_redraw()
 	_rooms[House.BEDROOM].mirror.reflect_player(_player - HOME_ORIGIN, _gait)
 	if previous != _player:
-		_triss_motion.face(_player - _triss_pos)
 		for section in _rooms:
 			_rooms[section].finish.set_shader_parameter("traveler_position", _player)
 		# 只在跨入邊界時詢問。保留滑鼠路徑，答完後可繼續穿過床。
@@ -612,7 +608,7 @@ func _draw_traveler() -> void:
 func _draw_interaction_hints() -> void:
 	var font := get_theme_default_font()
 	if _seated:
-		_actor.draw_string(font, HOME_ORIGIN + Vector2(0, ROOM_SIZE.y + 31), Controls.hint(Copy.Room.BEDSIDE) % TRISS_NAME,
+		_actor.draw_string(font, HOME_ORIGIN + Vector2(0, ROOM_SIZE.y + 31), Controls.hint(Copy.Room.BEDSIDE),
 			HORIZONTAL_ALIGNMENT_CENTER, ROOM_SIZE.x, 16, Color("#bcbcbc"))
 		return
 	if not _waypoints.is_empty() and _arrival == Arrival.FLOOR:
