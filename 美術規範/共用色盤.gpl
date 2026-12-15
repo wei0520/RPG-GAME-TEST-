@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Road of the Hero 0.1
+Columns: 4
+#
+ 27  23  30	I1 Ink
+ 45  32  41	I2 Ink
+ 57  38  48	I3 Ink
+ 81  55  58	I4 Ink
+ 53  44  50	H1 Umber
+ 80  52  58	H2 Umber
+112  72  66	H3 Umber
+149  95  75	H4 Umber
+ 83  34  43	R1 Auburn
+128  44  48	R2 Auburn
+169  56  50	R3 Auburn
+191  96  74	R4 Auburn
+156 112  92	S1 Skin
+216 129  94	S2 Skin
+244 175 133	S3 Skin
+251 198 154	S4 Skin
+115  84  73	C1 Linen
+153 121  99	C2 Linen
+183 157 133	C3 Linen
+210 187 160	C4 Linen
+ 43  48  56	T1 Slate
+ 57  73  82	T2 Slate
+ 81 102 103	T3 Slate
+113 133 131	T4 Slate
+ 65  43  49	L1 Leather
+ 80  55  58	L2 Leather
+ 96  65  60	L3 Leather
+131  93  76	L4 Leather
+ 26  25  31	W1 Timber
+ 43  40  45	W2 Timber
+ 68  57  56	W3 Timber
+102  81  72	W4 Timber
