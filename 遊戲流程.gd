@@ -189,6 +189,7 @@ func _trigger_shortcut(action: String) -> void:
 
 
 func show_title() -> void:
+	preload("res://主角造型.gd").select(0, 0)
 	people = People.new()
 	var title_view := Title.new()
 	title_view.started.connect(_fade_from_title)

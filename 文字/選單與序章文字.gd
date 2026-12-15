@@ -29,6 +29,7 @@ class Creation:
 
 # 房間
 class Room:
+	const MIRROR := "[{interact}] 整理儀容"
 	const TALK := "[{interact}] 與%s交談"
 	const GATE := "大門"
 	const BEDROOM := "臥室"
@@ -39,6 +40,15 @@ class Room:
 	const HOUSE := "孤兒院　"
 	const BEDSIDE := "{interact} 與%s交談　　{movement}／方向鍵／點地面下床"
 	const LEAVE := "[{interact}] 選擇武器"
+
+
+class Mirror:
+	const TITLE := "整理儀容"
+	const BUILD := "體型"
+	const HAIR := "髮型"
+	const STYLES := ["自然碎髮", "俐落短髮", "層次狼尾", "鬆柔波浪", "半束編髮", "內彎鮑伯", "高馬尾", "羊毛捲"]
+	const CANCEL := "取消"
+	const APPLY := "確認"
 
 
 # 對話

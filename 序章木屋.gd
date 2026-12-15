@@ -77,6 +77,7 @@ var _heading_fade: Tween
 var _actor := Node2D.new()
 var _dialogue := DialogueBox.new()
 var _sleep := SleepPrompt.new()
+var _grooming := preload("res://整理儀容.gd").new()
 var _camera_tween: Tween
 # xy 是相對房間中心的構圖偏移，z 是交談鏡頭的進度。
 var _shot := Vector3.ZERO
@@ -143,6 +144,10 @@ func _ready() -> void:
 	_sleep.closed.connect(_resume_exploration)
 	add_child(_sleep)
 	_sleep.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_grooming.name = "MirrorEditor"
+	add_child(_grooming)
+	_grooming.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_grooming.closed.connect(_on_mirror_closed)
 	resized.connect(_fit_room)
 	_fit_room()
 	set_active(false)
@@ -369,6 +374,10 @@ func _gui_input(event: InputEvent) -> void:
 		arrival = Arrival.TALK
 		point = TRISS_STEP
 	elif MIRROR.has_point(point):
+		if _near_mirror():
+			accept_event()
+			_open_mirror()
+			return
 		arrival = Arrival.MIRROR
 		point = MIRROR_STEP
 	elif House.GATE.grow_individual(10,0,10,0).has_point(point):
@@ -397,7 +406,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not Controls.matches(event, &"interact") or (not _seated and _dismount < 1.0):
 		return
-	if _near_triss():
+	if _near_mirror():
+		get_viewport().set_input_as_handled()
+		_open_mirror()
+	elif _near_triss():
 		get_viewport().set_input_as_handled()
 		_chat_again()
 	elif _near_gate():
@@ -464,7 +476,8 @@ func _process(delta: float) -> void:
 	var was_moving := _gait.weight > 0.0
 	if _gait.advance(displacement, delta):
 		_play_step(-15)
-	if _arrival == Arrival.MIRROR and _waypoints.is_empty():
+	var at_mirror := _arrival == Arrival.MIRROR and _waypoints.is_empty()
+	if at_mirror:
 		_gait.rest(Vector2.UP)
 		_arrival = Arrival.FLOOR
 		_actor.queue_redraw()
@@ -485,10 +498,30 @@ func _process(delta: float) -> void:
 	if (previous.x <= _triss_pos.x) != (_player.x <= _triss_pos.x):
 		_resident.queue_redraw()
 	_track_player(delta, displacement)
+	if at_mirror and _active:
+		_open_mirror()
+
+
+func _near_mirror() -> bool:
+	return not _seated and absf(_player.x - MIRROR_STEP.x) < 30 and absf(_player.y - MIRROR_STEP.y) < 39
+
+
+func _open_mirror() -> void:
+	_waypoints.clear()
+	_arrival = Arrival.FLOOR
+	_gait.rest(Vector2.UP)
+	_rooms[House.BEDROOM].mirror.reflect_player(_player - HOME_ORIGIN, _gait)
+	set_active(false)
+	_grooming.open()
+
+
+func _on_mirror_closed() -> void:
+	_rooms[House.BEDROOM].mirror.reflection.queue_redraw()
+	_resume_exploration()
 
 
 func _near_triss() -> bool:
-	if not _seated and absf(_player.x - MIRROR_STEP.x) < 30 and _player.y < MIRROR_STEP.y + 39:
+	if _near_mirror():
 		return false
 	return _player.distance_squared_to(TRISS) <= TRISS_REACH * TRISS_REACH
 
@@ -588,6 +621,10 @@ func _draw_interaction_hints() -> void:
 		return
 	if not _waypoints.is_empty() and _arrival == Arrival.FLOOR:
 		_actor.draw_circle(_waypoints[-1], 7.0, Color(Ui.ROOM_LIGHT, .62), false, 1.15, true)
+	if _near_mirror():
+		var pos := MIRROR.position + Vector2(MIRROR.size.x * .5 - 57, 18)
+		_actor.draw_rect(Rect2(pos - Vector2(0,16), Vector2(114,22)), Color(0,0,0,.8))
+		_actor.draw_string(font, pos, Controls.hint(Copy.Room.MIRROR), HORIZONTAL_ALIGNMENT_CENTER, 114, 15, Color.WHITE)
 	if _near_triss():
 		var caption := TRISS - Vector2(53, 31)
 		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(110, 21)), Color(0, 0, 0, .66))
