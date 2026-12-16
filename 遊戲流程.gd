@@ -15,6 +15,7 @@ const Creation = preload("res://創角與武器選擇.gd")
 const Tutorial = preload("res://武器教學.gd")
 const Inventory = preload("res://物品欄.gd")
 const DeathOverlay = preload("res://死亡畫面.gd")
+const PauseMenu = preload("res://暫停選單.gd")
 const STEPS := ["creation", "lesson", "forest", "report"]
 const DESIGN_SIZE := Vector2(1280, 720)
 const HUD_MARGIN := 24.0
@@ -92,6 +93,7 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(death_overlay):
 			_sync_field()
 		return
+	var before := encounter.player
 	var direction := Vector2.ZERO
 	if not _inventory.visible:
 		direction = Controls.direction()
@@ -104,6 +106,7 @@ func _physics_process(delta: float) -> void:
 	elif direction != Vector2.ZERO:
 		encounter.walk_free(direction, delta)
 	encounter.step(delta)
+	field.advance_gait(encounter.player - before, delta)
 	_sync_field()
 
 
@@ -126,6 +129,10 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not Controls.key_press(event):
+		return
+	if Controls.matches(event, &"cancel") and _can_pause():
+		get_viewport().set_input_as_handled()
+		_pause_game()
 		return
 	if screen != "forest" or encounter.defeated or _inventory.visible:
 		return
@@ -156,6 +163,37 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_trigger_shortcut(command)
 	get_viewport().set_input_as_handled()
 	_sync_field()
+
+
+func _can_pause() -> bool:
+	if has_node("LessonTransition") or has_node("PauseMenu"):
+		return false
+	match screen:
+		"creation":
+			return view.has_node("OpeningStory")
+		"lesson":
+			return true
+		"forest":
+			return not encounter.defeated and not _inventory.visible and not encounter.choosing() and encounter.counter_left <= 0.0
+	return false
+
+
+func _pause_game() -> void:
+	var menu := PauseMenu.new()
+	menu.name = "PauseMenu"
+	var focus := get_viewport().gui_get_focus_owner()
+	menu.fullscreen_requested.connect(_toggle_fullscreen)
+	menu.closed.connect(func(to_title: bool):
+		get_tree().paused = false
+		menu.hide()
+		menu.queue_free()
+		if to_title:
+			show_title()
+		elif is_instance_valid(focus) and focus.is_visible_in_tree():
+			focus.grab_focus()
+	, CONNECT_ONE_SHOT)
+	get_tree().paused = true
+	add_child(menu)
 
 
 func _cancel_action() -> void:

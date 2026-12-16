@@ -1,8 +1,9 @@
-[gd_resource type="Resource" load_steps=10 format=3]
+[gd_resource type="Resource" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://NPC/角色資料.gd" id="1_profile"]
 [ext_resource type="Texture2D" path="res://NPC/001_崔絲/崔絲表情.png" id="2_faces"]
 [ext_resource type="Script" path="res://NPC/001_崔絲/立繪演出.gd" id="5_motion"]
+[ext_resource type="Script" path="res://NPC/001_崔絲/場景動作.gd" id="6_actor"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_normal"]
 resource_name = "崔絲・平常"
@@ -55,7 +56,11 @@ portraits = {
 "安撫": SubResource("AtlasTexture_reassure")
 }
 portrait_motion = ExtResource("5_motion")
+scene_motion = ExtResource("6_actor")
+interaction_range = 40.0
+hit_box = Rect2(-16, -23, 32, 48)
+collision_box = Rect2(-11, 0, 22, 26)
 routine = {
-"序章清晨": {"場景": "孤兒院房間", "起點": Vector2(385, 217), "停留": Vector2(322, 156)}
+"序章清晨": {"場景": "孤兒院", "區域": "臥室", "起點": Vector2(385, 217), "停留": Vector2(322, 156), "開場對話": "驚醒", "交談": "再聊"}
 }
 dialogue_file = "res://NPC/001_崔絲/序章.json"

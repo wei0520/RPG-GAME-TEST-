@@ -24,7 +24,7 @@ func _run() -> void:
 	root.add_child(room)
 	room.exit_requested.connect(func(): exits += 1)
 	room.sit_up(2.0)
-	room.people.remember(Room.Triss.id, "惡夢", "坦白")
+	room.people.remember("001", "惡夢", "坦白")
 	room.set_active(true)
 	var world := room._cabin
 	var wings := room._rooms.duplicate()
@@ -99,7 +99,7 @@ func _run() -> void:
 	_walk_route()
 	_check(House.location(room._player) == House.BEDROOM and not room._seated and not room._dialogue.visible, "回臥室不重播驚醒")
 	_check_beds_and_mirror()
-	_click(Room.TRISS)
+	_click(room._roster.actors["001"].at)
 	_walk_route()
 	_check(room._dialogue.visible and room._dialogue._body.text.contains("敲我的門"), "回房後保留崔絲的記憶")
 	room._dialogue._close()

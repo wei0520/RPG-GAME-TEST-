@@ -118,13 +118,13 @@ func _toggle_history() -> void:
 	if _history.visible:
 		var lines := _flow.journal.history.duplicate()
 		if is_processing() and _body.visible_characters > 0:
-			lines.append({"speaker": _speaker.text, "words": _body.text.left(_body.visible_characters)})
+			lines.append({"speaker": _speaker.text, "words": _body.text.left(_body.visible_characters), "speaker_id": _flow.speaker_id()})
 		_log.clear()
 		for index in lines.size():
 			var item: Dictionary = lines[index]
 			if index > 0:
 				_log.newline()
-			_log.push_color(Ui.HISTORY_NPC if item.speaker == _flow.npc.display_name else Ui.HISTORY_PLAYER)
+			_log.push_color(Ui.HISTORY_PLAYER if item.speaker_id.is_empty() else Ui.HISTORY_NPC)
 			_log.add_text(item.speaker)
 			_log.pop()
 			_log.add_text("　" + item.words)

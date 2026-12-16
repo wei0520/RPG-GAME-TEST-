@@ -17,7 +17,7 @@ func _run() -> void:
 	game.free()
 	room.size = Vector2(1280, 720)
 	root.add_child(room)
-	var npc := room._triss_motion
+	var npc = room._roster.actors["001"]
 	_check(npc.SHEET.get_size() == Vector2(640, 60), "崔絲動作圖集包含二十格")
 	for frame_index in 8:
 		_check(npc.frame_for((frame_index + .5) / 12.0) == 12 + frame_index, "快步八格依序播放")
@@ -25,7 +25,7 @@ func _run() -> void:
 		var progress := .16 + step / 3.0
 		_check(npc.frame_for(progress) == [14, 18, 14][step], "快步左右腳交替落地")
 	room.sit_up(2.0)
-	_check(npc.facing == Vector2.LEFT and npc.frame_for(room._approach) == 6, "到床邊停步並看向主角")
+	_check(npc.facing == Vector2.LEFT and npc.frame_for(npc.approach) == 6, "到床邊停步並看向主角")
 	var wide := room._cabin.transform
 	room.greet_after_waking("林夜")
 	var chat := room._dialogue
@@ -37,12 +37,12 @@ func _run() -> void:
 	chat._close()
 	room._camera_tween.custom_step(.04)
 	var returning := room._cabin.scale.x
-	room._chat_again()
+	room._speak(npc, npc.talk)
 	_check(is_equal_approx(returning, room._cabin.scale.x), "回拉中重開對話，鏡頭不跳動")
 	room._camera_tween.custom_step(2.0)
 	_check(chat._frame.get_rect() == frame, "鏡頭不縮放文字框")
 	_check(is_equal_approx(room._cabin.scale.x, wide.x.length() * Room.TALK_ZOOM), "到達交談鏡位")
-	for point in [room._player, room._triss_pos]:
+	for point in [room._player, npc.at]:
 		var pixel: Vector2 = room._cabin.transform * point
 		_check(pixel.y > 45 and pixel.y < frame.position.y - 80 and absf(pixel.x - 640) < 180, "兩人都在框上方")
 	var anim = chat._portrait._motion
@@ -50,9 +50,9 @@ func _run() -> void:
 	_check(anim._image.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "胸像保留像素色塊")
 	_check(anim._image.get_rect() == Rect2(6, 4, 160, 192), "標準框內的原尺寸胸像與留白")
 	var lifted := false
-	for mood in Room.Triss.portraits:
-		var face := Room.Triss.portrait(mood) as AtlasTexture
-		chat._portrait.present(face, Room.Triss.portrait_motion, mood)
+	for mood in room._roster.actors["001"].profile.portraits:
+		var face := room._roster.actors["001"].profile.portrait(mood) as AtlasTexture
+		chat._portrait.present(face, room._roster.actors["001"].profile.portrait_motion, mood)
 		_check(anim._ink.get_shader_parameter("origin_px") == face.region.position, "髮尾定位：" + mood)
 		_check(anim._target_period == anim.BREATH_SECONDS[mood] and anim._blink == 0, "表情呼吸週期：" + mood)
 		var air: float = anim._air
@@ -83,39 +83,39 @@ func _run() -> void:
 	_check(room._cabin.transform.is_equal_approx(wide), "恢復原有全景")
 	_check(room._seated and not room._sleep.visible, "結束時仍坐在床上")
 	_check_shared_moods(room)
-	_check(room._path_to(Room.TRISS).is_empty(), "崔絲仍有碰撞")
-	_check(not room._near_triss(), "坐在床上超過一般交談距離")
+	_check(room._path_to(npc.at).is_empty(), "崔絲仍有碰撞")
+	_check(room._near_npc() == null, "坐在床上超過一般交談距離")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
-	click.position = room._cabin.transform * Room.TRISS
+	click.position = room._cabin.transform * npc.at
 	click.pressed = true
 	room._gui_input(click)
 	_check(room._seated and room._waypoints.is_empty() and not chat.visible, "在床上點崔絲不會下床或交談")
 	room._leave_bed()
 	room._step_off_bed(1.0)
-	click.position = room._cabin.transform * Room.TRISS
+	click.position = room._cabin.transform * npc.at
 	room._gui_input(click)
-	_check(room._near_triss() and chat.visible and room._player == Room.BEDSIDE, "近距離點崔絲原地再聊")
+	_check(room._near_npc() == npc and chat.visible and room._player == Room.BEDSIDE, "近距離點崔絲原地再聊")
 	chat._close()
-	_walk_to(room, Room.TRISS + Vector2(0, 41))
+	_walk_to(room, npc.at + Vector2(0, 41))
 	var interact := InputEventKey.new()
 	interact.keycode = KEY_E
 	interact.pressed = true
 	room._unhandled_key_input(interact)
-	_check(not room._near_triss() and not chat.visible, "超過四十像素不能交談")
+	_check(room._near_npc() == null and not chat.visible, "超過四十像素不能交談")
 	var stop := room._player
 	room._waypoints = room._path_to(Room.BEDSIDE)
 	_check(not room._waypoints.is_empty(), "遠處點擊前已有移動路線")
-	click.position = room._cabin.transform * Room.TRISS
+	click.position = room._cabin.transform * npc.at
 	room._gui_input(click)
 	room._process(.025)
 	_check(room._player == stop and room._waypoints.is_empty() and not chat.visible, "點擊時停在原地，不靠近也不交談")
-	_walk_to(room, Room.TRISS + Vector2(0, 40))
+	_walk_to(room, npc.at + Vector2(0, 40))
 	room._unhandled_key_input(interact)
-	_check(room._near_triss() and chat.visible and npc.facing == Vector2.LEFT, "走到身前可交談，崔絲保持面向床邊")
+	_check(room._near_npc() == npc and chat.visible and npc.facing == Vector2.LEFT, "走到身前可交談，崔絲保持面向床邊")
 	chat._close()
-	_walk_to(room, Room.TRISS + Vector2(32, 0))
-	_check(room._near_triss() and npc.facing == Vector2.LEFT, "繞到另一側仍不跟轉")
+	_walk_to(room, npc.at + Vector2(32, 0))
+	_check(room._near_npc() == npc and npc.facing == Vector2.LEFT, "繞到另一側仍不跟轉")
 	_walk_to(room, Room.BEDSIDE)
 	# 刻意走回與醒來相同的精確座標，確認不會又被視為坐在床上。
 	_walk_to(room, Room.BED_SEAT)
@@ -162,7 +162,7 @@ func _check_shared_moods(room: Room) -> void:
 	chat._choose(0)
 	_check(chat._body.text.contains("沒事的，我在……"), "保留安撫台詞")
 	chat._process(6.0)
-	_check(chat._portrait.texture == Room.Triss.portrait("安撫") and room._triss_motion.expression == "安撫",
+	_check(chat._portrait.texture == room._roster.actors["001"].profile.portrait("安撫") and room._roster.actors["001"].expression == "安撫",
 		"整句和讀完後都保持安撫表情")
 	chat._advance()
 	_check(chat._speaker.text == "" and not chat._portrait.visible and chat._body.text == "……", "獨立的無署名停頓")

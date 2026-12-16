@@ -2,12 +2,33 @@ extends RefCounted
 
 const Encounter = preload("res://戰鬥與讀條.gd")
 const Appearance = preload("res://主角造型.gd")
+const Gait = preload("res://主角步態.gd")
 const UNARMED := -1
 
 
 static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, facing := 1.0, fallen := false) -> void:
 	canvas.draw_set_transform(at, -PI / 2.0 if fallen else 0.0, Vector2(facing, 1.0))
 	Appearance.draw(canvas, Vector2(.61, .79), tint)
+	_held_item(canvas, weapon, tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func walking_traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color,
+		gait: Gait, idle_target := 0.0) -> void:
+	if gait.weight == 0.0 and idle_target != 0.0:
+		traveler(canvas, at, weapon, tint, idle_target)
+		return
+	gait.draw(canvas, at, tint)
+	if weapon == UNARMED:
+		return
+	var side := -1.0 if gait.facing.x < -.001 else 1.0
+	var bob := -.85 * pow(Gait.foot_lift(gait.phase) * gait.weight, 2)
+	canvas.draw_set_transform(at + Vector2(0, bob), 0.0, Vector2(side, 1))
+	_held_item(canvas, weapon, tint)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func _held_item(canvas: CanvasItem, weapon: int, tint: Color) -> void:
 	match weapon:
 		Encounter.Weapon.BOW:
 			canvas.draw_arc(Vector2(10, -1), 9.0, -1.32, 1.32, 20, tint, 1.35, true)
@@ -22,7 +43,6 @@ static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, 
 			canvas.draw_polyline(PackedVector2Array([
 				Vector2(9, 6), Vector2(18, -7), Vector2(23, -9), Vector2(22, -4), Vector2(12, 8),
 			]), tint, 1.2, true)
-	canvas.draw_set_transform(Vector2.ZERO)
 
 
 static func equipment_outline(canvas: CanvasItem, at: Vector2, ink: Color) -> void:

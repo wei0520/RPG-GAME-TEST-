@@ -31,6 +31,7 @@ var display_name := Words.HERO
 var weapon := Encounter.Weapon.GREATSWORD
 var phase := Phase.FREE
 var player := SPAWN
+var _gait := preload("res://主角步態.gd").new()
 var walk_marker := Vector2(480, 355)
 var move_marker := walk_marker + Vector2(Arena.UNIT, 0)
 var charge := Encounter.MAX_CHARGE
@@ -91,6 +92,7 @@ func _ready() -> void:
 	_stage_clip.add_child(_stage_world)
 	_stage_world.position = -FIELD.position
 	_stage_world.draw.connect(_draw_stage)
+	_stage_world.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_slow_motion)
 	_slow_motion.position = FIELD.position
 	_slow_motion.size = FIELD.size
@@ -151,6 +153,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var before := player
 	var direction := Controls.direction()
 	match phase:
 		Phase.FREE:
@@ -191,6 +194,7 @@ func _physics_process(delta: float) -> void:
 				_set_phase(Phase.GUARD_RESULT)
 			else:
 				_refresh()
+	_gait.advance(player - before, delta)
 
 
 func _process(delta: float) -> void:
@@ -486,6 +490,7 @@ func _try_again() -> void:
 			_set_phase(Phase.MOVE_READY)
 		Phase.MOVE_RESULT, Phase.MOVE_RECOVER:
 			player = walk_marker
+			_gait.rest(Vector2.RIGHT)
 			charge = Encounter.MAX_CHARGE
 			candidate = Vector2.INF
 			_set_phase(Phase.MOVE_READY)
@@ -848,7 +853,7 @@ func _draw_stage() -> void:
 		_stage_world.draw_arc(player, 27.0, 2.91, 4.42, 20, Color(Ui.TEXT, .56), 1.1, true)
 	_stage_world.draw_arc(player, 23.0, .21, TAU - .21, 36, Ui.LANDMARK, 1.15, true)
 	var toward := walk_marker if phase == Phase.FREE else move_marker if phase <= Phase.MOVE_RECOVER else _dummy
-	LineArt.traveler(_stage_world, player, weapon, Ui.TEXT, -1.0 if toward.x < player.x else 1.0)
+	LineArt.walking_traveler(_stage_world, player, weapon, Ui.TEXT, _gait, -1.0 if toward.x < player.x else 1.0)
 	_caption(player + Vector2(-26, 37), display_name, Ui.TEXT, 16)
 	for effect in _effects:
 		CombatFx.draw_effect(_stage_world, effect, FIELD.grow(-15), get_theme_default_font())

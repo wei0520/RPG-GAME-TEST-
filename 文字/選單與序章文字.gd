@@ -1,4 +1,11 @@
 extends RefCounted
+
+class Pause:
+	const TITLE := "暫　停"
+	const RESUME := "繼續遊戲"
+	const CONFIRM := "返回主畫面？"
+	const WARNING := "本次遊戲進度將會失去。"
+	const STAY := "取消"
 ## 繁體中文。保留 %s、%d 等格式欄位及大括號內的操作名稱。
 
 

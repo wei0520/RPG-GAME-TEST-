@@ -47,6 +47,11 @@ func _run() -> void:
 	Input.action_release(&"skip_intro")
 	_check(story._waking._dialogue.visible and story._waking._seated, "留在床上開始交談")
 	story._waking._dialogue._close()
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc, true)
+	_check(not story._ending and story._waking._active, "探索時 Esc 不會直接離開孤兒院")
 	story._close_story()
 	await create_timer(.65).timeout
 	story.queue_free()

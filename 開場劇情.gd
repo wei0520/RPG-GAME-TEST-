@@ -197,13 +197,6 @@ func _resume_at_wake() -> void:
 	_update_frame()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if Controls.matches(event, &"cancel"):
-		if not _ending:
-			get_viewport().set_input_as_handled()
-			_close_story()
-
-
 func _update_frame() -> void:
 	modulate.a = smoothstep(0.0, .55, _elapsed)
 	_update_shot(_street, DARK_HOLD, STREET_END - .25, 1.4, 1.55)
@@ -342,7 +335,6 @@ func _close_story() -> void:
 func _complete() -> void:
 	_ending = true
 	set_process(false)
-	set_process_unhandled_key_input(false)
 	for player in _audio_players:
 		player.stop()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

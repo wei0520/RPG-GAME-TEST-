@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://NPC/場景人物.gd"
 
 # 第七版，單格 32×60。正面和右側各六格，最後八格為快步。
 const SHEET := preload("res://NPC/001_崔絲/場景動作.png")
@@ -16,10 +16,6 @@ var _breath := 0.0
 var _blink_in := 2.3
 var _eyes_closed := false
 var _rng := RandomNumberGenerator.new()
-
-
-func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func change(mood: String) -> void:
@@ -51,10 +47,10 @@ func frame_for(progress: float) -> int:
 	return base + pose + int(_eyes_closed)
 
 
-func paint(at: Vector2, progress: float, light: float) -> void:
-	draw_set_transform(at + Vector2(0, 16), 0.0, Vector2(1, .29))
+func paint(anchor: Vector2, progress: float, light: float) -> void:
+	draw_set_transform(anchor + Vector2(0, 16), 0.0, Vector2(1, .29))
 	draw_circle(Vector2.ZERO, 11, Color(0, 0, 0, .67))
-	draw_set_transform(at, 0.0, Vector2(-1 if facing == Vector2.LEFT else 1, 1))
+	draw_set_transform(anchor, 0.0, Vector2(-1 if facing == Vector2.LEFT else 1, 1))
 	var src := Rect2(Vector2(frame_for(progress) * CELL.x, 0), CELL)
 	draw_texture_rect_region(SHEET, BODY, src, Color("e9e4e3").lerp(Color.WHITE, light))
 	draw_set_transform(Vector2.ZERO)

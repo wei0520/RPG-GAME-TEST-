@@ -35,7 +35,7 @@ func complete(id: String, event: String, reward: int) -> void:
 	person["好感"] += reward
 
 
-func record(speaker: String, words: String) -> void:
-	history.append({"speaker": speaker, "words": words})
+func record(speaker: String, words: String, speaker_id := "") -> void:
+	history.append({"speaker": speaker, "words": words, "speaker_id": speaker_id})
 	if history.size() > 120:
 		history.pop_front()

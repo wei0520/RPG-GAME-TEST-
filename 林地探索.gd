@@ -69,6 +69,7 @@ const PINE_SHAPE := [
 ]
 
 var model: Encounter
+var _gait := preload("res://主角步態.gd").new()
 var display_name := Words.HERO
 var keyboard_destination := Vector2.INF
 var _mouse_screen := Vector2.INF
@@ -130,6 +131,7 @@ func _ready() -> void:
 	_view.add_child(_scale_readout)
 	_scale_readout.draw.connect(_draw_scale)
 	_world.draw.connect(_draw_world)
+	_world.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	resized.connect(_layout_camera)
 	_layout_camera()
 	snap_camera()
@@ -177,6 +179,13 @@ func _add_effect(kind: String, from: Vector2, to: Vector2, amount: float) -> voi
 		"readout": CombatFx.damage_text(kind, amount) if amount > 0.0 else ""})
 
 
+func advance_gait(displacement: Vector2, delta: float) -> void:
+	var moving := _gait.weight > 0.0
+	_gait.advance(displacement, delta)
+	if moving and _gait.weight == 0.0:
+		_world.queue_redraw()
+
+
 func _process(delta: float) -> void:
 	var choosing := model != null and model.in_battle and not model.defeated and model.choosing()
 	var world_delta := delta * Encounter.CHOICE_RATE if choosing else delta
@@ -192,7 +201,7 @@ func _process(delta: float) -> void:
 		_slow_motion.update_focus(choosing, world_to_screen(model.player) - _view.position, delta, world_delta)
 
 	_redraw_timer += delta
-	var needs_redraw := not _effects.is_empty() or (model != null and (model.in_battle or model.phase != Encounter.Phase.IDLE))
+	var needs_redraw := _gait.weight > 0.0 or not _effects.is_empty() or (model != null and (model.in_battle or model.phase != Encounter.Phase.IDLE))
 	if _redraw_timer >= REDRAW_INTERVAL or needs_redraw:
 		_redraw_timer = 0.0
 		_river_glints.queue_redraw()
@@ -809,7 +818,8 @@ func _draw_combatants() -> Rect2:
 	else:
 		_world.draw_circle(marker, 23.0, Ui.WORLD_GROUND, true, -1.0, true)
 		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
-		LineArt.traveler(_world, marker, shown_weapon, Ui.TEXT.lerp(hero_tint, hero_glint * .47), hero_facing)
+		var target := hero_facing if model.in_battle else 0.0
+		LineArt.walking_traveler(_world, marker, shown_weapon, Ui.TEXT.lerp(hero_tint, hero_glint * .47), _gait, target)
 	if model.in_battle and model.charge > Encounter.EPS:
 		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / Encounter.MAX_CHARGE, 64, Ui.READY, 2.3, true)
 	if model.guard_left > 0.0:

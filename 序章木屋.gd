@@ -16,8 +16,8 @@ const LineArt = preload("res://角色白描.gd")
 const Gait = preload("res://主角步態.gd")
 const DialogueBox = preload("res://對話訊息欄.gd")
 const SleepPrompt = preload("res://床邊選項.gd")
-const Triss = preload("res://NPC/001_崔絲/角色資料.tres")
-const TrissMotion = preload("res://NPC/001_崔絲/場景動作.gd")
+const Roster = preload("res://NPC/場景名冊.gd")
+const Actor = preload("res://NPC/場景人物.gd")
 const Flow = preload("res://NPC/對話流程.gd")
 const Birds = preload("res://素材/序章/窗外鳥鳴.ogg")
 const Footfalls = [preload("res://素材/序章/木地板腳步一.ogg"), preload("res://素材/序章/木地板腳步二.ogg")]
@@ -34,22 +34,16 @@ const MIRROR_REACH := 15.0
 const DOOR: Rect2 = House.OPENINGS[House.BEDROOM]
 const MIRROR := Rect2(HOME_ORIGIN + House.MIRROR.position, House.MIRROR.size)
 const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRROR.size.x * .5, House.WALL_BASE + 9)
-# 起點、床邊停靠點和對話稱呼均取自角色檔，碰撞與點擊區共用停靠點。
-static var VISIT: Dictionary = Triss.routine["序章清晨"]
-static var TRISS: Vector2 = HOME_ORIGIN + VISIT["停留"]
-const TRISS_REACH := 40.0
-static var TRISS_HIT := Rect2(TRISS - Vector2(16, 23), Vector2(32, 48))
-static var TRISS_NAME: String = Triss.display_name
 const MOVE_SPEED := 176.0
 const BIRDS_DB := -27.0
 const STEP_TRIM_DB := -6.0
 
 var people := preload("res://NPC/人物紀錄.gd").new()
 var _hero := Words.HERO
-var _triss_pos: Vector2 = HOME_ORIGIN + VISIT["起點"]
-var _triss_motion := TrissMotion.new()
-var _approach := 0.0
-var _alarm := 0.0
+var profiles: Array = Roster.PROFILES
+var _roster := Roster.new()
+var _speaker: Actor
+var _focus_section := House.BEDROOM
 var _next_step := 0
 var _gait := Gait.new()
 var _camera_lead := Vector2.ZERO
@@ -58,12 +52,11 @@ var _footfall := AudioStreamPlayer.new()
 var _birds_fade: Tween
 var _walk_released := true
 var _cabin := Node2D.new()
-var _house := House.new(TRISS)
+var _house: House
 var _rooms: Dictionary[String, Wing] = {}
 var _trim := Node2D.new()
 var _doors: Dictionary[String, Door] = {}
 var _closed_doors: Array[Door] = []
-var _resident := _triss_motion
 var _focus := HOME_CENTER
 var _reveal := -1.0
 var _actor := Node2D.new()
@@ -109,10 +102,11 @@ func _ready() -> void:
 	gate.name = "大門"
 	_doors[gate.name] = gate
 	_cabin.add_child(gate)
-	# 場景人物按世界座標繪製，並沿用臥室的光影。
-	_resident.position = -HOME_ORIGIN
-	_resident.draw.connect(_draw_triss)
-	_rooms[House.BEDROOM].add_child(_resident)
+	var areas := {}
+	for section in House.PLANS:
+		areas[section] = House.PLANS[section].area
+	_roster.populate(profiles, "孤兒院", "序章清晨", areas, _rooms, _window_light)
+	_house = House.new(_roster.obstacles())
 	_birds.stream = Birds
 	_birds.volume_db = -55.0
 	add_child(_birds)
@@ -126,7 +120,7 @@ func _ready() -> void:
 	_cabin.add_child(_quilt)
 	_dialogue.name = "Dialogue"
 	_dialogue.closed.connect(_resume_exploration)
-	_dialogue.expression_changed.connect(_triss_motion.change)
+	_dialogue.expression_changed.connect(_on_expression)
 	add_child(_dialogue)
 	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_sleep.name = "SleepPrompt"
@@ -158,26 +152,24 @@ func set_active(enabled: bool) -> void:
 
 
 func sit_up(seconds: float) -> void:
-	if _next_step == 3 and _triss_pos == TRISS:
+	var actor := _roster.opening_actor
+	if _next_step == 3 and actor != null and actor.approach == 1.0:
 		return
 	if not _birds_fade:
 		_birds.play()
 		_birds_fade = create_tween()
 		_birds_fade.tween_property(_birds, "volume_db", BIRDS_DB, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_wake_offset = 8.0 - 10.0 * smoothstep(.16, .45, seconds) + 2.0 * smoothstep(.45, .82, seconds)
-	_alarm = smoothstep(.33, .47, seconds) * (1.0 - smoothstep(.84, .99, seconds))
+	_actor.queue_redraw()
+	if actor == null:
+		return
+	var alarm := smoothstep(.33, .47, seconds) * (1.0 - smoothstep(.84, .99, seconds))
 	var progress := clampf((seconds - .83) / .78, 0.0, 1.0)
-	var start: Vector2 = HOME_ORIGIN + VISIT["起點"]
-	_triss_pos = start.lerp(TRISS, progress)
-	_approach = progress
+	actor.set_approach(progress, alarm)
 	if _next_step < 3 and progress >= .16 + _next_step / 3.0:
 		_next_step = mini(3, floori((progress - .16) * 3) + 1)
-		if progress < 1.0:
+		if progress < 1.0 and actor.start != actor.stop:
 			_play_step(-13.5)
-	if progress >= 1.0:
-		_triss_pos = TRISS
-	_resident.queue_redraw()
-	_actor.queue_redraw()
 
 
 func fade_room_sound() -> void:
@@ -195,12 +187,15 @@ func _play_step(level: float) -> void:
 
 func greet_after_waking(player_name: String) -> void:
 	_hero = player_name
-	_speak("驚醒")
+	var actor := _roster.opening_actor
+	if actor == null or not _speak(actor, actor.opening):
+		_resume_exploration()
 
 
 func _resume_exploration() -> void:
 	if _shot != Vector3.ZERO or (_camera_tween and _camera_tween.is_valid()):
 		_frame_conversation(false)
+	_speaker = null
 	# 關掉對話只恢復控制。選項用的方向鍵必須先放開，才算新的移動意圖。
 	_walk_released = _direction() == Vector2.ZERO
 	set_active(true)
@@ -230,27 +225,36 @@ func _step_off_bed(progress: float) -> void:
 	_actor.queue_redraw()
 
 
-func _chat_again() -> void:
-	_speak("再聊")
+func _on_expression(mood: String) -> void:
+	if _speaker != null:
+		_speaker.change(mood)
 
 
-func _speak(event: String) -> void:
+func _speak(actor: Actor, event: String) -> bool:
+	var flow := Flow.new(actor.profile, people, _hero, event)
+	if flow.line.is_empty():
+		return false
+	_speaker = actor
+	_focus_section = actor.section
 	_waypoints.clear()
 	_arrival = Arrival.FLOOR
 	_camera_lead = Vector2.ZERO
-	_gait.rest(TRISS - _player)
+	_gait.rest(actor.at - _player)
 	set_active(false)
 	_frame_conversation(true)
-	_dialogue.show_dialogue(Flow.new(Triss, people, _hero, event))
+	_dialogue.show_dialogue(flow)
+	return true
 
 
 func _frame_conversation(entering: bool) -> void:
 	# 快速關閉、再聊都從當下鏡位接續，鏡頭只移動房間，不縮放訊息欄。
 	if _camera_tween and _camera_tween.is_valid():
 		_camera_tween.kill()
-	var midpoint := (_player + _triss_pos) * .5 - Vector2(0, 5)
-	var shift := HOME_CENTER - midpoint
-	var target := Vector3(shift.x, shift.y, 1) if entering else Vector3.ZERO
+	var target := Vector3.ZERO
+	if entering:
+		var midpoint := (_player + _speaker.at) * .5 - Vector2(0, 5)
+		var shift := HOME_CENTER.lerp(_focus, smoothstep(0.0, 1.0, _dismount)) - midpoint
+		target = Vector3(shift.x, shift.y, 1)
 	var seconds := (1.5 if entering else .95) * maxf(.25, absf(target.z - _shot.z))
 	_camera_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_camera_tween.tween_method(_place_camera, _shot, target, seconds)
@@ -265,25 +269,26 @@ func _place_camera(shot: Vector3) -> void:
 	# 起身前保留床邊全景，落地後改為跟隨。交談的構圖和視窗內文字互相獨立。
 	var follow := smoothstep(0.0, 1.0, _dismount)
 	var zoom := unit * lerpf(lerpf(1.0, WALK_ZOOM, follow), TALK_ZOOM, shot.z)
-	var base := HOME_CENTER.lerp(_focus, follow * (1.0 - shot.z))
-	var offset := Vector2(shot.x, shot.y) * unit * TALK_ZOOM
+	var base := HOME_CENTER.lerp(_focus, follow)
+	var offset := Vector2(shot.x, shot.y) * zoom
 	var dialogue_height := DialogueBox.FRAME_HEIGHT + DialogueBox.FRAME_BOTTOM
 	offset -= Vector2(30.0, dialogue_height * .5) * shot.z
 	_cabin.scale = Vector2.ONE * zoom
 	_cabin.position = size * .5 - base * zoom + offset
-	_rooms[House.BEDROOM].finish.set_shader_parameter("conversation", shot.z)
-	# 隔壁房間仍留得見輪廓，靠近門口時自然變亮。劇情推近時只留臥室。
+	# 交談時只保留說話者所在的房間，回拉後恢復探索視野。
 	var reveal := follow * (1.0 - shot.z)
 	if is_equal_approx(reveal, _reveal) and is_equal_approx(_doors[House.BEDROOM].modulate.a, 1.0 - shot.z):
 		return
 	_reveal = reveal
 	for section in _rooms:
 		var wing := _rooms[section]
+		var focus_room := section == _focus_section
+		wing.finish.set_shader_parameter("conversation", shot.z if focus_room else 0.0)
 		wing.finish.set_shader_parameter("exploring", reveal)
 		wing.finish.set_shader_parameter("traveler_position", _player)
-		if section != House.BEDROOM:
-			wing.modulate = Color(reveal, reveal, reveal)
-			wing.visible = reveal > .001
+		var brightness := 1.0 if focus_room else reveal
+		wing.modulate = Color(brightness, brightness, brightness)
+		wing.visible = brightness > .001
 	_trim.modulate = Color(reveal, reveal, reveal)
 	_trim.visible = reveal > .001
 	for section in _doors:
@@ -334,15 +339,16 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 	var arrival := Arrival.FLOOR
-	if TRISS_HIT.has_point(point):
+	var clicked := _roster.clicked(point)
+	if clicked != null:
 		# 點人物只檢查當下的交談距離，並取消尚未走完的路線。
 		accept_event()
 		_waypoints.clear()
 		_arrival = Arrival.FLOOR
 		_walk_released = _direction().is_zero_approx()
 		_actor.queue_redraw()
-		if _near_triss():
-			_chat_again()
+		if clicked.can_talk(_player, House.location(_player), people) and not _interaction_blocked():
+			_speak(clicked, clicked.talk_event(people))
 		return
 	elif MIRROR.has_point(point):
 		if _near_mirror():
@@ -376,12 +382,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not Controls.matches(event, &"interact") or (not _seated and _dismount < 1.0):
 		return
+	var target := _near_npc()
 	if _near_mirror():
 		get_viewport().set_input_as_handled()
 		_open_mirror()
-	elif _near_triss():
+	elif target != null:
 		get_viewport().set_input_as_handled()
-		_chat_again()
+		_speak(target, target.talk_event(people))
 	elif _near_gate():
 		get_viewport().set_input_as_handled()
 		_leave_house()
@@ -488,10 +495,19 @@ func _on_mirror_closed() -> void:
 	_resume_exploration()
 
 
-func _near_triss() -> bool:
-	if _near_mirror() or _doors[House.BEDROOM].in_reach(_player):
-		return false
-	return _player.distance_squared_to(TRISS) <= TRISS_REACH * TRISS_REACH
+func _interaction_blocked() -> bool:
+	if _near_mirror() or _near_gate():
+		return true
+	for door in _doors.values() + _closed_doors:
+		if door.in_reach(_player):
+			return true
+	return false
+
+
+func _near_npc() -> Actor:
+	if _interaction_blocked():
+		return null
+	return _roster.nearest(_player, House.location(_player), people)
 
 
 func _walk(step: Vector2) -> void:
@@ -562,23 +578,6 @@ func _window_light(at: Vector2, offset := Vector2.ZERO) -> float:
 	return smoothstep(0.0, 31.0, edge) * beam * smoothstep(40, 54, depth) * (1.0 - smoothstep(165, 192, depth)) * lerpf(.19, 1.0, panes)
 
 
-func _draw_alarm() -> void:
-	var mark := _triss_pos + Vector2(0, -36 + 6 * (1 - _alarm))
-	_resident.draw_set_transform(mark, .11, Vector2.ONE * (.72 + .28 * _alarm))
-	var stroke := PackedVector2Array([Vector2(-2, -10), Vector2(2.4, -10), Vector2(1, 1), Vector2(-.9, 1)])
-	_resident.draw_line(Vector2(0, -10), Vector2(0, 1), Color(Color.BLACK, _alarm), 6.5, true)
-	_resident.draw_colored_polygon(stroke, Color(Color.WHITE, _alarm))
-	_resident.draw_circle(Vector2(0, 5.5), 3.2, Color(Color.BLACK, _alarm), true, -1, true)
-	_resident.draw_circle(Vector2(0, 5.5), 1.8, Color(Color.WHITE, _alarm), true, -1, true)
-	_resident.draw_set_transform(Vector2.ZERO)
-
-
-func _draw_triss() -> void:
-	_triss_motion.paint(_triss_pos, _approach, _window_light(_triss_pos))
-	if _alarm > .01:
-		_draw_alarm()
-
-
 func _draw_traveler() -> void:
 	if _active and _shot.z <= 0.001 and (_seated or _dismount >= 1.0):
 		_draw_interaction_hints()
@@ -617,11 +616,13 @@ func _draw_interaction_hints() -> void:
 		var pos := MIRROR.position + Vector2(MIRROR.size.x * .5 - 57, 18)
 		_actor.draw_rect(Rect2(pos - Vector2(0,16), Vector2(114,22)), Color(0,0,0,.8))
 		_actor.draw_string(font, pos, Controls.hint(Copy.Room.MIRROR), HORIZONTAL_ALIGNMENT_CENTER, 114, 15, Color.WHITE)
-	if _near_triss():
-		var caption := TRISS - Vector2(53, 31)
-		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(110, 21)), Color(0, 0, 0, .66))
-		_actor.draw_string(font, caption, Controls.hint(Copy.Room.TALK) % TRISS_NAME,
-			HORIZONTAL_ALIGNMENT_CENTER, 110, 15, Color("#dedede"))
+	var target := _near_npc()
+	if target != null:
+		var line := Controls.hint(Copy.Room.TALK) % target.profile.display_name
+		var width := maxf(110, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14)
+		var caption := target.at - Vector2(width * .5, 31)
+		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(width, 21)), Color(0, 0, 0, .66))
+		_actor.draw_string(font, caption, line, HORIZONTAL_ALIGNMENT_CENTER, width, 15, Color("#dedede"))
 	var prompt := ""
 	if _near_gate():
 		prompt = Controls.hint(Copy.Room.LEAVE)

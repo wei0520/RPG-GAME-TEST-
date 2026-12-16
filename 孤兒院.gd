@@ -100,7 +100,7 @@ var obstacles: Array[Rect2] = []
 var _graph := AStar2D.new()
 
 
-func _init(triss: Vector2) -> void:
+func _init(residents: Array[Rect2]) -> void:
 	# 用主角的鞋底範圍擴展實體邊緣。點地尋路和鍵盤走位共用同一份資料。
 	for room: Rect2 in CLOSED_ROOMS:
 		_block(room)
@@ -128,7 +128,8 @@ func _init(triss: Vector2) -> void:
 				bounds = bounds.grow_side(SIDE_TOP, -18)
 			_block(bounds)
 	# 主角的床沿用原本的睡覺選項，只有另兩張床擋路。
-	_block(Rect2(triss - Vector2(11, 0), Vector2(22, 26)))
+	for body in residents:
+		_block(body)
 	_build_paths()
 
 

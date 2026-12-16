@@ -64,6 +64,7 @@ func _run() -> void:
 	_check_dialogue(game)
 	_check_lesson(game)
 	_check_forest(game)
+	await _check_pause(game)
 	InputMap.action_erase_events(&"move")
 	for event in original:
 		InputMap.action_add_event(&"move", event)
@@ -105,6 +106,9 @@ func _check_dialogue(game: Game) -> void:
 func _check_lesson(game: Game) -> void:
 	game.show_lesson()
 	var lesson := game.view as Lesson
+	lesson._goal = lesson.player + Vector2(50, 0)
+	lesson._physics_process(.025)
+	_check(lesson._gait.weight > 0, "教學實際走位時套用步態")
 	lesson._set_phase(Lesson.Phase.MOVE_READY)
 	_check(lesson._primary.text.ends_with("[Q]"), "教學按鍵提示")
 	lesson._input(_key(KEY_1))
@@ -118,6 +122,10 @@ func _check_lesson(game: Game) -> void:
 func _check_forest(game: Game) -> void:
 	game.start_forest()
 	var battle := game.encounter
+	Input.action_press(&"move_right")
+	game._physics_process(.025)
+	Input.action_release(&"move_right")
+	_check(game.field._gait.weight > 0, "林地自由移動帶動步態")
 	battle.wolf = battle.player + Vector2(Battle.Arena.UNIT, 0)
 	game._input(_key(KEY_B))
 	game._unhandled_key_input(_key(KEY_F))
@@ -139,3 +147,22 @@ func _check_forest(game: Game) -> void:
 	_check(battle.phase == Battle.Phase.AIM and battle.part == Battle.Parts.HEAD, "重擊與部位")
 	game._unhandled_key_input(_key(KEY_SPACE))
 	_check(battle.wolf_health < Battle.WOLF_MAX_HP and battle.charge == 0, "空白鍵出手")
+
+
+func _check_pause(game: Game) -> void:
+	game.set_physics_process(true)
+	game._unhandled_key_input(_key(KEY_ESCAPE))
+	var menu := game.get_node_or_null("PauseMenu") as Game.PauseMenu
+	_check(paused and menu != null and not game.can_process(), "暫停時停止戰鬥")
+	if menu == null:
+		return
+	var before := game.encounter.wolf_charge
+	await physics_frame
+	await physics_frame
+	_check(game.encounter.wolf_charge == before, "暫停時敵方讀條保持原值")
+	menu._title.pressed.emit()
+	_check(paused and menu._confirming and game.screen == "forest", "回主畫面要先確認")
+	menu._input(_key(KEY_ESCAPE))
+	_check(paused and not menu._confirming, "取消確認後仍暫停")
+	menu._input(_key(KEY_ESCAPE))
+	_check(not paused and game.can_process(), "再次按 Esc 繼續")

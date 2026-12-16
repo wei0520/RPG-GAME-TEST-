@@ -42,6 +42,10 @@ func speaker() -> String:
 	return player_name if line.get("主角", false) else npc.display_name
 
 
+func speaker_id() -> String:
+	return "" if line.get("主角", false) or line.get("無署名", false) else npc.id
+
+
 func words(data: Dictionary) -> String:
 	return str(data.get("文字", "")).replace("（主角名）", player_name)
 
@@ -61,7 +65,7 @@ func options() -> Array:
 
 func finish_line() -> void:
 	if not _recorded:
-		journal.record(speaker(), words(line))
+		journal.record(speaker(), words(line), speaker_id())
 		_recorded = true
 
 
@@ -77,6 +81,8 @@ func answer(position: int) -> void:
 
 
 func advance() -> bool:
+	if line.is_empty():
+		return false
 	finish_line()
 	if index + 1 == _lines.size():
 		journal.complete(npc.id, event, _reward)
