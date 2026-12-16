@@ -80,10 +80,17 @@ func answer(position: int) -> void:
 	_recorded = false
 
 
+func has_gift_scene() -> bool:
+	return not str(line.get("贈禮演出", "")).is_empty() and not line.get("贈禮", {}).is_empty() \
+		and not journal.claimed(npc.id, event, index)
+
+
 func advance() -> bool:
 	if line.is_empty():
 		return false
 	finish_line()
+	if line.has("贈禮"):
+		journal.grant_once(npc.id, event, index, line["贈禮"])
 	if index + 1 == _lines.size():
 		journal.complete(npc.id, event, _reward)
 		return false

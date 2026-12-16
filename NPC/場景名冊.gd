@@ -3,7 +3,10 @@ extends RefCounted
 const Actor = preload("res://NPC/場景人物.gd")
 const Profile = preload("res://NPC/角色資料.gd")
 const Journal = preload("res://NPC/人物紀錄.gd")
-const PROFILES := [preload("res://NPC/001_崔絲/角色資料.tres")]
+const PROFILES := [
+	preload("res://NPC/001_崔絲/角色資料.tres"),
+	preload("res://NPC/002_赫爾歐伯斯/角色資料.tres"),
+]
 
 var actors: Dictionary[String, Actor] = {}
 var opening_actor: Actor

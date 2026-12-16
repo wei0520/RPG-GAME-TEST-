@@ -62,6 +62,7 @@ class Dialogue:
 	const HISTORY_TITLE := "對話紀錄"
 	const HISTORY_BACK := "返回  [{history}]"
 	const NEXT_LINE := "{interact}／{confirm}／點擊"
+	const ACCEPT_GIFT := "{interact}／{confirm}／點擊　收下"
 	const CHOOSE := "{choices} 選擇　{interact} 確定"
 	const ANSWER := "{interact}／點擊 回答"
 

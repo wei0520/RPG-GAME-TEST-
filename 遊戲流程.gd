@@ -14,6 +14,7 @@ const People = preload("res://NPC/人物紀錄.gd")
 const Creation = preload("res://創角與武器選擇.gd")
 const Tutorial = preload("res://武器教學.gd")
 const Inventory = preload("res://物品欄.gd")
+const Pickups = preload("res://共用/取得通知.gd")
 const DeathOverlay = preload("res://死亡畫面.gd")
 const PauseMenu = preload("res://暫停選單.gd")
 const STEPS := ["creation", "lesson", "forest", "report"]
@@ -62,6 +63,7 @@ var _damage_details_open := false
 var _action_warning := ""
 var _warning_until := 0
 var _inventory: Inventory
+var _pickups: Pickups
 var _inventory_button: Button
 var _player_profile: Panel
 var _weapon_emblem: Panel
@@ -370,6 +372,7 @@ func show_lesson(reveal_pending: bool = false) -> void:
 
 func start_forest() -> void:
 	encounter = Encounter.new(selected_weapon)
+	encounter.loadout.apply_gifts(people.gifts)
 	_replace_view("forest", Control.new())
 	field = Field.new()
 	field.name = "Battlefield"
@@ -385,6 +388,9 @@ func start_forest() -> void:
 		]))
 	_build_combat_vitals()
 	_build_field_feed()
+	_pickups = Pickups.new()
+	view.add_child(_pickups)
+	encounter.received.connect(_pickups.push)
 	_build_field_actions()
 	_build_inventory()
 	encounter.field_notice.connect(_announce)
@@ -639,6 +645,8 @@ func _sync_field() -> void:
 	bleed_status.text = Copy.BLEED_STATUS % game.bleed_stacks if bleed_status.visible else ""
 	if field_feed.visible and (game.defeated or _inventory.visible):
 		_clear_notice()
+	if game.defeated and not _pickups.rows.is_empty():
+		_pickups.clear()
 	durability_line.text = Copy.DURABILITY % [game.durability, Encounter.MAX_DURABILITY] if game.has_weapon() else ""
 	charge_line.text = "%s / %s" % [Encounter.fmt_charge(game.charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	charge_bar.value = game.charge

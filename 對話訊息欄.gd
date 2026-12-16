@@ -31,6 +31,7 @@ var _line_index: int:
 var _wait := 0.0
 var _interval := 0.0
 var _shown_mood := ""
+var _gift := preload("res://共用/劇情贈禮.gd").new()
 
 
 func _ready() -> void:
@@ -63,6 +64,8 @@ func _ready() -> void:
 	add_child(_choices)
 	_choices.hide()
 	_build_history()
+	add_child(_gift)
+	_gift.accepted.connect(_receive_gift)
 	resized.connect(_layout)
 	_layout()
 	hide()
@@ -227,6 +230,11 @@ func _input(event: InputEvent) -> void:
 	if not Controls.key_press(event):
 		return
 	var confirm := Controls.confirms_dialogue(event)
+	if _gift.visible:
+		if confirm:
+			_gift.confirm()
+		get_viewport().set_input_as_handled()
+		return
 	var cancel := Controls.matches(event, &"cancel")
 	if Controls.matches(event, &"history") or (_history.visible and cancel):
 		_toggle_history()
@@ -258,6 +266,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _gift.visible:
+		if Controls.primary(event):
+			accept_event()
+			_gift.confirm()
+		return
 	if _history.visible:
 		return
 	var click: bool = Controls.primary(event)
@@ -278,7 +291,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _advance() -> void:
-	if is_processing():
+	if _gift.visible:
+		_gift.confirm()
+	elif is_processing():
 		_finish_line()
 	elif not _flow.options().is_empty():
 		_selected = 0
@@ -287,7 +302,22 @@ func _advance() -> void:
 		_layout()
 		_choices.queue_redraw()
 		_frame.queue_redraw()
-	elif _flow.advance():
+	elif _flow.has_gift_scene():
+		_history_button.disabled = true
+		_frame.create_tween().tween_property(_frame, "modulate:a", 0.0, .25)
+		_gift.present(_flow.line["贈禮演出"], _flow.line["贈禮"])
+	else:
+		_next_line()
+
+
+func _receive_gift() -> void:
+	_history_button.disabled = false
+	_frame.create_tween().tween_property(_frame, "modulate:a", 1.0, .28)
+	_next_line()
+
+
+func _next_line() -> void:
+	if _flow.advance():
 		_show_line()
 	else:
 		_close()

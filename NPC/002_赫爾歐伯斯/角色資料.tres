@@ -1,0 +1,40 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://NPC/角色資料.gd" id="1"]
+[ext_resource type="Texture2D" path="res://NPC/002_赫爾歐伯斯/赫爾歐伯斯表情.png" id="2"]
+[ext_resource type="Script" path="res://NPC/002_赫爾歐伯斯/場景動作.gd" id="3"]
+
+[sub_resource type="AtlasTexture" id="Face0"]
+atlas = ExtResource("2")
+region = Rect2(0, 0, 160, 192)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Face1"]
+atlas = ExtResource("2")
+region = Rect2(160, 0, 160, 192)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="Face2"]
+atlas = ExtResource("2")
+region = Rect2(320, 0, 160, 192)
+filter_clip = true
+
+[resource]
+script = ExtResource("1")
+id = "002"
+display_name = "赫爾歐伯斯"
+background = "孤兒院院長，待人親切，談吐斯文。"
+portraits = {
+"平常": SubResource("Face0"),
+"日常": SubResource("Face0"),
+"快樂": SubResource("Face1"),
+"哀傷": SubResource("Face2")
+}
+scene_motion = ExtResource("3")
+interaction_range = 40.0
+hit_box = Rect2(-14, -26, 28, 46)
+collision_box = Rect2(-10, 4, 20, 16)
+routine = {
+"序章清晨": {"場景": "孤兒院", "區域": "院長室", "起點": Vector2(326, 139), "停留": Vector2(326, 203), "首次交談": "送行"}
+}
+dialogue_file = "res://NPC/002_赫爾歐伯斯/序章.json"

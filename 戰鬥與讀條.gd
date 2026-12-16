@@ -7,6 +7,7 @@ const Controls = preload("res://共用/操作輸入.gd")
 ## 教學保留完整命中解說，林地只補充角色跳字無法表達的結果。
 signal strike_summary(message: String)
 signal field_notice(message: String)
+signal received(item_id: StringName, amount: int)
 signal action_blocked(reason: String)
 signal impact(kind: String, from: Vector2, to: Vector2, amount: float)
 
@@ -702,7 +703,7 @@ func step(delta: float) -> void:
 				_leave_battle()
 				quest_ready = wolf_state == Wolf.DOWN
 				if quest_ready:
-					field_notice.emit(Copy.LOOT)
+					received.emit(&"wolf_fang", 1)
 		if slice <= TIME_EPS and phase in [Phase.WALK, Phase.PLACE, Phase.FOLLOW, Phase.AIM]:
 			break
 		unspent -= slice

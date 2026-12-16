@@ -1,5 +1,27 @@
 extends RefCounted
 
+signal received(item_id: StringName, amount: int)
+
+var gifts: Dictionary[StringName, int] = {}
+var _claimed := {}
+
+
+func claimed(id: String, event: String, index: int) -> bool:
+	return _claimed.has([id, event, index])
+
+
+func grant_once(id: String, event: String, index: int, items: Dictionary) -> void:
+	var key := [id, event, index]
+	if _claimed.has(key):
+		return
+	_claimed[key] = true
+	for item in items:
+		var amount := int(items[item])
+		if amount > 0:
+			var item_id := StringName(item)
+			gifts[item_id] = gifts.get(item_id, 0) + amount
+			received.emit(item_id, amount)
+
 # 以角色 ID 隔開交情、單次事件、對話選擇。轉換場景時沿用，同一角色可跨場景回想。
 var _people: Dictionary = {}
 var history: Array[Dictionary] = []

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Room = preload("res://序章木屋.gd")
 const House = preload("res://孤兒院.gd")
+const Director = preload("res://NPC/002_赫爾歐伯斯/場景動作.gd")
 const Game = preload("res://遊戲流程.gd")
 
 var room: Room
@@ -88,7 +89,24 @@ func _run() -> void:
 	_walk_to(Vector2(930, 570), House.HALL)
 	_check(not room._clear_walk(Vector2(1070, 606), Vector2(1070, 340)), "無法穿過教室背牆")
 	_walk_to(Vector2(945, 239), House.CLASSROOM)
+	var director := room._roster.actors["002"] as Director
+	_check(director.section == House.OFFICE and director.frame().y == 2, "院長在書架前背對房間等候")
 	_walk_to(Vector2(1420, 582), House.OFFICE)
+	_check(director.frame().x >= 4 and director.facing == Vector2.DOWN, "跨進院長室時開始走動")
+	director._process(.5)
+	_check(director.approach > 0 and director.approach < 1, "院長未瞬移到桌旁")
+	director._process(1)
+	director.player_entered()
+	_check(director.position == director.stop and director.frame().x < 4, "停步後再次進房不重播")
+	_check(not room._clear_walk(director.at, director.at), "院長的停留位置不可穿越")
+	_check(director.can_talk(director.at, House.OFFICE, room.people), "院長到達桌旁後可交談")
+	director._blink = .01
+	director._process(.02)
+	_check(director.frame().x == 1, "院長閉眼")
+	director._process(.15)
+	_check(director.frame().x == 0, "院長睜眼")
+	director._process(2.4)
+	_check(director.frame().x == 2, "呼吸時肩膀抬起")
 	_check(crossed.has(House.HALL), "由教室出門回走廊再到院長室")
 	_walk_to(Vector2(1677, 631), House.OFFICE)
 	_check(room._cabin == world and room._rooms == wings, "所有房間共用同一場景")

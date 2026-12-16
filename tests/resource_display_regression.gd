@@ -237,10 +237,12 @@ func _test_field_feedback(game: Game) -> void:
 	_expect(not game.field_feed.visible and game.choice_bar.visible, "Defeat shows only the exit timer")
 	player.step(Encounter.DISENGAGE_SECONDS)
 	game._sync_field()
-	_expect(game.field_feed.visible and game.field_feed.text == "取得狼牙" and game.phase_line.text.contains("回營地"),
+	_expect(not game.field_feed.visible and game._pickups.rows.size() == 1
+		and game._pickups.rows[0].id == &"wolf_fang" and game._pickups.rows[0].amount == 1
+		and game.phase_line.text.contains("回營地"),
 		"Loot appears once alongside return instructions")
-	game._step_notice(Game.NOTICE_SECONDS)
-	_expect(not game.field_feed.visible and game.phase_line.text.contains("回營地"), "Return objective persists")
+	game._pickups._process(4.0)
+	_expect(game._pickups.rows.is_empty() and game.phase_line.text.contains("回營地"), "Return objective persists")
 	player.player = Arena.CAMP
 	game._sync_field()
 	_expect(game.phase_line.text == "交付委託" and not game.action_buttons[0].disabled, "Camp arrival replaces travel instructions")

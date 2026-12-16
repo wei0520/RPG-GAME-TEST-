@@ -3,7 +3,8 @@ extends RefCounted
 const Copy = preload("res://文字/名稱文字.gd")
 const Words = preload("res://文字/共用文字.gd")
 
-enum Slot { WEAPON, HEAD, TORSO, HANDS, WAIST, LEGS, FEET, NECK, RING_ONE, RING_TWO }
+enum Slot { WEAPON, HEAD, TORSO, HANDS, WAIST, LEGS, FEET, NECK, RING_ONE, RING_TWO, BAG_ONLY }
+const Icons = preload("res://共用/物品圖示.gd")
 enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK, MAX_MANA }
 
 const BAG_START := Slot.RING_TWO + 1
@@ -27,6 +28,8 @@ class Item extends RefCounted:
 	var stats: Dictionary[Stat, float]
 	var weapon_id: int
 	var durability: int
+	var item_id: StringName
+	var amount := 1
 
 	func _init(item_title: String, item_slot: Slot, bonuses: Dictionary[Stat, float] = {},
 			item_weapon_id := -1, item_durability := 0) -> void:
@@ -38,10 +41,26 @@ class Item extends RefCounted:
 
 
 var _items: Array[Item] = []
+var gold := 0
+var silver := 0
+var copper := 0
 
 
 func _init() -> void:
 	_items.resize(CELL_COUNT)
+
+
+# 每次建立新的林地裝備欄時，帶入這趟冒險已領取的贈禮。
+func apply_gifts(gifts: Dictionary) -> void:
+	silver = gifts.get(Icons.SILVER, 0)
+	gold = gifts.get(&"gold", 0)
+	copper = gifts.get(&"copper", 0)
+	var count: int = gifts.get(Icons.BREAD, 0)
+	if count > 0:
+		var bread := Item.new(Icons.TITLES[Icons.BREAD], Slot.BAG_ONLY)
+		bread.item_id = Icons.BREAD
+		bread.amount = count
+		store(bread)
 
 
 func item_at(cell: int) -> Item:
@@ -70,6 +89,8 @@ func bag_used() -> int:
 
 
 func equip_target(item: Item) -> int:
+	if item.slot == Slot.BAG_ONLY:
+		return -1
 	if item.slot == Slot.RING_ONE and _items[Slot.RING_ONE] != null and _items[Slot.RING_TWO] == null:
 		return Slot.RING_TWO
 	return item.slot

@@ -57,6 +57,10 @@ func can_talk(player: Vector2, place: String, journal: Journal) -> bool:
 		and player.distance_squared_to(at) <= profile.interaction_range * profile.interaction_range
 
 
+func player_entered() -> void:
+	pass
+
+
 func change(_mood: String) -> void:
 	pass
 

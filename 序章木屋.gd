@@ -42,6 +42,7 @@ var people := preload("res://NPC/人物紀錄.gd").new()
 var _hero := Words.HERO
 var profiles: Array = Roster.PROFILES
 var _roster := Roster.new()
+var _pickups := preload("res://共用/取得通知.gd").new()
 var _speaker: Actor
 var _focus_section := House.BEDROOM
 var _next_step := 0
@@ -130,6 +131,8 @@ func _ready() -> void:
 	_grooming.name = "MirrorEditor"
 	add_child(_grooming)
 	_grooming.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_pickups)
+	people.received.connect(_pickups.push)
 	_grooming.closed.connect(_on_mirror_closed)
 	resized.connect(_fit_room)
 	_fit_room()
@@ -461,6 +464,11 @@ func _process(delta: float) -> void:
 		_actor.queue_redraw()
 	_rooms[House.BEDROOM].mirror.reflect_player(_player - HOME_ORIGIN, _gait)
 	if previous != _player:
+		var entered := House.location(_player)
+		if entered != House.location(previous):
+			for resident: Actor in _roster.actors.values():
+				if resident.section == entered:
+					resident.player_entered()
 		for section in _rooms:
 			_rooms[section].finish.set_shader_parameter("traveler_position", _player)
 		# 只在跨入邊界時詢問。保留滑鼠路徑，答完後可繼續穿過床。

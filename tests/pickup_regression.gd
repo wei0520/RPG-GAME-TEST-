@@ -1,0 +1,103 @@
+extends SceneTree
+
+const Game = preload("res://遊戲流程.gd")
+const Room = preload("res://序章木屋.gd")
+const Gear = preload("res://裝備配置.gd")
+const Pickups = preload("res://共用/取得通知.gd")
+var failed := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, detail: String) -> void:
+	if not ok:
+		failed += 1
+		push_error(detail)
+
+
+func _run() -> void:
+	var game := Game.new()
+	root.add_child(game)
+	game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var room := Room.new()
+	room.people = game.people
+	game._replace_view("creation", room)
+	var director = room._roster.actors["002"]
+	director.player_entered()
+	director._process(2.0)
+	room._seated = false
+	room._dismount = 1.0
+	room._player = director.at + Vector2(0, 32)
+	room._focus = room._player - Vector2(0, 39)
+	room._place_camera(Vector3.ZERO)
+	room.set_active(true)
+	var panel := room._pickups
+	_check(panel.mouse_filter == Control.MOUSE_FILTER_IGNORE, "通知不可攔截操作")
+	_check(room._near_npc() == director, "院長室可以觸發送行")
+	room._speak(director, director.talk_event(room.people))
+	var chat := room._dialogue
+	for i in 4:
+		chat._finish_line()
+		chat._advance()
+	_check(chat._choices.visible and chat._flow.options().size() == 1, "保留唯一選項")
+	chat._choose(0)
+	for i in 4:
+		chat._finish_line()
+		chat._advance()
+	chat._finish_line()
+	_check(chat._body.text.contains("這個你收下吧") and game.people.gifts.is_empty(), "交付前不發獎")
+	chat._advance()
+	var gift := chat._gift
+	_check(gift.visible and not chat.is_processing(), "收起對話，展示贈禮")
+	gift._process(.42)
+	chat._advance()
+	_check(gift._shown == 1 and not gift._leaving and game.people.gifts.is_empty(), "提前確認不會誤領")
+	gift._process(1.1)
+	_check(gift._shown == 2 and panel.rows.is_empty(), "兩件物品展示完畢，尚未跳出側欄")
+	chat._advance()
+	chat._advance()
+	gift._process(.4)
+	_check(not gift.visible and chat._body.text.contains("真是辛苦你了"), "連按只收下一次，恢復原對話")
+	chat._finish_line()
+	_check(game.people.gifts.get(&"silver") == 50 and game.people.gifts.get(&"bread") == 3, "贈禮入帳")
+	panel._process(.2)
+	panel._process(.3)
+	_check(panel.rows.size() == 2 and panel.rows[0].amount == 50 and panel.rows[1].amount == 3, "兩項依序出現")
+	for i in 3:
+		chat._finish_line()
+		chat._advance()
+	_check(room._near_npc() == null and room._active, "送行只出現一次")
+	game.people.grant_once("002", "送行", 7, {"silver": 50, "bread": 3})
+	_check(game.people.gifts[&"silver"] == 50 and game.people.gifts[&"bread"] == 3, "相同贈禮不可重領")
+	_test_feed(panel)
+	game.start_forest()
+	game._toggle_inventory()
+	var gear := game.encounter.loadout
+	var cell := Gear.BAG_START
+	_check(gear.silver == 50 and gear.bag_used() == 1 and gear.item_at(cell).amount == 3, "贈禮保留到林地")
+	_check(not gear.can_move(cell, Gear.Slot.WEAPON) and gear.can_move(cell, cell + 1), "麵包只能在背包間移動")
+	var wallet = game._inventory._wallet
+	_check([wallet[0].text, wallet[1].text, wallet[2].text] == ["0", "50", "0"], "錢包顯示正確")
+	game._inventory._select(cell)
+	_check(game._inventory._cell_names[cell].text == "3" and game._inventory._detail_title.text == "麵包", "背包顯示正確")
+	game.show_title()
+	_check(game.people.gifts.is_empty(), "新旅程清空贈禮")
+	game.queue_free()
+	await create_timer(.8).timeout
+	print("Pickup regression: %d failed" % failed)
+	quit(int(failed > 0))
+
+
+func _test_feed(panel: Pickups) -> void:
+	panel.push(&"silver", 2)
+	panel.push(&"wolf_fang", 1)
+	panel.push(&"test", 1)
+	panel.push(&"test", 2)
+	panel.push(&"bread", 0)
+	_check(panel.rows.size() == 3 and panel.rows[0].amount == 52 and panel.waiting.size() == 1, "合併與排隊")
+	panel._process(4)
+	_check(panel.rows.size() == 1 and panel.rows[0].amount == 3, "排隊期間合併")
+	panel._process(4)
+	_check(panel.rows.is_empty() and not panel.is_processing(), "結束後停止更新")
