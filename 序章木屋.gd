@@ -75,6 +75,12 @@ var _wake_offset := 0.0
 var _dismount := 0.0
 var _waypoints := PackedVector2Array()
 var _arrival := Arrival.FLOOR
+const Bag = preload("res://物品欄.gd")
+const Battle = preload("res://戰鬥與讀條.gd")
+var _bag := Bag.new()
+var _bag_hint := preload("res://共用/背包提示.gd").new()
+var _bag_model: Battle
+var _shown_gifts: Dictionary = {}
 var _active := false
 
 
@@ -129,6 +135,12 @@ func _ready() -> void:
 	_quilt.material = _rooms[House.BEDROOM].material
 	_quilt.draw.connect(Wing.draw_quilt.bind(_quilt))
 	_cabin.add_child(_quilt)
+	_bag_hint.name = "BagHint"
+	add_child(_bag_hint)
+	_bag_hint.pressed.connect(_open_bag)
+	people.received.connect(func(_item, _count): _bag_hint.unlock())
+	if not people.gifts.is_empty():
+		_bag_hint.unlock()
 	_dialogue.name = "Dialogue"
 	_dialogue.closed.connect(_resume_exploration)
 	_dialogue.expression_changed.connect(_on_expression)
@@ -142,6 +154,10 @@ func _ready() -> void:
 	add_child(_grooming)
 	_grooming.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_pickups)
+	_bag.name = "InventoryOverlay"
+	add_child(_bag)
+	_bag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bag.close_requested.connect(_close_bag)
 	people.received.connect(_pickups.push)
 	_grooming.closed.connect(_on_mirror_closed)
 	resized.connect(_fit_room)
@@ -158,6 +174,7 @@ func _leave_house() -> void:
 
 func set_active(enabled: bool) -> void:
 	_active = enabled
+	_bag_hint.set_exploring(enabled)
 	mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	set_process(enabled)
 	set_process_unhandled_key_input(enabled)
@@ -337,6 +354,42 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
 
 
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not Controls.key_press(event):
+		return
+	if _bag.visible:
+		if Controls.matches(event, &"inventory") or Controls.matches(event, &"cancel"):
+			get_viewport().set_input_as_handled()
+			_close_bag()
+		return
+	if not _active or (not _seated and _dismount < 1.0):
+		return
+	if Controls.matches(event, &"inventory"):
+		get_viewport().set_input_as_handled()
+		_open_bag()
+	elif Controls.matches(event, &"interact") and _near_mirror():
+		get_viewport().set_input_as_handled()
+		_open_mirror()
+
+
+func _open_bag() -> void:
+	if not _active or (not _seated and _dismount < 1.0):
+		return
+	_waypoints.clear()
+	_arrival = Arrival.FLOOR
+	set_active(false)
+	if _bag_model == null or _shown_gifts != people.gifts:
+		_bag_model = Battle.new(Battle.Weapon.UNARMED)
+		_shown_gifts = people.gifts.duplicate()
+		_bag_model.loadout.apply_gifts(_shown_gifts)
+	_bag.show_items(_bag_model, _hero)
+
+
+func _close_bag() -> void:
+	_bag.hide()
+	_resume_exploration()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not _active or not (Controls.primary(event)):
 		return
@@ -496,9 +549,9 @@ func _process(delta: float) -> void:
 
 
 func _near_mirror() -> bool:
-	var wall := HOME_ORIGIN.y + House.WALL_BASE - House.HEEL
-	return not _seated and _player.y >= wall and _player.y <= MIRROR_STEP.y + MIRROR_REACH \
-		and _player.x >= MIRROR.position.x and _player.x <= MIRROR.end.x
+	# 以腳底投影對準鏡面，碰到左右邊框也能互動。
+	return not _seated and House.HOME.has_point(_player) and _player.y <= MIRROR_STEP.y + MIRROR_REACH \
+		and absf(_player.x - MIRROR_STEP.x) <= MIRROR.size.x * .5 + House.HALF_WIDTH
 
 
 func _open_mirror() -> void:
@@ -574,6 +627,10 @@ func _blocking_door(from: Vector2, to: Vector2) -> Door:
 
 
 func _path_to(point: Vector2) -> PackedVector2Array:
+	for section: String in House.OPENINGS:
+		if section != House.CLASSROOM and House.OPENINGS[section].has_point(point):
+			point.y = House.passage_center(section).y
+			break
 	return _house.route(BEDSIDE if _seated else _player, point)
 
 

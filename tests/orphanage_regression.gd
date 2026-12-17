@@ -27,6 +27,18 @@ func _run() -> void:
 	room.sit_up(2.0)
 	room.people.remember("001", "惡夢", "坦白")
 	room.set_active(true)
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_B
+	room._input(key)
+	_check(room._bag.visible and not room._active, "B 打開孤兒院背包")
+	key.keycode = KEY_ESCAPE
+	room._input(key)
+	_check(not room._bag.visible and room._active, "關閉背包恢復移動")
+	for door in room._doors.values() + room._closed_doors:
+		_check(door.half_span == 20.0, "門寬統一為 40")
+	var hint := room._bag_hint
+	_check(not hint.visible, "未收到贈禮不顯示背包")
 	var world := room._cabin
 	var wings := room._rooms.duplicate()
 	_check_edges_and_doors()
@@ -131,6 +143,19 @@ func _run() -> void:
 	_check(room._dialogue.visible and room._dialogue._body.text.contains("敲我的門"), "回房後保留崔絲的記憶")
 	room._dialogue._close()
 	room._camera_tween.custom_step(2.0)
+	room.set_active(false)
+	room.people.grant_once("002", "提示測試", 0, {&"silver": 3, &"bread": 2})
+	_check(not hint.visible, "贈禮對話期間不遮住文字")
+	room.set_active(true)
+	hint._process(.3)
+	_check(hint.size.x == 72, "停留時維持大圖示")
+	_check(hint.visible and hint.get_index() < room._dialogue.get_index(), "贈禮後顯示背包且低於對話框")
+	hint._process(1.4)
+	_check(hint.size == Vector2(36,36), "背包縮小停靠")
+	hint.pressed.emit()
+	_check(room._bag.visible and not hint.visible, "點擊提示打開背包")
+	room._close_bag()
+	_check(hint.visible and hint.size.x == 36, "背包關閉恢復提示")
 	_walk_to(House.GATE_STEP, House.HALL)
 	_check(exits == 0 and room._active, "走到門邊也不會自動結束序章")
 	_press_e()
@@ -156,6 +181,9 @@ func _check_beds_and_mirror() -> void:
 	_press_e()
 	_check(room._grooming.visible, "緊貼牆面可以按 E 照鏡子")
 	room._grooming._finish(false)
+	room._player = Vector2(Room.MIRROR.end.x + 5, wall.y)
+	_check(room._near_mirror(), "貼牆與鏡框重疊時可操作")
+	room._player = wall
 	_click(Room.MIRROR.get_center())
 	_check(room._grooming.visible and room._player == wall, "貼牆點擊鏡子原地開啟")
 	room._grooming._finish(false)
