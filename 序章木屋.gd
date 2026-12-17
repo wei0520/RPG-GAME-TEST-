@@ -80,7 +80,7 @@ const Battle = preload("res://戰鬥與讀條.gd")
 var _bag := Bag.new()
 var _bag_hint := preload("res://共用/背包提示.gd").new()
 var _bag_model: Battle
-var _shown_gifts: Dictionary = {}
+var _ground := preload("res://共用/地面物品.gd").new()
 var _active := false
 
 
@@ -154,6 +154,12 @@ func _ready() -> void:
 	add_child(_grooming)
 	_grooming.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_pickups)
+	_bag_model = Battle.new(Battle.Weapon.UNARMED, null, people.loadout)
+	_bag_model.player = _player
+	add_child(_ground)
+	_ground.setup(_bag_model, &"孤兒院", _cabin, _bag, _clear_walk)
+	_cabin.move_child(_ground.marks, _actor.get_index())
+	people.loadout.life.changed.connect(_actor.queue_redraw)
 	_bag.name = "InventoryOverlay"
 	add_child(_bag)
 	_bag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -176,6 +182,8 @@ func set_active(enabled: bool) -> void:
 	_active = enabled
 	_bag_hint.set_exploring(enabled)
 	mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+	_ground.visible = enabled
+	if not enabled: _ground.close()
 	set_process(enabled)
 	set_process_unhandled_key_input(enabled)
 	_actor.queue_redraw()
@@ -378,11 +386,9 @@ func _open_bag() -> void:
 	_waypoints.clear()
 	_arrival = Arrival.FLOOR
 	set_active(false)
-	if _bag_model == null or _shown_gifts != people.gifts:
-		_bag_model = Battle.new(Battle.Weapon.UNARMED)
-		_shown_gifts = people.gifts.duplicate()
-		_bag_model.loadout.apply_gifts(_shown_gifts)
+	_bag_model.player = _player
 	_bag.show_items(_bag_model, _hero)
+	set_process(true)
 
 
 func _close_bag() -> void:
@@ -484,6 +490,17 @@ func _direction() -> Vector2:
 
 
 func _process(delta: float) -> void:
+	if _active or _bag.visible:
+		_bag_model.player = _player
+		people.loadout.life.advance(_bag_model, delta)
+		if _bag_model.defeated:
+			set_active(false)
+			set_process_input(false)
+			people.starved.emit()
+			return
+		if people.loadout.life.meal != null:
+			_actor.queue_redraw()
+	if not _active: return
 	var direction := _direction()
 	if not _walk_released:
 		_walk_released = direction == Vector2.ZERO
@@ -493,7 +510,7 @@ func _process(delta: float) -> void:
 	if _dismount < 1.0:
 		return
 	var previous := _player
-	var distance := MOVE_SPEED * minf(delta, .05)
+	var distance := MOVE_SPEED * minf(delta, .05) * people.loadout.life.speed_rate()
 	if direction != Vector2.ZERO:
 		if not _waypoints.is_empty():
 			_waypoints.clear()
@@ -516,6 +533,7 @@ func _process(delta: float) -> void:
 
 	for section in _doors:
 		_doors[section].advance(delta)
+	_bag_model.player = _player
 	var displacement := _player - previous
 	var was_moving := _gait.weight > 0.0
 	if _gait.advance(displacement, delta):
@@ -679,7 +697,8 @@ func _draw_traveler() -> void:
 	if _dismount == 0.0:
 		LineArt.traveler(_actor, at, LineArt.UNARMED, ink)
 	else:
-		_gait.draw(_actor, at, ink, sun)
+		var life := people.loadout.life
+		_gait.draw(_actor, at, ink, sun, life.progress() if life.meal != null else -1.0)
 	_quilt.visible = _dismount < 1.0 and at.x < BED.end.x + 12
 
 

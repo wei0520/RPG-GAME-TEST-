@@ -142,6 +142,7 @@ func _test_physical_damage_hud(game: Game) -> void:
 		{ "weapon": Encounter.Weapon.BOW, "special": true, "distance": 4.8, "charge": 100.0, "damage": 12.35 },
 	]
 	for trial: Dictionary in trials:
+		game.people = Game.People.new()
 		game.selected_weapon = trial.weapon
 		game.start_forest()
 		var player := game.encounter
@@ -183,6 +184,7 @@ func _test_physical_damage_hud(game: Game) -> void:
 
 
 func _test_field_feedback(game: Game) -> void:
+	game.people = Game.People.new()
 	game.selected_weapon = Encounter.Weapon.GREATSWORD
 	game.start_forest()
 	var player := game.encounter
@@ -265,6 +267,7 @@ func _test_weapon_affixes(game: Game) -> void:
 		{ "weapon": Encounter.Weapon.STAFF, "label": "武器魔攻", "bonus": "+5", "physical": "8.58（+2.36）", "magic": "8.97（+7.6）" },
 	]
 	for test: Dictionary in cases:
+		game.people = Game.People.new()
 		game.selected_weapon = test.weapon
 		game.start_forest()
 		var player := game.encounter
@@ -304,6 +307,7 @@ func _test_weapon_affixes(game: Game) -> void:
 
 
 func _test_equipment_controls(game: Game) -> void:
+	game.people = Game.People.new()
 	game.selected_weapon = Encounter.Weapon.GREATSWORD
 	game.start_forest()
 	var player := game.encounter
@@ -414,6 +418,7 @@ func _mouse_button(at: Vector2, pressed: bool, double_click := false) -> void:
 
 
 func _test_inventory(game: Game) -> void:
+	game.people = Game.People.new()
 	game.selected_weapon = Encounter.Weapon.STAFF
 	game.start_forest()
 	var player := game.encounter
@@ -430,14 +435,16 @@ func _test_inventory(game: Game) -> void:
 	_expect(player.current_route().is_empty(), "An open inventory prevents clicks from moving the player")
 	player._enter_battle(false)
 	game._sync_field()
-	_expect(not game._inventory.visible and game._inventory_button.disabled,
-		"Entering combat closes the inventory immediately")
+	_expect(game._inventory.visible and not game._inventory_button.disabled,
+		"Entering combat leaves the inventory open")
+	game._toggle_inventory()
+	game._toggle_inventory()
+	_expect(game._inventory.visible, "Inventory can be reopened during combat")
 	player._damage_wolf(Encounter.WOLF_MAX_HP, "magic_bolt", "魔力彈", "身體")
 	player.step(Encounter.DISENGAGE_SECONDS)
 	game._sync_field()
 	game._toggle_inventory()
 	_expect(player.quest_ready, "A defeated wolf grants one quest tooth after disengagement")
-	game._toggle_inventory()
 	player.player = Arena.CAMP
 	game._try_report()
 	_expect(game.screen == "report" and not player.quest_ready, "Turning the quest in consumes the item")

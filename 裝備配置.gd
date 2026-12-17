@@ -10,6 +10,7 @@ enum Stat { MAX_HEALTH, STRENGTH, INTELLIGENCE, PHYSICAL_ATTACK, MAGIC_ATTACK, M
 const BAG_START := Slot.RING_TWO + 1
 const Rules = preload("res://遊戲數值.gd")
 const BAG_CAPACITY := Rules.BAG_CAPACITY
+const STACK_LIMIT := 99
 const CELL_COUNT := BAG_START + BAG_CAPACITY
 const SLOT_NAMES := [Copy.Gear.WEAPON, Words.HEAD, Words.BODY, Copy.Gear.HANDS, Copy.Gear.WAIST, Words.LEGS, Copy.Gear.FEET, Copy.Gear.NECK, Copy.Gear.RING_ONE, Copy.Gear.RING_TWO]
 const STAT_NAMES := {
@@ -30,6 +31,12 @@ class Item extends RefCounted:
 	var durability: int
 	var item_id: StringName
 	var amount := 1
+	# 道具效果接收使用者，回傳 true 才扣除一件。尚未開放的道具保留空值。
+	var use_effect: Callable
+	var nutrition := 0
+	var eat_seconds := 0.0
+	var restore_mp := 0.0
+	var food_buffs: Array[Dictionary] = []
 
 	func _init(item_title: String, item_slot: Slot, bonuses: Dictionary[Stat, float] = {},
 			item_weapon_id := -1, item_durability := 0) -> void:
@@ -39,6 +46,24 @@ class Item extends RefCounted:
 		weapon_id = item_weapon_id
 		durability = item_durability
 
+	func stack_limit() -> int:
+		return STACK_LIMIT if slot == Slot.BAG_ONLY else 1
+
+	func stacks_with(other: Item) -> bool:
+		return other != null and slot == Slot.BAG_ONLY and other.slot == slot \
+			and item_id != &"" and item_id == other.item_id
+
+	func copy_stack(count: int) -> Item:
+		var part := Item.new(title, slot, stats.duplicate(), weapon_id, durability)
+		part.item_id = item_id
+		part.amount = count
+		part.use_effect = use_effect
+		part.nutrition = nutrition
+		part.eat_seconds = eat_seconds
+		part.restore_mp = restore_mp
+		part.food_buffs = food_buffs.duplicate(true)
+		return part
+
 
 signal capacity_changed
 
@@ -46,23 +71,52 @@ var _items: Array[Item] = []
 var gold := 0
 var silver := 0
 var copper := 0
+var _starter_issued := false
+var life := preload("res://生存狀態.gd").new()
+var drops: Array[Drop] = []
+var _next_drop := 1
 
 
 func _init() -> void:
 	_items.resize(CELL_COUNT)
 
 
-# 每次建立新的林地裝備欄時，帶入這趟冒險已領取的贈禮。
-func apply_gifts(gifts: Dictionary) -> void:
-	silver = gifts.get(Icons.SILVER, 0)
-	gold = gifts.get(&"gold", 0)
-	copper = gifts.get(&"copper", 0)
-	var count: int = gifts.get(Icons.BREAD, 0)
-	if count > 0:
-		var bread := Item.new(Icons.TITLES[Icons.BREAD], Slot.BAG_ONLY)
-		bread.item_id = Icons.BREAD
-		bread.amount = count
-		store(bread)
+# 同一趟旅程只配發一次。即使玩家卸下或耗盡耐久，換場也不補發。
+func equip_starter_once(item: Item) -> void:
+	if _starter_issued or item_at(Slot.WEAPON) != null:
+		return
+	_items[Slot.WEAPON] = item
+	_starter_issued = true
+
+
+# 整份贈禮先確認有空位，避免只收到錢卻將物品記為已領取。
+func receive_gifts(items: Dictionary) -> bool:
+	var incoming: Array[Item] = []
+	for key in items:
+		var id := StringName(key)
+		var count := int(items[key])
+		if count <= 0 or id in [Icons.SILVER, &"gold", &"copper"]:
+			continue
+		if not Icons.TITLES.has(id):
+			return false
+		var item := Item.new(Icons.TITLES[id], Slot.BAG_ONLY)
+		item.item_id = id
+		if id == Icons.BREAD:
+			item.nutrition = 5
+			item.eat_seconds = 2.0
+		item.amount = count
+		incoming.append(item)
+	var slots_needed := 0
+	for item in incoming:
+		slots_needed += _slots_needed(item)
+	if slots_needed > bag_capacity() - bag_used():
+		return false
+	for item in incoming:
+		store(item)
+	silver += maxi(0, items.get(Icons.SILVER, 0))
+	gold += maxi(0, items.get(&"gold", 0))
+	copper += maxi(0, items.get(&"copper", 0))
+	return true
 
 
 func bag_capacity() -> int:
@@ -71,7 +125,7 @@ func bag_capacity() -> int:
 
 # 縮減時只搬移超出範圍的物品，空間不足就維持原狀。
 func resize_bag(capacity: int) -> bool:
-	if capacity < BAG_CAPACITY or capacity < bag_used():
+	if capacity < BAG_CAPACITY or capacity < bag_used() or life.meal_cell >= BAG_START + capacity:
 		return false
 	if capacity == bag_capacity():
 		return true
@@ -96,11 +150,69 @@ func first_bag_space() -> int:
 	return -1
 
 
+# 先計算現有堆疊可容納的數量，再決定要留幾格。空間不足時整筆不變。
+func _slots_needed(item: Item) -> int:
+	var remaining := item.amount
+	for cell in range(BAG_START, _items.size()):
+		var stack := _items[cell]
+		if item.stacks_with(stack):
+			remaining -= stack.stack_limit() - stack.amount
+	return ceili(float(maxi(0, remaining)) / item.stack_limit())
+
+
 func store(item: Item) -> int:
-	var cell := first_bag_space()
-	if cell >= 0:
-		_items[cell] = item
-	return cell
+	if item == null or item.amount <= 0 or _items.has(item):
+		return -1
+	if item.slot != Slot.BAG_ONLY and item.amount != 1:
+		return -1
+	if _slots_needed(item) > bag_capacity() - bag_used():
+		return -1
+	var remaining := item.amount
+	var first := -1
+	for cell in range(BAG_START, _items.size()):
+		var stack := _items[cell]
+		if not item.stacks_with(stack) or stack.amount >= stack.stack_limit():
+			continue
+		var added := mini(remaining, stack.stack_limit() - stack.amount)
+		stack.amount += added
+		remaining -= added
+		if first < 0:
+			first = cell
+		if remaining == 0:
+			return first
+	while remaining > 0:
+		var cell := first_bag_space()
+		var count := mini(remaining, item.stack_limit())
+		if first < 0:
+			first = cell
+			item.amount = count
+			_items[cell] = item
+		else:
+			_items[cell] = item.copy_stack(count)
+		remaining -= count
+	return first
+
+
+func split_stack(source: int, count: int) -> int:
+	var item := item_at(source)
+	var target := first_bag_space()
+	if source == life.meal_cell or source < BAG_START or target < 0 or item == null or item.slot != Slot.BAG_ONLY \
+			or count < 1 or count >= item.amount:
+		return -1
+	_items[target] = item.copy_stack(count)
+	item.amount -= count
+	return target
+
+
+func remove_from_bag(cell: int, count: int) -> bool:
+	var item := item_at(cell)
+	if cell == life.meal_cell or cell < BAG_START or item == null or count < 1 or count > item.amount:
+		return false
+	if item.amount == count:
+		_items[cell] = null
+	else:
+		item.amount -= count
+	return true
 
 
 func bag_used() -> int:
@@ -119,7 +231,10 @@ func equip_target(item: Item) -> int:
 
 
 func can_move(source: int, target: int) -> bool:
+	if source == life.meal_cell or target == life.meal_cell: return false
 	var item := item_at(source)
+	if item != null and item.stacks_with(item_at(target)) and _items[target].amount >= item.stack_limit():
+		return false
 	return item != null and target >= 0 and target < _items.size() and source != target \
 		and _fits(item, target) and _fits(_items[target], source)
 
@@ -128,9 +243,68 @@ func move(source: int, target: int) -> bool:
 	if not can_move(source, target):
 		return false
 	var displaced := _items[target]
-	_items[target] = _items[source]
+	var item := _items[source]
+	if item.stacks_with(displaced):
+		var moved := mini(item.amount, displaced.stack_limit() - displaced.amount)
+		displaced.amount += moved
+		return remove_from_bag(source, moved)
+	_items[target] = item
 	_items[source] = displaced
 	return true
+
+
+# 掉落時保留物件本身與所有裝備詞條。部分拿取不更換掉落 ID 或到期時間。
+class Drop extends RefCounted:
+	var id: int
+	var scene: StringName
+	var at: Vector2
+	var origin: Vector2
+	var item: Item
+	var born: float
+	var expires: float
+
+
+func drop(cell: int, count: int, scene: StringName, origin: Vector2, at: Vector2) -> Drop:
+	var item := item_at(cell)
+	if scene == &"" or not at.is_finite() or item == null or cell < BAG_START or cell == life.meal_cell:
+		return null
+	if count <= 0 or count > item.amount: return null
+	var entry := Drop.new()
+	entry.item = item if item.amount == count else item.copy_stack(count)
+	if not remove_from_bag(cell, count): return null
+	entry.id = _next_drop
+	_next_drop += 1
+	entry.scene = scene
+	entry.origin = origin
+	entry.at = at
+	entry.born = life.now
+	entry.expires = entry.born + 300.0
+	drops.append(entry)
+	return entry
+
+
+func expire_drops() -> void:
+	for i in range(drops.size() - 1, -1, -1):
+		if drops[i].expires <= life.now + life.EPS:
+			drops.remove_at(i)
+
+
+func pickup(entry: Drop, count: int, scene: StringName, at: Vector2) -> int:
+	if entry == null or entry.scene != scene or not drops.has(entry) or entry.expires <= life.now + life.EPS \
+			or at.distance_to(entry.at) > Rules.UNIT or count <= 0:
+		return 0
+	var item := entry.item
+	var room := (bag_capacity() - bag_used()) * item.stack_limit()
+	for i in range(BAG_START, _items.size()):
+		if item.stacks_with(_items[i]):
+			room += item.stack_limit() - _items[i].amount
+	var take := mini(mini(room, count), item.amount)
+	if take <= 0: return 0
+	var all := take == item.amount
+	if store(item if all else item.copy_stack(take)) < 0: return 0
+	if all: drops.erase(entry)
+	else: item.amount -= take
+	return take
 
 
 func equipped_stats() -> Dictionary[Stat, float]:

@@ -50,6 +50,7 @@ func _run() -> void:
 	_check(chat._body.text.contains("這個你收下吧") and game.people.gifts.is_empty(), "交付前不發獎")
 	chat._advance()
 	var gift := chat._gift
+	_check(not game.people.loadout.life.started, "展示贈禮時尚未起算")
 	_check(gift.visible and not chat.is_processing(), "收起對話，展示贈禮")
 	gift._process(.42)
 	chat._advance()
@@ -71,7 +72,55 @@ func _run() -> void:
 	_check(room._near_npc() == null and room._active, "送行只出現一次")
 	game.people.grant_once("002", "送行", 7, {"silver": 50, "bread": 3})
 	_check(game.people.gifts[&"silver"] == 50 and game.people.gifts[&"bread"] == 3, "相同贈禮不可重領")
+	_check(game.people.loadout.life.started and game.people.loadout.life.spent == 0, "院長對話結束才起算")
 	_test_feed(panel)
+	room._open_bag()
+	var saved := game.people.loadout
+	var first := Gear.BAG_START
+	var moved := first + 7
+	var bread := saved.item_at(first)
+	_check(room._bag._gear == saved and saved.move(first, moved), "孤兒院調整物品位置")
+	room._close_bag()
+	# 模擬支出與消耗，不能從歷史贈禮倒推現有數量。
+	bread.amount -= 1
+	saved.silver -= 12
+	game.people.grant_once("002", "另一次贈禮", 0, {"silver": 5, "bread": 1})
+	game.people.grant_once("002", "另一次贈禮", 0, {"silver": 5, "bread": 1})
+	room._open_bag()
+	_check(room._bag._gear == saved and saved.silver == 43 and saved.item_at(moved) == bread
+		and bread.amount == 3 and saved.item_at(first) == null, "新贈禮只增加一次，未重排或重置")
+	room._close_bag()
+	game.show_creation()
+	var selection := game.view as Game.Creation
+	selection._name.hide()
+	selection._weapon_area.show()
+	selection._enable_weapon_page()
+	selection._show_weapon(Game.Encounter.Weapon.STAFF)
+	selection._continue.pressed.emit()
+	await process_frame
+	_check(game.screen == "prologue_end" and not game.has_node("LessonTransition")
+		and not game.view.has_node("Battlefield"), "確認武器後停在序章結尾")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_B
+	root.push_input(key, true)
+	_check(game._inventory.visible and game._inventory._gear == saved and saved.silver == 43
+		and saved.item_at(moved) == bread and bread.amount == 3, "跨場景按 B 查看餘額與原位置")
+	key.physical_keycode = KEY_ESCAPE
+	root.push_input(key, true)
+	_check(not game._inventory.visible, "結尾可關閉物品欄")
+	game._inventory_button.pressed.emit()
+	_check(game._inventory.visible and game.encounter.weapon == Game.Encounter.Weapon.STAFF,
+		"按鈕可開啟背包且已持杖")
+	game._inventory.close_requested.emit()
+	game.encounter.durability = 31
+	game.start_forest()
+	_check(game.encounter.loadout == saved and game.encounter.durability == 31
+		and saved.bag_used() == 1, "重建場景不重發武器、不修復耐久")
+	game.show_title()
+	_check(game.people.loadout != saved and game.people.loadout.bag_used() == 0
+		and game.people.loadout.silver == 0, "新旅程獨立")
+	game.people.grant_once("002", "送行", 7, {"silver": 50, "bread": 3})
 	game.start_forest()
 	game._toggle_inventory()
 	var gear := game.encounter.loadout
@@ -92,7 +141,7 @@ func _run() -> void:
 	mouse.position = bag._cells[cell].get_global_rect().get_center()
 	mouse.global_position = mouse.position
 	root.push_input(mouse, true)
-	_check(bag._card.visible and bag._detail_kind.text == "食物" and bag._detail_stats.text.contains("麥香")
+	_check(bag._card.visible and bag._detail_kind.text == "食物" and bag._flavor.visible and bag._flavor.text.contains("麥香")
 		and bag._detail_stats.text.ends_with("數量　3") and not bag._detail_stats.text.contains("院長"), "麵包顯示通用食物說明與數量")
 	var wheel := InputEventMouseButton.new()
 	wheel.position = mouse.position

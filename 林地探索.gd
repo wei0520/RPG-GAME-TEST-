@@ -159,6 +159,7 @@ func _ready() -> void:
 	_camera.add_child(_world)
 	if model != null:
 		model.impact.connect(_add_effect)
+		model.loadout.life.changed.connect(_world.queue_redraw)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -201,7 +202,7 @@ func _process(delta: float) -> void:
 		_slow_motion.update_focus(choosing, world_to_screen(model.player) - _view.position, delta, world_delta)
 
 	_redraw_timer += delta
-	var needs_redraw := _gait.weight > 0.0 or not _effects.is_empty() or (model != null and (model.in_battle or model.phase != Encounter.Phase.IDLE))
+	var needs_redraw := (model != null and model.loadout.life.meal != null) or _gait.weight > 0.0 or not _effects.is_empty() or (model != null and (model.in_battle or model.phase != Encounter.Phase.IDLE))
 	if _redraw_timer >= REDRAW_INTERVAL or needs_redraw:
 		_redraw_timer = 0.0
 		_river_glints.queue_redraw()
@@ -819,7 +820,10 @@ func _draw_combatants() -> Rect2:
 		_world.draw_circle(marker, 23.0, Ui.WORLD_GROUND, true, -1.0, true)
 		_world.draw_arc(marker, 23.0, 0, TAU, 54, Color("#626262").lerp(hero_tint, hero_glint * .64), 1.05, true)
 		var target := hero_facing if model.in_battle else 0.0
-		LineArt.walking_traveler(_world, marker, shown_weapon, Ui.TEXT.lerp(hero_tint, hero_glint * .47), _gait, target)
+		if model.loadout.life.meal != null:
+			_gait.draw(_world, marker, Ui.TEXT, Vector3.ZERO, model.loadout.life.progress())
+		else:
+			LineArt.walking_traveler(_world, marker, shown_weapon, Ui.TEXT.lerp(hero_tint, hero_glint * .47), _gait, target)
 	if model.in_battle and model.charge > Encounter.EPS:
 		_world.draw_arc(marker, 23.0, -PI / 2.0, -PI / 2.0 + TAU * model.charge / Encounter.MAX_CHARGE, 64, Ui.READY, 2.3, true)
 	if model.guard_left > 0.0:

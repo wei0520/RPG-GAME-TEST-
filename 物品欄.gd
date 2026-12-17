@@ -44,6 +44,15 @@ var _detail_icon: Control
 var _detail_title: Label
 var _detail_kind: Label
 var _detail_stats: Label
+var _flavor: Label
+var _actions := preload("res://共用/物品操作.gd").new()
+var _message: Label
+var _message_left := 0.0
+var ground: Control
+var _satiety: Label
+var _in_combat := false
+var _flash := 0.0
+var _previous_hp := 0.0
 
 
 func _ready() -> void:
@@ -156,19 +165,63 @@ func _ready() -> void:
 	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail_kind = _label(_card, "", Vector2(75, 39), 220, 14, Ui.BAG_MUTED)
 	_detail_stats = _label(_card, "", Vector2(19, 81), 304, 16)
+	_flavor = _label(_card, Copy.BREAD_DESCRIPTION, Vector2(20, 188), 304, 13, Ui.BAG_MUTED)
+	var italic := FontVariation.new()
+	italic.base_font = _detail_stats.get_theme_font("font")
+	italic.variation_transform = Transform2D(Vector2.RIGHT, Vector2(-.19, 1), Vector2.ZERO)
+	_flavor.add_theme_font_override("font", italic)
+	_flavor.hide()
 	_card.draw.connect(_draw_card_edges)
 	_card.hide()
+	_message = _label(frame, "", Vector2(838, 120), 242, 15, Ui.BAG_ACCENT)
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.hide()
+	_satiety = _label(frame, "", Vector2(431, 163), 216, 16, Ui.BAG_ACCENT)
+	_satiety.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_actions)
+	_actions.requested.connect(_perform_action)
+	_actions.dismissed.connect(func(cell: int):
+		if is_visible_in_tree() and cell < _cells.size():
+			_cells[cell].grab_focus()
+	)
+	visibility_changed.connect(func():
+		if not visible:
+			_actions.dismiss()
+			_message.hide()
+			color = Color("#07090a55")
+			_flash = 0.0
+	)
 	hide()
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	if _message.visible:
+		_message_left -= delta
+		if _message_left <= 0.0:
+			_message.hide()
+	if _gear != null:
+		if _gear.life.meal_cell >= 0:
+			_cells[_gear.life.meal_cell].queue_redraw()
+		if _model.in_battle != _in_combat:
+			_in_combat = _model.in_battle
+			_actions.dismiss()
+			_refresh_profile()
+			if _in_combat: _notice("進入戰鬥，無法使用道具或換裝")
+		if _model.health < _previous_hp:
+			_flash = .45
+		_previous_hp = _model.health
+		if _flash > 0:
+			_flash = maxf(0, _flash - delta)
+			color = Color("#07090a55").lerp(Color("#9b271680"), _flash * 1.9)
+		refresh_resources()
 	_breath += delta
 	_figure.scale.y = 1.0 + .005 * sin(_breath * 1.8)
 
 
 func _sync_capacity() -> void:
+	_actions.dismiss()
 	var count := Gear.BAG_START + _gear.bag_capacity()
 	while _cells.size() > count:
 		var button: Button = _cells.pop_back()
@@ -230,8 +283,14 @@ func _add_profile_meter(frame: Control, key: StringName, top: float, tint: Color
 func show_items(model: Encounter, character_name := Words.HERO) -> void:
 	if _gear != null:
 		_gear.capacity_changed.disconnect(_sync_capacity)
+		_gear.life.changed.disconnect(_food_changed)
+		_gear.life.meal_finished.disconnect(_food_done)
 	_model = model
 	_gear = model.loadout
+	_previous_hp = model.health
+	_in_combat = model.in_battle
+	_gear.life.changed.connect(_food_changed)
+	_gear.life.meal_finished.connect(_food_done)
 	_gear.capacity_changed.connect(_sync_capacity)
 	_scroll.scroll_vertical = 0
 	_character_name.text = character_name
@@ -240,6 +299,16 @@ func show_items(model: Encounter, character_name := Words.HERO) -> void:
 	_sync_capacity()
 	show()
 	_cells[_selected].grab_focus()
+
+
+func _food_done(gain: int) -> void:
+	if visible: _notice("飽食度 ＋%d" % gain)
+
+
+func _food_changed() -> void:
+	if visible:
+		_card.hide()
+		_refresh()
 
 
 func _notification(what: int) -> void:
@@ -308,14 +377,14 @@ func _refresh() -> void:
 func _refresh_profile() -> void:
 	var strength := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.strength_points)
 	var intelligence := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.intelligence_points)
-	_set_stat(&"strength", Encounter.fmt_skill_value(strength), _model.equipment_strength_bonus)
-	_profile_values[&"agility"].text = Encounter.fmt_skill_value(_model.agility)
-	_set_stat(&"intelligence", Encounter.fmt_skill_value(intelligence), _model.equipment_intelligence_bonus)
+	_set_stat(&"strength", Encounter.fmt_skill_value(strength), _model.equipment_strength_bonus + _gear.life.bonus(&"strength"))
+	_profile_values[&"agility"].text = Encounter.fmt_skill_value(_model.agility + _gear.life.bonus(&"agility"))
+	_set_stat(&"intelligence", Encounter.fmt_skill_value(intelligence), _model.equipment_intelligence_bonus + _gear.life.bonus(&"intelligence"))
 	var physical := _model.base_physical_attack()
 	var magic := _model.base_magic_attack()
 	_set_stat(&"physical", Encounter.fmt_skill_value(physical), _model.panel_physical_attack() - physical)
 	_set_stat(&"magic", Encounter.fmt_skill_value(magic), _model.panel_magic_attack() - magic)
-	_profile_values[&"move_speed"].text = Copy.UNITS % Encounter.fmt_skill_value(Encounter.PLAYER_MOVE_SPEED / Encounter.Arena.UNIT)
+	_profile_values[&"move_speed"].text = Copy.UNITS % Encounter.fmt_skill_value(Encounter.PLAYER_MOVE_SPEED * _gear.life.speed_rate() / Encounter.Arena.UNIT)
 	_profile_values[&"move_cost"].text = Encounter.fmt_skill_value(_model.player_move_cost_per_unit())
 	var can_dodge := _model.weapon in [Encounter.Weapon.BOW, Encounter.Weapon.STAFF]
 	_profile_values[&"dodge"].text = "%d%%" % roundi(Encounter.DODGE_CHANCE * 100.0) if can_dodge else "—"
@@ -324,6 +393,8 @@ func _refresh_profile() -> void:
 
 
 func refresh_resources() -> void:
+	_satiety.visible = _gear.life.started
+	_satiety.text = "飽食度  %d / 130　·　%s" % [_gear.life.satiety, _gear.life.stage()]
 	var health := "%s / %s" % [Encounter.fmt(_model.health), Encounter.fmt(_model.max_health)]
 	_set_stat(&"health", health, _equipment_health_bonus)
 	_profile_values[&"mana"].text = "%s / %s" % [Encounter.fmt_available_points(_model.mana), Encounter.fmt(_model.max_mana)]
@@ -362,7 +433,7 @@ func _leave_cell(cell: int) -> void:
 
 
 func _inspect(cell: int) -> void:
-	if not visible or cell >= _cells.size() or get_viewport().gui_is_dragging():
+	if not visible or _actions.visible or cell >= _cells.size() or get_viewport().gui_is_dragging():
 		return
 	_select(cell)
 	if _gear.item_at(cell) == null:
@@ -371,7 +442,7 @@ func _inspect(cell: int) -> void:
 	var button := _cells[cell]
 	var pos := button.global_position - _card.get_parent_control().global_position
 	var lines := _detail_stats.text.count("\n") + 1
-	_card.size = Vector2(342, 100 + 26 * lines)
+	_card.size = Vector2(342, 100 + 26 * lines + (19 if _flavor.visible else 0))
 	var y := pos.y + button.size.y + 8
 	if y + _card.size.y > 621:
 		y = pos.y - _card.size.y - 8
@@ -390,29 +461,101 @@ func _select(cell: int) -> void:
 	var item := _model.loadout.item_at(cell)
 	var in_bag := cell >= Gear.BAG_START
 	if item == null:
+		_flavor.hide()
 		_detail_title.text = Copy.EMPTY_BAG if in_bag else Gear.SLOT_NAMES[cell]
 		_detail_kind.text = "" if in_bag else Copy.SLOT
 		_detail_stats.text = "" if in_bag else Copy.SLOT_HINT
 		return
+	_flavor.visible = item.item_id == Gear.Icons.BREAD
 	_detail_title.text = item.title
 	_detail_kind.text = _item_kind(item) if in_bag else Copy.WORN + Gear.SLOT_NAMES[cell]
 	_detail_stats.text = _item_stats(item)
 
 
+func _notice(value: String) -> void:
+	_message.text = value
+	_message_left = 2.4
+	_message.show()
+
+
 func _cell_input(event: InputEvent, cell: int) -> void:
-	if Controls.primary(event) and event.double_click:
-		_cells[cell].accept_event()
-		var item := _model.loadout.item_at(cell)
-		if item == null or item.slot == Gear.Slot.BAG_ONLY:
+	if _actions.visible or not (Controls.secondary(event) or (Controls.primary(event) and event.double_click)):
+		return
+	_cells[cell].accept_event()
+	var item := _gear.item_at(cell)
+	if item == null:
+		return
+	_card.hide()
+	_message.hide()
+	_select(cell)
+	if cell == _gear.life.meal_cell:
+		if Controls.secondary(event):
+			_gear.life.cancel()
+			_notice("已取消進食")
+		return
+	if _model.defeated:
+		_notice(Copy.LOCKED)
+		return
+	if Controls.secondary(event):
+		var full := _gear.first_bag_space() < 0
+		var anchor := _cells[cell].get_global_rect()
+		anchor.position -= global_position
+		_actions.open_menu(cell, item, anchor, full, _model.in_battle)
+	else:
+		_perform_action(&"use", cell, item, 1)
+
+
+func _perform_action(action: StringName, cell: int, item: Gear.Item, amount: int) -> void:
+	if not visible or _gear.item_at(cell) != item:
+		return
+	if _model.defeated or (_model.in_battle and action == &"use") or cell == _gear.life.meal_cell:
+		_notice(Copy.LOCKED)
+		return
+	match action:
+		&"use":
+			if item.slot != Gear.Slot.BAG_ONLY:
+				var target := _gear.equip_target(item) if cell >= Gear.BAG_START else _gear.first_bag_space()
+				if target < 0:
+					_notice(Copy.BAG_FULL)
+				else:
+					_move_item(cell, target)
+				return
+			if _gear.life.meal != null:
+				_notice("正在進食")
+				return
+			if item.eat_seconds > 0 and _gear.life.satiety + item.nutrition > _gear.life.LIMIT:
+				_notice("你已經吃不下了。")
+				return
+			if not _model.use_item(cell):
+				_notice(Copy.NOT_USABLE)
+				return
+			if item.eat_seconds > 0:
+				_notice("進食中，右鍵點食物取消")
+				return
+			_notice(Copy.USED % item.title)
+		&"split":
+			var target := _gear.split_stack(cell, amount)
+			if target < 0:
+				_notice(Copy.BAG_FULL if _gear.first_bag_space() < 0 else Copy.INVALID_AMOUNT)
+				return
+			_selected = target
+			_cells[target].grab_focus()
+			_scroll.ensure_control_visible(_cells[target])
+		&"discard":
+			if not is_instance_valid(ground) or not ground.discard(cell, amount):
+				_notice("此處沒有空間可放下物品")
+				return
+			_notice(Copy.DISCARDED % [item.title, amount])
+		_:
 			return
-		var target := _model.loadout.equip_target(item) if cell >= Gear.BAG_START else _model.loadout.first_bag_space()
-		if target < 0:
-			_bag_count.text = "%s　%d / %d" % [Copy.BAG_FULL, _gear.bag_used(), _gear.bag_capacity()]
-		else:
-			_move_item(cell, target)
+	_card.hide()
+	_refresh()
+	equipment_changed.emit()
 
 
 func _drag(_at: Vector2, cell: int) -> Variant:
+	if _actions.visible or _model.defeated or cell == _gear.life.meal_cell or (_model.in_battle and cell < Gear.BAG_START):
+		return null
 	var item := _model.loadout.item_at(cell)
 	if item == null:
 		return null
@@ -432,7 +575,7 @@ func _drag(_at: Vector2, cell: int) -> Variant:
 
 
 func _drop_target(data: Variant, target: int) -> int:
-	if not visible or not data is Dictionary or data.get("inventory") != self:
+	if not visible or _actions.visible or not data is Dictionary or data.get("inventory") != self:
 		return -1
 	var source: int = data.get("cell", -1)
 	var item := _model.loadout.item_at(source)
@@ -473,7 +616,10 @@ func _item_kind(item: Gear.Item) -> String:
 func _item_stats(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
 		var count := "數量　%d" % item.amount
-		return Copy.BREAD_DESCRIPTION + "\n" + count if item.item_id == Gear.Icons.BREAD else count
+		if item.item_id == Gear.Icons.BREAD:
+			return "品質　普通\n飽食度恢復　＋%d\n食用時間　%s 秒\n%s" % [
+				item.nutrition, Encounter.fmt(item.eat_seconds), count]
+		return count
 	var properties := PackedStringArray()
 	for stat in item.stats:
 		properties.append("%s　+%s" % [Gear.STAT_NAMES[stat], Encounter.fmt_skill_value(item.stats[stat])])
@@ -488,7 +634,7 @@ func _draw_cell(cell: int) -> void:
 	var button := _cells[cell]
 	var item := _model.loadout.item_at(cell)
 	var in_bag := cell >= Gear.BAG_START
-	var active := _selected == cell and (_card.visible or button.has_focus())
+	var active := _selected == cell and (_card.visible or _actions.visible or button.has_focus())
 	var can_equip := _can_drop(Vector2.ZERO, get_viewport().gui_get_drag_data(), cell)
 	var border := Color("9a988d41") if item == null else Color("8e887b")
 	var fill := Color("07090a50") if item == null else Color("292a27c0")
@@ -500,6 +646,9 @@ func _draw_cell(cell: int) -> void:
 	var center := button.size * .5
 	if item != null:
 		_draw_item_icon(button, item, center, 1.5 if in_bag else 1.2)
+		if cell == _gear.life.meal_cell:
+			button.draw_circle(center, 27, Color("#100f0b80"))
+			button.draw_arc(center, 27, -PI / 2, TAU * _gear.life.progress() - PI / 2, 68, Color("#f3d79e"), 3, true)
 	elif not in_bag:
 		_draw_slot_icon(button, cell, center, Color("686966"), Color("83827a"), .9)
 	else:

@@ -13,6 +13,7 @@ const Title = preload("res://主畫面.gd")
 const People = preload("res://NPC/人物紀錄.gd")
 const Creation = preload("res://創角與武器選擇.gd")
 const Tutorial = preload("res://武器教學.gd")
+const Ground = preload("res://共用/地面物品.gd")
 const Inventory = preload("res://物品欄.gd")
 const Pickups = preload("res://共用/取得通知.gd")
 const DeathOverlay = preload("res://死亡畫面.gd")
@@ -88,6 +89,9 @@ func _draw() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if screen == "prologue_end" and not encounter.defeated:
+		people.loadout.life.advance(encounter, delta)
+		if encounter.defeated: _starvation_end()
 	if screen != "forest":
 		return
 	_step_notice(delta)
@@ -112,13 +116,30 @@ func _physics_process(delta: float) -> void:
 	_sync_field()
 
 
+func _starvation_end() -> void:
+	if is_instance_valid(death_overlay): return
+	death_overlay = DeathOverlay.new()
+	death_overlay.starved = true
+	death_overlay.retry_requested.connect(_restart_prologue)
+	death_overlay.title_requested.connect(show_title)
+	view.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(death_overlay)
+	death_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _restart_prologue() -> void:
+	show_title()
+	show_creation(true)
+
+
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(death_overlay): return
 	if Controls.key_press(event):
 		if Controls.matches(event, &"fullscreen"):
 			_toggle_fullscreen()
 			get_viewport().set_input_as_handled()
 			return
-		if screen == "forest" and (Controls.matches(event, &"inventory") or (Controls.matches(event, &"cancel") and _inventory.visible)):
+		if screen in ["forest", "prologue_end"] and (Controls.matches(event, &"inventory") or (Controls.matches(event, &"cancel") and _inventory.visible)):
 			_toggle_inventory()
 			get_viewport().set_input_as_handled()
 			return
@@ -130,7 +151,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not Controls.key_press(event):
+	if not Controls.key_press(event) or is_instance_valid(death_overlay):
 		return
 	if Controls.matches(event, &"cancel") and _can_pause():
 		get_viewport().set_input_as_handled()
@@ -231,6 +252,8 @@ func _trigger_shortcut(action: String) -> void:
 func show_title() -> void:
 	preload("res://主角造型.gd").select(0, 0)
 	people = People.new()
+	people.starved.connect(_starvation_end)
+	encounter = null
 	var title_view := Title.new()
 	title_view.started.connect(_fade_from_title)
 	title_view.fullscreen_requested.connect(_toggle_fullscreen)
@@ -292,8 +315,39 @@ func show_creation(animate: bool = false) -> void:
 	selection.weapon = selected_weapon
 	selection.play_intro = animate
 	selection.back_requested.connect(show_title)
-	selection.submitted.connect(_enter_lesson)
+	selection.submitted.connect(_finish_prologue)
 	_replace_view("creation", selection)
+
+
+# 試玩暫止於選定武器。恢復完整流程時，把 submitted 接回 _enter_lesson。
+func _finish_prologue(character_name: String, weapon_id: int) -> void:
+	if screen != "creation":
+		return
+	session_name = Words.HERO if character_name.is_empty() else character_name
+	selected_weapon = weapon_id as Encounter.Weapon
+	encounter = Encounter.new(selected_weapon, null, people.loadout)
+	_replace_view("prologue_end", Control.new())
+	_scenic_backdrop()
+	var content := _content_at(Control.PRESET_CENTER_LEFT, Rect2(96, -149, 490, 298))
+	_heading(content, Copy.PROLOGUE_END, Vector2.ZERO, 490, 44, Ui.HUD_ACCENT)
+	_divider(content, Vector2(0, 79), 412)
+	_text(content, Copy.PROLOGUE_WEAPON % encounter.weapon_name(), Vector2(0, 108), 480, 23)
+	_text(content, Copy.PROLOGUE_RESET, Vector2(0, 158), 480, 17, Ui.MUTED)
+	_inventory_button = _button(content, Controls.hint(Copy.INVENTORY), Vector2(0, 223),
+		Vector2(196, 50), _toggle_inventory, "Primary")
+	_button(content, Copy.RETURN_TITLE, Vector2(216, 223), Vector2(196, 50), show_title)
+	_attach_inventory()
+	encounter.player = Vector2(890, 480)
+	var ground := Ground.new()
+	view.add_child(ground)
+	ground.setup(encounter, &"序章終點", view, _inventory, Callable())
+	view.move_child(_inventory, -1)
+	_inventory.visibility_changed.connect(func():
+		content.visible = not _inventory.visible
+		if content.is_visible_in_tree():
+			_inventory_button.grab_focus()
+	)
+	_inventory_button.grab_focus()
 
 
 func _enter_lesson(character_name: String, weapon_id: int) -> void:
@@ -371,8 +425,11 @@ func show_lesson(reveal_pending: bool = false) -> void:
 
 
 func start_forest() -> void:
-	encounter = Encounter.new(selected_weapon)
-	encounter.loadout.apply_gifts(people.gifts)
+	if encounter != null and encounter.defeated:
+		people.loadout.life.health_ratio = 1.0
+		if encounter.starved:
+			people.loadout.life.satiety = 100
+	encounter = Encounter.new(selected_weapon, null, people.loadout)
 	_replace_view("forest", Control.new())
 	field = Field.new()
 	field.name = "Battlefield"
@@ -393,6 +450,11 @@ func start_forest() -> void:
 	encounter.received.connect(_pickups.push)
 	_build_field_actions()
 	_build_inventory()
+	var ground := Ground.new()
+	view.add_child(ground)
+	ground.setup(encounter, &"林地", field._world, _inventory, func(a: Vector2, b: Vector2):
+		return Arena.BOUNDS.has_point(b) and Arena.segment_clear(a, b))
+	view.move_child(_inventory, -1)
 	encounter.field_notice.connect(_announce)
 	encounter.action_blocked.connect(_warn_action)
 	_action_warning = ""
@@ -468,16 +530,20 @@ func _build_inventory() -> void:
 	_inventory_button.focus_mode = Control.FOCUS_NONE
 	_inventory_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_place_layout(_inventory_button, Control.PRESET_CENTER_BOTTOM, Rect2(-61, -50, 122, 34))
-	_inventory = Inventory.new()
-	_inventory.name = "InventoryOverlay"
-	_inventory.close_requested.connect(_inventory.hide)
+	_attach_inventory()
 	_inventory.equipment_changed.connect(func():
 		_update_equipment_hud()
 		_sync_field()
 	)
+	_inventory.visibility_changed.connect(_sync_inventory_hud)
+
+
+func _attach_inventory() -> void:
+	_inventory = Inventory.new()
+	_inventory.name = "InventoryOverlay"
+	_inventory.close_requested.connect(_inventory.hide)
 	view.add_child(_inventory)
 	_inventory.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_inventory.visibility_changed.connect(_sync_inventory_hud)
 
 
 func _sync_inventory_hud() -> void:
@@ -491,7 +557,7 @@ func _sync_inventory_hud() -> void:
 func _toggle_inventory() -> void:
 	if _inventory.visible:
 		_inventory.hide()
-	elif not encounter.in_battle and not encounter.defeated:
+	elif not encounter.defeated:
 		encounter.set_free_destination(encounter.player)
 		_inventory.show_items(encounter, session_name)
 
@@ -637,13 +703,10 @@ func _sync_field() -> void:
 		return
 	var game := encounter
 	_inventory_button.visible = not game.defeated and not _inventory.visible
-	_inventory_button.disabled = game.in_battle or game.defeated
-	_inventory_button.tooltip_text = Copy.INVENTORY_LOCKED if game.in_battle else Copy.INVENTORY_HINT
+	_inventory_button.disabled = game.defeated
+	_inventory_button.tooltip_text = Copy.INVENTORY_HINT
 	if _inventory.visible:
-		if _inventory_button.disabled:
-			_inventory.hide()
-		else:
-			_inventory.refresh_resources()
+		_inventory.refresh_resources()
 	if game.phase != Encounter.Phase.PLACE:
 		field.keyboard_destination = Vector2.INF
 	if game.phase != Encounter.Phase.AIM:
@@ -682,6 +745,7 @@ func _sync_field() -> void:
 		_phase(Copy.FINISHED, "", "", Ui.WARNING)
 		if not is_instance_valid(death_overlay):
 			death_overlay = DeathOverlay.new()
+			death_overlay.starved = game.starved
 			death_overlay.name = "DeathOverlay"
 			death_overlay.retry_requested.connect(start_forest)
 			death_overlay.title_requested.connect(show_title)
@@ -1016,6 +1080,8 @@ func _place_layout(control: Control, preset: Control.LayoutPreset, rect: Rect2) 
 
 
 func _replace_view(key: String, next: Control) -> void:
+	if is_instance_valid(death_overlay) and death_overlay.get_parent() == self:
+		death_overlay.queue_free()
 	death_overlay = null
 	_inventory = null
 	_inventory_button = null

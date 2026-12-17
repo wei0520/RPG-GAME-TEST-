@@ -7,6 +7,8 @@ const Ui = preload("res://共用/介面主題.gd")
 signal retry_requested
 signal title_requested
 
+var starved := false
+
 
 
 func _ready() -> void:
@@ -37,7 +39,7 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.name = "DeathHeading"
-	title.text = Copy.Death.DEATH
+	title.text = "因飢餓而亡" if starved else Copy.Death.DEATH
 	title.theme_type_variation = &"JourneyHeading"
 	title.add_theme_font_size_override("font_size", 69)
 	title.add_theme_color_override("font_color", Ui.DEATH_ACCENT)

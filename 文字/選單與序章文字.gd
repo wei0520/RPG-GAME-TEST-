@@ -33,7 +33,7 @@ class Creation:
 	const PREVIOUS := "上一把武器（{weapon_prev}）"
 	const NEXT := "下一把武器（{weapon_next}）"
 	const RENAME := "‹　返回取名"
-	const TRAIN := "前往練習場　›"
+	const CONFIRM_WEAPON := "確認武器　›"
 
 
 # 房間

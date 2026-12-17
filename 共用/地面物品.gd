@@ -1,0 +1,284 @@
+extends Control
+
+const Gear = preload("res://裝備配置.gd")
+const Battle = preload("res://戰鬥與讀條.gd")
+const Ui = preload("res://共用/介面主題.gd")
+const Controls = preload("res://共用/操作輸入.gd")
+const UNIT := Gear.Rules.UNIT
+var model: Battle
+var area: StringName
+var valid_path: Callable
+var bag: Control
+var marks := Node2D.new()
+var nearby: Array[Gear.Drop] = []
+var _signature := ""
+var _menu := Panel.new()
+var _scroll := ScrollContainer.new()
+var _footer: Label
+var _rows := VBoxContainer.new()
+var _amount := preload("res://共用/物品操作.gd").new()
+var _hint: Label
+var _state: Label
+var _notice: Label
+var _until := 0.0
+var _requested := -1
+var _last_hp := 0.0
+var _fade := 0.0
+var _last_scene_count := 0
+var _last_satiety := -1
+
+
+func setup(actor: Battle, scene: StringName, world: Node, inventory: Control, reachable: Callable) -> void:
+	model = actor
+	area = scene
+	bag = inventory
+	valid_path = reachable
+	_last_hp = model.health
+	mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	marks.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	marks.draw.connect(_paint)
+	world.add_child(marks)
+	bag.ground = self
+	_state = _chip(226, 18)
+	_state.set_anchors_preset(PRESET_CENTER_TOP)
+	_state.position = Vector2((size.x - 226) * .5, 18)
+	_hint = _chip(0, 0)
+	_hint.add_theme_font_size_override("font_size", 13)
+	_notice = _chip(320, 0)
+	_notice.set_anchors_preset(PRESET_CENTER_TOP)
+	_notice.position = Vector2((size.x - 320) * .5, 58)
+	_hint.hide()
+	_notice.hide()
+	_menu.add_theme_stylebox_override("panel", Ui.box(Color("#171715f5"), Ui.BAG_EDGE))
+	add_child(_menu)
+	Ui.label(_menu, "附近的物品", Vector2(11, 6), 172, 15, Ui.BAG_ACCENT)
+	_scroll.position = Vector2(9, 32)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_menu.add_child(_scroll)
+	_scroll.add_child(_rows)
+	_rows.size_flags_horizontal = SIZE_EXPAND_FILL
+	_footer = Ui.label(_menu, Controls.hint("[{pickup}] 全取　 [{cancel}] 關閉"), Vector2.ZERO, 184, 13, Ui.BAG_MUTED)
+	_menu.hide()
+	add_child(_amount)
+	_amount.requested.connect(_take_amount)
+	model.loadout.life.meal_finished.connect(_ate)
+	_update()
+
+
+func _chip(width: int, y: int) -> Label:
+	var label := Ui.label(self, "", Vector2(0, y), width, 16, Ui.BAG_TEXT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var style := Ui.box(Color("#101311dd"), Color("#887753bb"))
+	style.content_margin_top = 5
+	style.content_margin_bottom = 5
+	label.add_theme_stylebox_override("normal", style)
+	return label
+
+
+func _ate(gain: int) -> void:
+	notify("飽食度 ＋%d" % gain)
+
+
+func notify(message: String) -> void:
+	_notice.text = message
+	_until = model.loadout.life.now + 1.65
+
+
+func discard(cell: int, count: int) -> bool:
+	var origin := model.player
+	var angle := randf_range(0, TAU)
+	for i in 24:
+		var radius := UNIT * (randf_range(.3, .8) if i < 16 else .3)
+		var pos := origin + Vector2.from_angle(angle + i * 2.4) * radius
+		if not _clear(origin, pos): continue
+		var entry := model.loadout.drop(cell, count, area, origin, pos)
+		if entry == null: return false
+		marks.queue_redraw()
+		_update()
+		return true
+	return false
+
+
+func _clear(origin: Vector2, pos: Vector2) -> bool:
+	return not valid_path.is_valid() or valid_path.call(origin, pos)
+
+
+func _paint() -> void:
+	for entry in model.loadout.drops:
+		if entry.scene != area: continue
+		var age := model.loadout.life.now - entry.born
+		var t := clampf(age / .32, 0, 1)
+		var point := entry.origin.lerp(entry.at, t)
+		var lift := 15.0 * sin(PI * t) + 9.0 * (1.0 - t)
+		if age > .32 and age < .47:
+			lift = 2.8 * sin(PI * (age - .32) / .15)
+		marks.draw_set_transform(point + Vector2(0, 12), 0, Vector2(1, .33))
+		marks.draw_circle(Vector2.ZERO, 8, Color("#0d0b0a7a"))
+		marks.draw_set_transform(Vector2.ZERO)
+		point.y += 6 - lift
+		bag._draw_item_icon(marks, entry.item, point, .67)
+
+
+func _process(delta: float) -> void:
+	if model == null: return
+	_update()
+	if model.health < _last_hp:
+		_fade = .35
+	_last_hp = model.health
+	if _fade > 0:
+		_fade = maxf(0, _fade - delta)
+		queue_redraw()
+
+
+func _draw() -> void:
+	if _fade <= 0: return
+	for i in 12:
+		draw_rect(Rect2(Vector2.ZERO, size).grow(-2.0 * i), Color(.75, .11, .06, _fade * (1.0 - i / 12.0)), false, 2.0)
+
+
+func _update() -> void:
+	var life := model.loadout.life
+	if model.defeated or bag.visible or not visible:
+		close()
+	_state.visible = life.started and not bag.visible and not model.defeated
+	if _last_satiety != life.satiety:
+		_last_satiety = life.satiety
+		_state.text = "飽食度  %d / 130　%s" % [life.satiety, life.stage()]
+		_state.add_theme_color_override("font_color", Color("#ffad91") if life.satiety < 30 else Ui.BAG_ACCENT)
+	_notice.visible = life.now < _until and not bag.visible
+	nearby.clear()
+	var key := ""
+	var animating := false
+	var count := 0
+	for entry in model.loadout.drops:
+		if entry.scene != area: continue
+		count += 1
+		if life.now - entry.born < .55: animating = true
+		if model.player.distance_to(entry.at) <= UNIT and _clear(model.player, entry.at):
+			nearby.append(entry)
+			key += "%d/%d " % [entry.id, entry.item.amount]
+	if animating or count != _last_scene_count:
+		marks.queue_redraw()
+	_last_scene_count = count
+	if nearby.is_empty(): close()
+	if key != _signature:
+		_signature = key
+		if _menu.visible: _rebuild()
+		if _amount.visible and not nearby.any(func(d): return d.id == _requested):
+			_amount.dismiss()
+	_hint.visible = not nearby.is_empty() and not _menu.visible and not bag.visible and not model.defeated
+	if _hint.visible:
+		var target := nearby[0].item
+		_hint.text = Controls.hint("[{pickup}] 拾取　") + ("%s × %d" % [target.title, target.amount] if nearby.size() == 1 else "附近 %d 組物品" % nearby.size())
+
+		_hint.reset_size()
+	if not nearby.is_empty():
+		_follow_item()
+
+
+func _follow_item() -> void:
+	var transform_to_ui := get_global_transform_with_canvas().affine_inverse() * marks.get_global_transform_with_canvas()
+	var entry := nearby[0]
+	for other in nearby:
+		if other.at.distance_squared_to(model.player) < entry.at.distance_squared_to(model.player):
+			entry = other
+	var target := transform_to_ui * (entry.at + Vector2(0, 6))
+	var panel: Control = _menu if _menu.visible else _hint
+	if _amount.visible:
+		panel = _amount._panel
+		for other in nearby:
+			if other.id == _requested:
+				target = transform_to_ui * (other.at + Vector2(0, 6))
+				break
+	var bounds := panel.size * panel.scale
+	var gap := 13.0 * transform_to_ui.x.length()
+	var right := target.x + gap
+	var left := target.x - gap - bounds.x
+	for other in nearby:
+		var point := transform_to_ui * (other.at + Vector2(0, 6))
+		if absf(point.y - target.y) < bounds.y * .5 + gap:
+			left = minf(left, point.x - gap - bounds.x)
+			right = maxf(right, point.x + gap)
+	var x := right
+	if right + bounds.x > size.x - 6 or (target.x < (transform_to_ui * model.player).x and left >= 6):
+		x = left
+	panel.position = Vector2(x, target.y - bounds.y * .5).clamp(Vector2(6, 6), size - bounds - Vector2(6, 6)).round()
+
+
+func close() -> void:
+	_menu.hide()
+	_amount.dismiss()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or bag.visible or model.defeated or _amount.visible: return
+	if Controls.secondary(event) and _menu.visible and _menu.get_global_rect().has_point(event.global_position):
+		return
+	if Controls.secondary(event) and model.loadout.life.meal != null:
+		model.loadout.life.cancel()
+		notify("已取消進食")
+	elif Controls.matches(event, &"cancel") and _menu.visible:
+		close()
+	elif Controls.matches(event, &"pickup"):
+		_update()
+		if nearby.is_empty(): return
+		if _menu.visible or nearby.size() == 1:
+			for entry in nearby.duplicate():
+				_take(entry, entry.item.amount)
+		else:
+			_menu.show()
+			_rebuild()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _rebuild() -> void:
+	var height := mini(5, nearby.size()) * 36 - 4
+	_scroll.size = Vector2(180, height)
+	_footer.position = Vector2(11, height + 40)
+	_menu.size = Vector2(198, height + 66)
+	_follow_item()
+	for old in _rows.get_children():
+		_rows.remove_child(old)
+		old.queue_free()
+	for entry in nearby:
+		var row := Button.new()
+		row.theme_type_variation = &"FieldCommand"
+		row.custom_minimum_size = Vector2(0, 32)
+		row.add_theme_font_size_override("font_size", 13)
+		row.text = "%s　× %d" % [entry.item.title, entry.item.amount]
+		row.tooltip_text = "雙擊整組拾取，右鍵選擇數量"
+		row.gui_input.connect(_row_input.bind(entry, row))
+		_rows.add_child(row)
+
+
+func _row_input(event: InputEvent, entry: Gear.Drop, row: Button) -> void:
+	if Controls.secondary(event):
+		row.accept_event()
+		_requested = entry.id
+		_amount.ask_pickup(entry.id, entry.item)
+		_amount._panel.scale = Vector2.ONE * .76
+		_follow_item()
+	elif Controls.primary(event) and event.double_click:
+		row.accept_event()
+		_take(entry, entry.item.amount)
+
+
+func _take_amount(_action: StringName, id: int, item: Gear.Item, amount: int) -> void:
+	for entry in nearby:
+		if entry.id == id and entry.item == item:
+			_take(entry, amount)
+			return
+
+
+func _take(entry: Gear.Drop, amount: int) -> void:
+	if not _clear(model.player, entry.at): return
+	var taken := model.loadout.pickup(entry, amount, area, model.player)
+	if taken == 0:
+		notify("背包已滿" if model.loadout.drops.has(entry) else "物品已消失")
+	else:
+		notify("取得 %s × %d" % [entry.item.title, taken] + ("　背包已滿" if taken < amount else ""))
+		marks.queue_redraw()
+	_update()

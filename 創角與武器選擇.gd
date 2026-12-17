@@ -174,7 +174,7 @@ func _build_weapon_page() -> void:
 	_previous_weapon = _weapon_arrow("WeaponPrevious", -1, Vector2(208, 245), Controls.hint(Copy.Creation.PREVIOUS))
 	_next_weapon = _weapon_arrow("WeaponNext", 1, Vector2(480, 245), Controls.hint(Copy.Creation.NEXT))
 	_weapon_back = _action(_weapon_area, "WeaponBack", Copy.Creation.RENAME, Vector2(108, 508), Vector2(148, 42), false, _return_to_name)
-	_continue = _action(_weapon_area, "CreationContinue", Copy.Creation.TRAIN, Vector2(454, 508), Vector2(178, 42), true, _submit)
+	_continue = _action(_weapon_area, "CreationContinue", Copy.Creation.CONFIRM_WEAPON, Vector2(454, 508), Vector2(178, 42), true, _submit)
 	var actions := [_continue, _previous_weapon, _next_weapon, _weapon_back]
 	for index in range(actions.size()):
 		var button: Button = actions[index]

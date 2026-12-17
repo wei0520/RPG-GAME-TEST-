@@ -45,7 +45,8 @@ enum Defense { BLOCK, DODGE, WARD }
 
 const WEAPON_NAMES := [Words.SWORD, Words.BOW, Words.STAFF, Copy.UNARMED]
 
-var loadout := Gear.new()
+var loadout: Gear
+var starved := false
 var weapon := Weapon.UNARMED
 var strength_points := 0
 var intelligence_points := 0
@@ -123,14 +124,18 @@ var _bleed_tick := 0.0
 var _ambushed := false
 
 
-func _init(equipped: Weapon = Weapon.GREATSWORD, profile: Monster = null) -> void:
+func _init(equipped: Weapon = Weapon.GREATSWORD, profile: Monster = null,
+		shared_loadout: Gear = null) -> void:
+	loadout = shared_loadout if shared_loadout != null else Gear.new()
 	enemy = Enemy.new(profile if profile != null else Monster.forest_wolf(), Arena.WOLF_START)
 	enemy.started.connect(_on_enemy_started)
 	enemy.strike.connect(_resolve_enemy_attack)
 	enemy.recovered.connect(_on_enemy_recovered)
 	enemy.withdrew.connect(_on_enemy_withdrew)
 	if equipped != Weapon.UNARMED:
-		move_equipment(loadout.store(_starter_weapon(equipped)), Gear.Slot.WEAPON)
+		loadout.equip_starter_once(_starter_weapon(equipped))
+	_apply_equipment({}, null)
+	health = max_health * loadout.life.health_ratio
 	mana = max_mana
 	_rng.randomize()
 
@@ -148,16 +153,36 @@ func _starter_weapon(kind: Weapon) -> Gear.Item:
 	return Gear.Item.new(Copy.STARTER + WEAPON_NAMES[kind], Gear.Slot.WEAPON, stats, kind, MAX_DURABILITY)
 
 
+func use_item(cell: int) -> bool:
+	var item := loadout.item_at(cell)
+	if cell >= Gear.BAG_START and item != null and item.eat_seconds > 0:
+		return loadout.life.begin(self, cell)
+	if defeated or in_battle or cell < Gear.BAG_START or item == null \
+			or item.slot != Gear.Slot.BAG_ONLY or not item.use_effect.is_valid():
+		return false
+	if not item.use_effect.call(self):
+		return false
+	return loadout.remove_from_bag(cell, 1)
+
+
 func can_move_equipment(source: int, target: int) -> bool:
-	return not defeated and not in_battle and loadout.can_move(source, target)
+	return not defeated and (not in_battle or (source >= Gear.BAG_START and target >= Gear.BAG_START)) \
+		and loadout.can_move(source, target)
 
 
 func move_equipment(source: int, target: int) -> bool:
 	if not can_move_equipment(source, target):
 		return false
+	if source >= Gear.BAG_START and target >= Gear.BAG_START:
+		return loadout.move(source, target)
 	var previous := loadout.equipped_stats()
 	var last_weapon := loadout.item_at(Gear.Slot.WEAPON)
 	loadout.move(source, target)
+	_apply_equipment(previous, last_weapon)
+	return true
+
+
+func _apply_equipment(previous: Dictionary, last_weapon: Gear.Item) -> void:
 	var current := loadout.equipped_stats()
 	equipment_physical_attack += current.get(Gear.Stat.PHYSICAL_ATTACK, 0.0) - previous.get(Gear.Stat.PHYSICAL_ATTACK, 0.0)
 	equipment_magic_attack += current.get(Gear.Stat.MAGIC_ATTACK, 0.0) - previous.get(Gear.Stat.MAGIC_ATTACK, 0.0)
@@ -174,7 +199,6 @@ func move_equipment(source: int, target: int) -> bool:
 	var next_weapon := loadout.item_at(Gear.Slot.WEAPON)
 	if next_weapon != last_weapon:
 		_change_weapon(next_weapon.weapon_id as Weapon if next_weapon != null else Weapon.UNARMED)
-	return true
 
 
 func _change_weapon(next: Weapon) -> void:
@@ -192,7 +216,7 @@ func base_physical_attack() -> float:
 
 
 func panel_physical_attack() -> float:
-	return base_physical_attack() + Rules.ATTACK_PER_STRENGTH * equipment_strength_bonus + equipment_physical_attack
+	return base_physical_attack() + Rules.ATTACK_PER_STRENGTH * (equipment_strength_bonus + loadout.life.bonus(&"strength")) + equipment_physical_attack
 
 
 func base_magic_attack() -> float:
@@ -200,7 +224,7 @@ func base_magic_attack() -> float:
 
 
 func panel_magic_attack() -> float:
-	return base_magic_attack() + Rules.MAGIC_PER_INTELLIGENCE * equipment_intelligence_bonus + equipment_magic_attack
+	return base_magic_attack() + Rules.MAGIC_PER_INTELLIGENCE * (equipment_intelligence_bonus + loadout.life.bonus(&"intelligence")) + equipment_magic_attack
 
 
 func magic_bolt_description() -> String:
@@ -342,6 +366,8 @@ func _enter_battle(ambush: bool) -> void:
 	if in_battle or defeated:
 		return
 	in_battle = true
+	loadout.life.cancel()
+	loadout.life.heal_time = 0
 	if ambush:
 		charge = 0.0
 		_recharge = BASE_RECHARGE_SECONDS
@@ -367,7 +393,7 @@ func walk_free(direction: Vector2, delta: float) -> void:
 	if in_battle or defeated:
 		return
 	_path.points.clear()
-	var goal := player + direction.normalized() * PLAYER_MOVE_SPEED * delta
+	var goal := player + direction.normalized() * PLAYER_MOVE_SPEED * delta * loadout.life.speed_rate()
 	var next := Arena.forward_limit(player, goal)
 	_set_obstacle()
 	if _path.blocks_step(player, next):
@@ -409,7 +435,8 @@ func player_move_cost_per_unit() -> float:
 		Weapon.GREATSWORD: weight = Rules.SWORD_MOVE_WEIGHT
 		Weapon.BOW: weight = Rules.BOW_MOVE_WEIGHT
 		Weapon.STAFF: weight = Rules.STAFF_MOVE_WEIGHT
-	return move_cost_per_unit(Rules.PLAYER_BASE_MOVE_COST, agility, weight, move_talent_multiplier)
+	return move_cost_per_unit(Rules.PLAYER_BASE_MOVE_COST, agility + loadout.life.bonus(&"agility"), weight,
+		move_talent_multiplier) * loadout.life.move_rate()
 
 
 func cost_of(route: PackedVector2Array) -> float:
@@ -544,7 +571,7 @@ func attack_base_damage(use_heavy: bool) -> float:
 
 func attack_damage_at(distance: float, available_charge: float, use_heavy: bool) -> float:
 	var skill := attack_skill(use_heavy)
-	return Calc.attack_damage(skill, _attack_panel(skill), distance, available_charge) if skill != null else 0.0
+	return Calc.attack_damage(skill, _attack_panel(skill), distance, available_charge) * loadout.life.attack_rate() if skill != null else 0.0
 
 
 func attack_damage_details(distance: float, available_charge: float, use_heavy: bool) -> String:
@@ -562,7 +589,7 @@ func attack_damage_details(distance: float, available_charge: float, use_heavy: 
 			fmt_skill_value(Calc.charge_multiplier(skill, available_charge) * 100.0)
 		]
 	return details + Copy.RANGE_DETAIL % [
-		fmt_skill_value(distance), fmt_skill_value(Calc.range_multiplier(skill, distance) * 100.0)]
+		fmt_skill_value(distance), fmt_skill_value(Calc.range_multiplier(skill, distance) * 100.0)] + (" × 90%（飢餓）" if loadout.life.satiety < 10 else "")
 
 
 func close_choice() -> void:
@@ -616,7 +643,7 @@ func end_counter() -> void:
 
 func counter_damage() -> float:
 	var skill := _kit().counter
-	return Calc.attack_damage(skill, _attack_panel(skill), find_distance(), charge) if skill != null else 0.0
+	return Calc.attack_damage(skill, _attack_panel(skill), find_distance(), charge) * loadout.life.attack_rate() if skill != null else 0.0
 
 
 func counter_block_reason() -> String:
@@ -675,7 +702,7 @@ func step(delta: float) -> void:
 		var walking := phase == Phase.WALK
 		var window_open := choosing()
 		if walking or not in_battle:
-			_advance_player(PLAYER_MOVE_SPEED * dt)
+			_advance_player(PLAYER_MOVE_SPEED * dt * loadout.life.speed_rate())
 		if window_open:
 			remaining -= slice
 		_update_status(slice, dt)
@@ -685,6 +712,8 @@ func step(delta: float) -> void:
 			enemy.step(dt, player, _battle_exit >= 0.0, _rng)
 			if defeated:
 				return
+		loadout.life.advance(self, dt)
+		if defeated: return
 		# A hit at the defense deadline still uses the active defense.
 		_step_guard(dt)
 		if walking and _path.points.is_empty() and in_battle:
@@ -835,9 +864,20 @@ func _damage_wolf(amount: float, kind: String, action: String, location: String,
 		end_counter()
 
 
+func starve() -> void:
+	if defeated: return
+	health = maxf(0.0, health - max_health * .03)
+	if health <= EPS:
+		health = 0.0
+		starved = true
+		_defeat_player()
+
+
 func _hurt_player(amount: float, kind: String) -> void:
 	if defeated:
 		return
+	if kind != "bleed":
+		loadout.life.cancel()
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
 		_defeat_player()
@@ -846,6 +886,7 @@ func _hurt_player(amount: float, kind: String) -> void:
 
 func _defeat_player() -> void:
 	defeated = true
+	loadout.life.cancel()
 	_leave_battle()
 	heavy = false
 	bleed_stacks = 0

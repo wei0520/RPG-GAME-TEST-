@@ -1,9 +1,16 @@
 extends RefCounted
 
+signal starved
 signal received(item_id: StringName, amount: int)
 
+# 本趟旅程共用實際物品。gifts 只記錄曾收到的數量，不用來還原餘額。
+var loadout := preload("res://裝備配置.gd").new()
 var gifts: Dictionary[StringName, int] = {}
 var _claimed := {}
+
+
+func _init() -> void:
+	loadout.life.started = false
 
 
 func claimed(id: String, event: String, index: int) -> bool:
@@ -12,7 +19,7 @@ func claimed(id: String, event: String, index: int) -> bool:
 
 func grant_once(id: String, event: String, index: int, items: Dictionary) -> void:
 	var key := [id, event, index]
-	if _claimed.has(key):
+	if _claimed.has(key) or not loadout.receive_gifts(items):
 		return
 	_claimed[key] = true
 	for item in items:
@@ -54,6 +61,8 @@ func complete(id: String, event: String, reward: int) -> void:
 		return
 	var person := _person(id)
 	person["事件"][event] = true
+	if id == "002" and event == "送行":
+		loadout.life.started = true
 	person["好感"] += reward
 
 

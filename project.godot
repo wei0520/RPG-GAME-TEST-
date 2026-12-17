@@ -65,6 +65,11 @@ interact={
 "events": [Object(InputEventKey,"physical_keycode":69)]
 }
 
+pickup={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
+
 inventory={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":66)]
