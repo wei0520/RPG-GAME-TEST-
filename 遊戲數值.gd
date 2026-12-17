@@ -4,7 +4,7 @@ extends RefCounted
 
 # 角色與新手裝備
 const NAME_LIMIT := 12                        # 名字字數上限
-const BAG_CAPACITY := 10                      # 配合物品欄兩列、每列五格
+const BAG_CAPACITY := 10                      # 基礎容量，擴充後由裝備配置管理
 const PLAYER_MAX_HP := 100.0                  # 玩家生命上限
 const STARTING_ATTRIBUTE := 1.0               # 起始屬性
 const BASE_PHYSICAL := 7.0                    # 基礎物攻

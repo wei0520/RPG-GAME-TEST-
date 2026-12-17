@@ -82,6 +82,40 @@ func _run() -> void:
 	_check([wallet[0].text, wallet[1].text, wallet[2].text] == ["0", "50", "0"], "錢包顯示正確")
 	game._inventory._select(cell)
 	_check(game._inventory._cell_names[cell].text == "3" and game._inventory._detail_title.text == "麵包", "背包顯示正確")
+	var bag = game._inventory
+	await process_frame
+	_check(not game.field_dock.visible and not game._player_profile.visible, "開啟背包時隱藏戰鬥介面")
+	_check(gear.resize_bag(32) and bag._cells.size() == cell + 32, "擴充含未滿列")
+	await process_frame
+	await process_frame
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = bag._cells[cell].get_global_rect().get_center()
+	mouse.global_position = mouse.position
+	root.push_input(mouse, true)
+	_check(bag._card.visible and bag._detail_kind.text == "食物" and bag._detail_stats.text.contains("麥香")
+		and bag._detail_stats.text.ends_with("數量　3") and not bag._detail_stats.text.contains("院長"), "麵包顯示通用食物說明與數量")
+	var wheel := InputEventMouseButton.new()
+	wheel.position = mouse.position
+	wheel.global_position = mouse.position
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1
+	root.push_input(wheel, true)
+	await process_frame
+	_check(bag._scroll.scroll_vertical > 0, "滑鼠在物品上可捲動")
+	var last := cell + 31
+	bag._move_item(cell, last)
+	await process_frame
+	await process_frame
+	bag._inspect(last)
+	_check(bag._card.visible and bag._card.position.y < 450 and gear.item_at(last).amount == 3, "末列向上顯示")
+	_check(gear.resize_bag(10) and gear.item_at(cell).amount == 3 and bag._cells.size() == cell + 10, "縮減時保留麵包")
+	_check(gear.resize_bag(15), "再度擴充")
+	for i in 10:
+		gear.store(Gear.Item.new("測試", Gear.Slot.HEAD))
+	_check(not gear.resize_bag(10) and gear.bag_capacity() == 15 and gear.bag_used() == 11, "物品過多拒絕縮減")
+	game._toggle_inventory()
+	_check(game.field_dock.visible and game._player_profile.visible, "關閉背包恢復介面")
 	game.show_title()
 	_check(game.people.gifts.is_empty(), "新旅程清空贈禮")
 	game.queue_free()

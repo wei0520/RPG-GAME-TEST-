@@ -31,6 +31,8 @@ func _run() -> void:
 	var wings := room._rooms.duplicate()
 	_check_edges_and_doors()
 	_check(room._window_light(Vector2(1050, 565)) > .9, "走廊右窗格照到人物")
+	_check(room._window_light(Vector2(177, 567)) == 0.0 and not House.PLANS[House.DINING].has("window"), "餐廳內牆沒有窗景或人物投光")
+	_check(room._clear_walk(Vector2(907, 550), Vector2(907, 496)), "走廊長椅旁移除盆栽後可貼牆行走")
 	_check(room._window_light(Vector2(1110, 565)) < .01, "離開光束後不再受光")
 	_check(room._window_light(Room.BED_SEAT) == 0, "床面遮住地面投影")
 	_click(Room.DOOR.get_center())
@@ -85,6 +87,13 @@ func _run() -> void:
 	_check(world.position.y < initial.y - 400, "鏡頭向南跟隨")
 	# 直接點下一個房間的地面。路線必須經門洞，不依靠換房事件。
 	_walk_to(Vector2(28, 620), House.DINING)
+	var west := room._closed_doors.back() as Room.Door
+	_walk_to(Vector2(28, House.DINING_LOCK.get_center().y), House.DINING)
+	_click(west.position + Vector2(-18, -34))
+	_check(west.locked and west._rattle > 0, "餐廳西門點擊試鎖")
+	west._process(.5)
+	_press_e()
+	_check(west._rattle > 0 and not west.open_requested and room._path_to(Vector2(-8, 550)).is_empty(), "西門不能穿越")
 	_check(not room._sleep.visible, "走過餐廳不觸發臥室的床")
 	_walk_to(Vector2(930, 570), House.HALL)
 	_check(not room._clear_walk(Vector2(1070, 606), Vector2(1070, 340)), "無法穿過教室背牆")
@@ -142,6 +151,15 @@ func _check_beds_and_mirror() -> void:
 	_walk_to(Room.MIRROR_STEP + Vector2(0, 15), House.BEDROOM)
 	_check(room._near_mirror(), "距離 15 像素可操作鏡子")
 	_walk_to(Room.BEDSIDE, House.BEDROOM)
+	var wall := Vector2(Room.MIRROR_STEP.x, Room.HOME_ORIGIN.y + House.WALL_BASE - House.HEEL)
+	_walk_to(wall, House.BEDROOM)
+	_press_e()
+	_check(room._grooming.visible, "緊貼牆面可以按 E 照鏡子")
+	room._grooming._finish(false)
+	_click(Room.MIRROR.get_center())
+	_check(room._grooming.visible and room._player == wall, "貼牆點擊鏡子原地開啟")
+	room._grooming._finish(false)
+	_walk_to(Room.BEDSIDE, House.BEDROOM)
 	var mirror := room._rooms[House.BEDROOM].mirror
 	_click(Room.MIRROR.get_center())
 	_walk_route()
@@ -176,7 +194,7 @@ func _check_beds_and_mirror() -> void:
 
 
 func _check_closed_bedrooms() -> void:
-	_check(room._closed_doors.size() == 2, "走廊有兩間封閉臥室")
+	_check(room._closed_doors.size() == House.CLOSED_ROOMS.size() + 1, "走廊有兩間封閉臥室")
 	for index in House.CLOSED_ROOMS.size():
 		var area: Rect2 = House.CLOSED_ROOMS[index]
 		var door: Room.Door = room._closed_doors[index]
@@ -206,6 +224,10 @@ func _check_narrow_passages() -> void:
 		var gap: Rect2 = House.OPENINGS[section]
 		_check(not room._path_to(gap.get_center()).is_empty(), section + "下床後可尋路至可見門心")
 		var door := room._doors[section]
+		var side_door := section != House.CLASSROOM
+		_check((door is Room.SideDoor) == side_door, section + "門面套用範圍")
+		if side_door:
+			_check(room._door_hit(section, gap.get_center() + Vector2(24 if section == House.OFFICE else -24,-36)), section + "新門板上緣可點選")
 		var approach := gap.position - Vector2(8, 0)
 		door.toggle(approach)
 		door.advance(1.0)

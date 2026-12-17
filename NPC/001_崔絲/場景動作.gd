@@ -18,6 +18,13 @@ var _eyes_closed := false
 var _rng := RandomNumberGenerator.new()
 
 
+func _ready() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://NPC/001_崔絲/立繪筆觸.gdshader")
+	ink.set_shader_parameter("scene_actor", true)
+	material = ink
+
+
 func change(mood: String) -> void:
 	expression = mood if POSES.has(mood) else ""
 	queue_redraw()

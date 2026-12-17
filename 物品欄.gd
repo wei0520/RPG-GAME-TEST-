@@ -12,13 +12,19 @@ const Encounter = preload("res://戰鬥與讀條.gd")
 const Gear = preload("res://裝備配置.gd")
 const LineArt = preload("res://角色白描.gd")
 
-const PANEL_SIZE := Vector2(1280, 720)
+const PANEL_SIZE := Vector2(1280, 668)
 const SLOT_SIZE := Vector2(58, 58)
-const BAG_SIZE := Vector2(78, 78)
+const BAG_SIZE := Vector2(74, 70)
 const BAG_COLUMNS := 5
 const FIGURE_DROP := -2
-const INSTRUCTIONS := Copy.INSTRUCTIONS
 
+var _scroll: ScrollContainer
+var _grid: Control
+var _card: Panel
+var _preview := -1
+var _sprite_pixels: Image
+var _breath := 0.0
+var _gear: Gear
 var _model: Encounter
 var _cells: Array[Button] = []
 var _cell_names: Array[Label] = []
@@ -29,9 +35,8 @@ const Hero = preload("res://主角造型.gd")
 var _wallet: Array[Label] = []
 var _weapon_name: Label
 var _equipped: Label
-var _amount: Label
-var _note: Label
 var _character_name: Label
+var _bonuses: Dictionary[StringName, Label] = {}
 var _profile_values: Dictionary[StringName, Label] = {}
 var _resource_meters: Dictionary[StringName, ProgressBar] = {}
 var _equipment_health_bonus := 0.0
@@ -39,12 +44,10 @@ var _detail_icon: Control
 var _detail_title: Label
 var _detail_kind: Label
 var _detail_stats: Label
-var _quest: Label
-var _hint: Label
 
 
 func _ready() -> void:
-	color = Color("#080707de")
+	color = Color("#07090a55")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var frame := preload("res://共用/物品欄底圖.gd").new()
 	frame.name = "InventoryPanel"
@@ -94,42 +97,34 @@ func _ready() -> void:
 	_weapon_name = _heading(frame, "", 439, 543, 200, 20)
 	_equipped = _label(frame, "", Vector2(439, 578), 200, 15, Ui.BAG_MUTED)
 	_equipped.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label(frame, Copy.BACKPACK, Vector2(771, 114), 210, 23, Ui.BAG_ACCENT).theme_type_variation = &"JourneyHeading"
+	_label(frame, Copy.BACKPACK, Vector2(771, 114), 210, 23, Ui.BAG_TEXT).theme_type_variation = &"JourneyHeading"
 	_bag_count = _label(frame, "", Vector2(1054, 120), 144, 15, Ui.BAG_MUTED)
 	_bag_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in 3:
 		var x := 783 + i * 145
-		_label(frame, ["金幣", "銀幣", "銅幣"][i], Vector2(x + 37, 362), 37, 15, frame.COINS[i])
-		var value := _label(frame, "", Vector2(x + 72, 359), 46, 18)
+		_label(frame, ["金幣", "銀幣", "銅幣"][i], Vector2(x + 37, 580), 37, 15, frame.COINS[i])
+		var value := _label(frame, "", Vector2(x + 72, 577), 46, 18)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		value.mouse_filter = Control.MOUSE_FILTER_PASS
 		_wallet.append(value)
-	_detail_icon = Control.new()
-	_detail_icon.position = Vector2(784, 435)
-	_detail_icon.size = Vector2(64, 64)
-	_detail_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_detail_icon.draw.connect(_draw_detail_icon)
-	frame.add_child(_detail_icon)
-	_detail_title = _label(frame, "", Vector2(864, 435), 248, 24)
-	_detail_title.theme_type_variation = &"JourneyHeading"
-	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_detail_kind = _label(frame, "", Vector2(864, 470), 300, 15, Ui.BAG_MUTED)
-	_amount = _label(frame, "", Vector2(1114, 443), 60, 18, Ui.BAG_ACCENT)
-	_amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_detail_stats = _label(frame, "", Vector2(793, 523), 383, 16)
-	_note = _label(frame, "", Vector2(793, 559), 383, 15, Ui.BAG_MUTED)
-	_quest = _label(frame, "", Vector2(101, 639), 640, 15, Ui.BAG_ACCENT)
-	_hint = _label(frame, INSTRUCTIONS, Vector2(756, 639), 443, 15, Ui.BAG_MUTED)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_scroll = ScrollContainer.new()
+	_scroll.position = Vector2(772, 162)
+	_scroll.size = Vector2(441, 382)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	frame.add_child(_scroll)
+	_grid = Control.new()
+	_scroll.add_child(_grid)
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_value): _card.hide())
 
-	_cells.resize(Gear.CELL_COUNT)
-	_cell_names.resize(Gear.CELL_COUNT)
+	_cells.resize(Gear.BAG_START)
+	_cell_names.resize(Gear.BAG_START)
 	_figure = Control.new()
 	_figure.name = "EquipmentFigure"
 	_figure.position = Vector2(439, 210)
 	_figure.size = Vector2(200, 320)
+	_figure.pivot_offset = Vector2(100, 300)
 	_figure.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_figure.mouse_filter = Control.MOUSE_FILTER_STOP
 	_figure.draw.connect(_draw_figure)
@@ -141,14 +136,60 @@ func _ready() -> void:
 	for row in range(left.size()):
 		_create_cell(frame, left[row], Vector2(364, 162 + row * 94))
 		_create_cell(frame, right[row], Vector2(656, 162 + row * 94))
-	for index in range(Gear.BAG_CAPACITY):
-		var row := floori(float(index) / BAG_COLUMNS)
-		_create_cell(frame, Gear.BAG_START + index, Vector2(772 + (index % BAG_COLUMNS) * 87, 162 + row * 86))
+	_card = Panel.new()
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("121414fc")
+	surface.border_color = Color("938972")
+	surface.set_border_width_all(1)
+	_card.add_theme_stylebox_override("panel", surface)
+	frame.add_child(_card)
+	_detail_icon = Control.new()
+	_detail_icon.position = Vector2(12, 10)
+	_detail_icon.size = Vector2(52, 52)
+	_detail_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_detail_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_detail_icon.draw.connect(_draw_detail_icon)
+	_card.add_child(_detail_icon)
+	_detail_title = _label(_card, "", Vector2(75, 9), 190, 21)
+	_detail_title.theme_type_variation = &"JourneyHeading"
+	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_detail_kind = _label(_card, "", Vector2(75, 39), 220, 14, Ui.BAG_MUTED)
+	_detail_stats = _label(_card, "", Vector2(19, 81), 304, 16)
+	_card.draw.connect(_draw_card_edges)
+	_card.hide()
 	hide()
 
 
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_breath += delta
+	_figure.scale.y = 1.0 + .005 * sin(_breath * 1.8)
+
+
+func _sync_capacity() -> void:
+	var count := Gear.BAG_START + _gear.bag_capacity()
+	while _cells.size() > count:
+		var button: Button = _cells.pop_back()
+		_cell_names.pop_back()
+		_grid.remove_child(button)
+		button.queue_free()
+	var start := _cells.size()
+	_cells.resize(count)
+	_cell_names.resize(count)
+	for cell in range(start, count):
+		var index := cell - Gear.BAG_START
+		_create_cell(_grid, cell, Vector2(index % BAG_COLUMNS * 86, floori(float(index) / BAG_COLUMNS) * 78))
+	_grid.custom_minimum_size = Vector2(418, ceili(float(_gear.bag_capacity()) / BAG_COLUMNS) * 78 - 8)
+	if _selected >= count:
+		_selected = Gear.Slot.WEAPON
+	_card.hide()
+	_refresh()
+
+
 func _heading(frame: Control, title: String, x: int, y: int, width: int, points: int) -> Label:
-	var label := _label(frame, title, Vector2(x, y), width, points, Ui.BAG_ACCENT)
+	var label := _label(frame, title, Vector2(x, y), width, points, Ui.BAG_TEXT)
 	label.theme_type_variation = &"JourneyHeading"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label
@@ -160,6 +201,11 @@ func _add_profile_row(frame: Control, key: StringName, caption: String, top: flo
 	value.theme_type_variation = &"FieldNumber"
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_profile_values[key] = value
+	if key in [&"strength", &"intelligence", &"physical", &"magic", &"health"]:
+		var extra := _label(frame, "", Vector2(170, top), 142, 15, Color("aaa99e"))
+		extra.theme_type_variation = &"FieldNumber"
+		extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_bonuses[key] = extra
 
 
 func _add_profile_meter(frame: Control, key: StringName, top: float, tint: Color) -> void:
@@ -182,18 +228,23 @@ func _add_profile_meter(frame: Control, key: StringName, top: float, tint: Color
 
 
 func show_items(model: Encounter, character_name := Words.HERO) -> void:
+	if _gear != null:
+		_gear.capacity_changed.disconnect(_sync_capacity)
 	_model = model
+	_gear = model.loadout
+	_gear.capacity_changed.connect(_sync_capacity)
+	_scroll.scroll_vertical = 0
 	_character_name.text = character_name
 	_character_name.tooltip_text = character_name
 	_selected = Gear.Slot.WEAPON
-	_hint.text = INSTRUCTIONS
-	_refresh()
+	_sync_capacity()
 	show()
 	_cells[_selected].grab_focus()
 
 
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_DRAG_BEGIN or what == NOTIFICATION_DRAG_END) and is_node_ready() and visible:
+		_card.hide()
 		for cell in _cells:
 			cell.queue_redraw()
 		_figure.queue_redraw()
@@ -213,13 +264,19 @@ func _create_cell(parent: Control, cell: int, at: Vector2) -> void:
 	var flat := StyleBoxEmpty.new()
 	for style in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		button.add_theme_stylebox_override(style, flat)
-	var label_at := Vector2(0, 52) if in_bag else Vector2(0, 60)
+	var label_at := Vector2(0, 46) if in_bag else Vector2(0, 60)
 	var title := _label(button, "", label_at, BAG_SIZE.x - 6 if in_bag else SLOT_SIZE.x, 14 if in_bag else 13)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if in_bag else HORIZONTAL_ALIGNMENT_CENTER
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cell_names[cell] = title
-	button.pressed.connect(_select.bind(cell))
+	button.mouse_entered.connect(_inspect.bind(cell))
+	button.mouse_exited.connect(_leave_cell.bind(cell))
+	button.pressed.connect(_inspect.bind(cell))
+	button.focus_entered.connect(func():
+		if Input.is_action_pressed("ui_left") or Input.is_action_pressed("ui_right") or Input.is_action_pressed("ui_up") or Input.is_action_pressed("ui_down"):
+			_inspect.call_deferred(cell)
+	)
 	button.gui_input.connect(_cell_input.bind(cell))
 	button.draw.connect(_draw_cell.bind(cell))
 	button.set_drag_forwarding(_drag.bind(cell), _can_drop.bind(cell), _drop.bind(cell))
@@ -227,25 +284,23 @@ func _create_cell(parent: Control, cell: int, at: Vector2) -> void:
 
 func _refresh() -> void:
 	var gear := _model.loadout
-	for cell in range(Gear.CELL_COUNT):
+	for cell in range(_cells.size()):
 		var item := gear.item_at(cell)
 		var in_bag := cell >= Gear.BAG_START
 		_cell_names[cell].text = Gear.SLOT_NAMES[cell] if not in_bag else (
 			str(item.amount) if item != null and item.amount > 1 else "")
 		_cell_names[cell].modulate = Color.WHITE if item != null else Ui.BAG_MUTED
-		_cells[cell].tooltip_text = _item_tooltip(item) if item != null else (
-			Copy.EMPTY_BAG if in_bag else Gear.SLOT_NAMES[cell] + Copy.SLOT)
+		_cells[cell].mouse_filter = Control.MOUSE_FILTER_PASS if in_bag else Control.MOUSE_FILTER_STOP
 		_cells[cell].queue_redraw()
-	_bag_count.text = "%d / %d" % [gear.bag_used(), Gear.BAG_CAPACITY]
+	_bag_count.text = "%d / %d" % [gear.bag_used(), gear.bag_capacity()]
 	var balances := [gear.gold, gear.silver, gear.copper]
 	for i in _wallet.size():
 		_wallet[i].text = str(balances[i])
 		_wallet[i].tooltip_text = _wallet[i].text
 	var weapon := gear.item_at(Gear.Slot.WEAPON)
 	_weapon_name.text = weapon.title if weapon else ""
-	_equipped.text = Copy.EQUIPPED.strip_edges() if weapon else ""
+	_equipped.text = Copy.EQUIPPED if weapon else ""
 	_refresh_profile()
-	_quest.text = Copy.LOOT_QUEST if _model.quest_ready else Copy.HUNT_QUEST
 	_figure.queue_redraw()
 	_select(_selected)
 
@@ -253,13 +308,13 @@ func _refresh() -> void:
 func _refresh_profile() -> void:
 	var strength := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.strength_points)
 	var intelligence := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.intelligence_points)
-	_profile_values[&"strength"].text = _with_equipment(Encounter.fmt_skill_value(strength), _model.equipment_strength_bonus)
+	_set_stat(&"strength", Encounter.fmt_skill_value(strength), _model.equipment_strength_bonus)
 	_profile_values[&"agility"].text = Encounter.fmt_skill_value(_model.agility)
-	_profile_values[&"intelligence"].text = _with_equipment(Encounter.fmt_skill_value(intelligence), _model.equipment_intelligence_bonus)
+	_set_stat(&"intelligence", Encounter.fmt_skill_value(intelligence), _model.equipment_intelligence_bonus)
 	var physical := _model.base_physical_attack()
 	var magic := _model.base_magic_attack()
-	_profile_values[&"physical"].text = _with_equipment(Encounter.fmt_skill_value(physical), _model.panel_physical_attack() - physical)
-	_profile_values[&"magic"].text = _with_equipment(Encounter.fmt_skill_value(magic), _model.panel_magic_attack() - magic)
+	_set_stat(&"physical", Encounter.fmt_skill_value(physical), _model.panel_physical_attack() - physical)
+	_set_stat(&"magic", Encounter.fmt_skill_value(magic), _model.panel_magic_attack() - magic)
 	_profile_values[&"move_speed"].text = Copy.UNITS % Encounter.fmt_skill_value(Encounter.PLAYER_MOVE_SPEED / Encounter.Arena.UNIT)
 	_profile_values[&"move_cost"].text = Encounter.fmt_skill_value(_model.player_move_cost_per_unit())
 	var can_dodge := _model.weapon in [Encounter.Weapon.BOW, Encounter.Weapon.STAFF]
@@ -270,7 +325,7 @@ func _refresh_profile() -> void:
 
 func refresh_resources() -> void:
 	var health := "%s / %s" % [Encounter.fmt(_model.health), Encounter.fmt(_model.max_health)]
-	_profile_values[&"health"].text = _with_equipment(health, _equipment_health_bonus)
+	_set_stat(&"health", health, _equipment_health_bonus)
 	_profile_values[&"mana"].text = "%s / %s" % [Encounter.fmt_available_points(_model.mana), Encounter.fmt(_model.max_mana)]
 	_profile_values[&"charge"].text = "%s / %s" % [Encounter.fmt_charge(_model.charge), Encounter.fmt(Encounter.MAX_CHARGE)]
 	_profile_values[&"durability"].text = "%d / %d" % [_model.durability, Encounter.MAX_DURABILITY] if _model.has_weapon() else "—"
@@ -279,11 +334,49 @@ func refresh_resources() -> void:
 	_resource_meters[&"charge"].value = _model.charge / Encounter.MAX_CHARGE
 
 
-func _with_equipment(value: String, bonus: float) -> String:
+func _set_stat(key: StringName, value: String, bonus: float) -> void:
+	var base := _profile_values[key]
+	var extra := _bonuses[key]
+	base.text = value
 	var amount := Encounter.fmt_skill_value(absf(bonus))
-	if amount == "0":
-		return value
-	return "%s（%s%s）" % [value, "+" if bonus > 0.0 else "-", amount]
+	var suffix := "" if amount == "0" else "（%s%s）" % ["+" if bonus > 0.0 else "-", amount]
+	if extra.text != suffix:
+		extra.text = suffix
+		base.size.x = extra.size.x - extra.get_minimum_size().x
+
+
+func _draw_card_edges() -> void:
+	var w := _card.size.x
+	var h := _card.size.y
+	_card.draw_colored_polygon(PackedVector2Array([
+		Vector2(w, 5), Vector2(w + 5, 6), Vector2(w + 4, h * .45),
+		Vector2(w + 6, h + 7), Vector2(w * .66, h + 6), Vector2(w * .24, h + 8),
+		Vector2(6, h + 6), Vector2(5, h), Vector2(w, h)
+	]), Color("030303a0"))
+	_card.draw_line(Vector2(18, 70), Vector2(w - 18, 70), Color("56544e"))
+
+
+func _leave_cell(cell: int) -> void:
+	if _preview == cell:
+		_card.hide()
+
+
+func _inspect(cell: int) -> void:
+	if not visible or cell >= _cells.size() or get_viewport().gui_is_dragging():
+		return
+	_select(cell)
+	if _gear.item_at(cell) == null:
+		_card.hide()
+		return
+	var button := _cells[cell]
+	var pos := button.global_position - _card.get_parent_control().global_position
+	var lines := _detail_stats.text.count("\n") + 1
+	_card.size = Vector2(342, 100 + 26 * lines)
+	var y := pos.y + button.size.y + 8
+	if y + _card.size.y > 621:
+		y = pos.y - _card.size.y - 8
+	_card.position = Vector2(clampf(pos.x, 65, 867), y)
+	_card.show()
 
 
 func _select(cell: int) -> void:
@@ -291,12 +384,11 @@ func _select(cell: int) -> void:
 		return
 	_cells[_selected].queue_redraw()
 	_selected = cell
+	_preview = cell
 	_cells[cell].queue_redraw()
 	_detail_icon.queue_redraw()
 	var item := _model.loadout.item_at(cell)
 	var in_bag := cell >= Gear.BAG_START
-	_amount.text = "× %d" % item.amount if item and item.amount > 1 else ""
-	_note.text = ""
 	if item == null:
 		_detail_title.text = Copy.EMPTY_BAG if in_bag else Gear.SLOT_NAMES[cell]
 		_detail_kind.text = "" if in_bag else Copy.SLOT
@@ -305,9 +397,6 @@ func _select(cell: int) -> void:
 	_detail_title.text = item.title
 	_detail_kind.text = _item_kind(item) if in_bag else Copy.WORN + Gear.SLOT_NAMES[cell]
 	_detail_stats.text = _item_stats(item)
-	if item.item_id == Gear.Icons.BREAD:
-		_detail_stats.text = "離院前，院長交給你的麵包。"
-		_note.text = "「好好跟其他孩子道別吧。」"
 
 
 func _cell_input(event: InputEvent, cell: int) -> void:
@@ -318,7 +407,7 @@ func _cell_input(event: InputEvent, cell: int) -> void:
 			return
 		var target := _model.loadout.equip_target(item) if cell >= Gear.BAG_START else _model.loadout.first_bag_space()
 		if target < 0:
-			_hint.text = Copy.BAG_FULL
+			_bag_count.text = "%s　%d / %d" % [Copy.BAG_FULL, _gear.bag_used(), _gear.bag_capacity()]
 		else:
 			_move_item(cell, target)
 
@@ -368,14 +457,8 @@ func _drop(_at: Vector2, data: Variant, target: int) -> void:
 func _move_item(source: int, target: int) -> void:
 	if not _model.move_equipment(source, target):
 		return
-	var item := _model.loadout.item_at(target)
-	if target < Gear.BAG_START:
-		_hint.text = Copy.EQUIPPED + item.title
-	elif source < Gear.BAG_START and _model.loadout.item_at(source) == null:
-		_hint.text = Copy.UNEQUIPPED + item.title
-	else:
-		_hint.text = INSTRUCTIONS
 	_selected = target
+	_card.hide()
 	_refresh()
 	_cells[target].grab_focus()
 	equipment_changed.emit()
@@ -383,13 +466,14 @@ func _move_item(source: int, target: int) -> void:
 
 func _item_kind(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
-		return "食物"
+		return Copy.FOOD if item.item_id == Gear.Icons.BREAD else Copy.ITEM
 	return Copy.RING if item.slot == Gear.Slot.RING_ONE else Gear.SLOT_NAMES[item.slot]
 
 
 func _item_stats(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
-		return "數量　%d" % item.amount
+		var count := "數量　%d" % item.amount
+		return Copy.BREAD_DESCRIPTION + "\n" + count if item.item_id == Gear.Icons.BREAD else count
 	var properties := PackedStringArray()
 	for stat in item.stats:
 		properties.append("%s　+%s" % [Gear.STAT_NAMES[stat], Encounter.fmt_skill_value(item.stats[stat])])
@@ -398,51 +482,51 @@ func _item_stats(item: Gear.Item) -> String:
 	return Copy.CLOTHES if properties.is_empty() else "\n".join(properties)
 
 
-func _item_tooltip(item: Gear.Item) -> String:
-	return item.title + "\n" + _item_stats(item)
-
-
 func _draw_cell(cell: int) -> void:
 	if _model == null:
 		return
 	var button := _cells[cell]
 	var item := _model.loadout.item_at(cell)
 	var in_bag := cell >= Gear.BAG_START
-	var active := _selected == cell or button.has_focus()
+	var active := _selected == cell and (_card.visible or button.has_focus())
 	var can_equip := _can_drop(Vector2.ZERO, get_viewport().gui_get_drag_data(), cell)
-	var border := Color("#453b32") if item == null else Ui.BAG_EDGE
-	var fill := Color("#171512") if item == null else Color("#2b241d")
+	var border := Color("9a988d41") if item == null else Color("8e887b")
+	var fill := Color("07090a50") if item == null else Color("292a27c0")
 	if button.is_hovered() or active or can_equip:
-		fill = Color("#352b21")
-		border = Ui.BAG_ACCENT if active or can_equip else Color("#8b755d")
+		fill = Color("393a35d0")
+		border = Ui.BAG_ACCENT if can_equip or item != null else Color("a7a49b")
 	button.draw_rect(Rect2(Vector2.ZERO, button.size), fill)
-	button.draw_rect(Rect2(Vector2(.5, .5), button.size - Vector2.ONE), border, false)
-	if in_bag:
-		button.draw_rect(Rect2(Vector2.ZERO, button.size).grow(-4), Color(border, .45), false)
-	for dx in [-1, 1]:
-		for dy in [-1, 1]:
-			var corner := Vector2(1 if dx == 1 else button.size.x - 1, 1 if dy == 1 else button.size.y - 1)
-			var tint := Ui.BAG_ACCENT if active or can_equip else Color("93754d")
-			button.draw_line(corner, corner + Vector2(dx * 8, 0), tint, 2)
-			button.draw_line(corner, corner + Vector2(0, dy * 8), tint, 2)
+	button.draw_rect(Rect2(Vector2(.5, .5), button.size - Vector2.ONE), border, false, 1.0 if item == null else 2.0)
 	var center := button.size * .5
 	if item != null:
 		_draw_item_icon(button, item, center, 1.5 if in_bag else 1.2)
 	elif not in_bag:
-		_draw_slot_icon(button, cell, center, Color("958674"), Color("baa17d"), .9)
+		_draw_slot_icon(button, cell, center, Color("686966"), Color("83827a"), .9)
 	else:
 		var mark := button.size * .5
-		button.draw_rect(Rect2(mark - Vector2(1.5, 1.5), Vector2(3, 3)), Ui.BAG_EDGE, false)
+		button.draw_rect(Rect2(mark - Vector2(1.5, 1.5), Vector2(3, 3)), Color("9a988d44"), false)
 
 
 func _draw_detail_icon() -> void:
-	var item := _model.loadout.item_at(_selected) if _model != null else null
+	var item := _model.loadout.item_at(_preview) if _model != null else null
 	if item != null:
-		_draw_item_icon(_detail_icon, item, _detail_icon.size * .5, 2.0 if item.slot == Gear.Slot.BAG_ONLY else 1.3)
+		_draw_item_icon(_detail_icon, item, _detail_icon.size * .5, 1.5 if item.slot == Gear.Slot.BAG_ONLY else 1.3)
 
 
 func _draw_figure() -> void:
-	_figure.draw_texture_rect_region(Hero.SPRITES, Rect2(20, 9, 160, 300), Hero.region(Hero.build, Hero.hair))
+	var region := Hero.region(Hero.build, Hero.hair)
+	_figure.draw_texture_rect_region(Hero.SPRITES, Rect2(20, 9, 160, 300), region)
+	# 在兩側髮尾和袖口錯開一格延伸輪廓，保留原圖的色盤。
+	if _sprite_pixels == null:
+		_sprite_pixels = Hero.SPRITES.get_image()
+	for edge in [Vector2i(-1, 12), Vector2i(1, 15), Vector2i(-1, 33), Vector2i(1, 32)]:
+		for i in 16:
+			var x := i if edge.x < 0 else 31 - i
+			var pixel := Vector2i(region.position) + Vector2i(x, edge.y)
+			var ink := _sprite_pixels.get_pixelv(pixel)
+			if ink.a > .5:
+				_figure.draw_rect(Rect2(20 + (x + edge.x) * 5, 9 + edge.y * 5, 5, 5), ink)
+				break
 	if _can_drop(Vector2.ZERO, get_viewport().gui_get_drag_data(), FIGURE_DROP):
 		_figure.draw_rect(Rect2(Vector2.ZERO, _figure.size), Ui.BAG_ACCENT, false, 2)
 

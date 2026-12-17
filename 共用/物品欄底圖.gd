@@ -3,78 +3,69 @@ const Icons = preload("res://共用/物品圖示.gd")
 const COINS := [Color("e8b64f"), Color("c5ccd7"), Color("c88354")]
 ## 物品欄的固定底圖。角色、物品與數值由上層的互動節點更新。
 const PAPER = preload("res://素材/序章/房間紙紋.jpg")
-const GOLD := Color("d4b079")
-const RULE := Color("645039")
-var glow := GradientTexture2D.new()
+const RULE := Color("938e8173")
 
 
 func _draw() -> void:
-	draw_rect(Rect2(41, 31, 1198, 666), Color("00000090"))
-	draw_rect(Rect2(45, 27, 1190, 660), Color("111111"))
-	draw_rect(Rect2(52, 34, 1176, 646), Color("171614"))
-	draw_rect(Rect2(342, 103, 394, 520), Color("111111"))
-	draw_texture_rect(PAPER, Rect2(52, 34, 1176, 646), false, Color("947b5a0d"))
-	draw_rect(Rect2(45, 27, 1190, 660), Color("392f26"), false, 3)
-	draw_rect(Rect2(47, 29, 1186, 656), Color("b18e5b"), false)
-	draw_rect(Rect2(53, 35, 1174, 644), RULE, false)
-	for i in [-1, 1]:
-		for j in [-1, 1]:
-			_corner(Vector2(47 if i == 1 else 1233, 29 if j == 1 else 685), Vector2(i, j))
+	var paper := Rect2(45, 27, 1190, 608)
+	draw_rect(paper.grow(4), Color("07080749"))
+	draw_rect(paper, Color("101212ce"))
+	draw_texture_rect(PAPER, paper, false, Color("ceccc115"))
+	# 固定纖維分布，漸淡至內側，避免重繪時閃爍。
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 713
+	for i in 1600:
+		var along := rng.randf()
+		var depth := rng.randf() * rng.randf() * 30
+		var p := Vector2(along * paper.size.x, depth)
+		if i % 3 == 0:
+			p = Vector2(depth, along * paper.size.y)
+		p = paper.position + p if i % 2 == 0 else paper.end - p
+		var tint := Color("d8cdb8") if rng.randf() < .55 else Color.BLACK
+		tint.a = rng.randf_range(.025, .095) * (1.0 - depth / 30.0)
+		draw_rect(Rect2(p.floor(), Vector2(2 if i % 5 == 0 else 1, 1)), tint)
+	_worn_edge(paper.position, Vector2.RIGHT, paper.size.x)
+	_worn_edge(paper.end, Vector2.LEFT, paper.size.x)
+	_worn_edge(paper.position, Vector2.DOWN, paper.size.y)
+	_worn_edge(paper.end, Vector2.UP, paper.size.y)
 	for x in [342, 736]:
-		draw_line(Vector2(x, 107), Vector2(x, 621), RULE)
-		draw_line(Vector2(x + 3, 107), Vector2(x + 3, 621), Color("282521"))
-		for y in [109, 619]:
-			_gem(x, y, 3)
-	for y in [99, 627]:
-		_rule(71, 1209, y)
-		_gem(70, y, 3)
-		_gem(1210, y, 3)
-	for d in [-1, 1]:
-		draw_line(Vector2(640 + d * 98, 67), Vector2(640 + d * 199, 67), RULE)
-		_gem(640 + d * 93, 67, 4)
-		draw_line(Vector2(539 + d * 43, 133), Vector2(539 + d * 166, 133), RULE)
-		_gem(539 + d * 41, 133, 3)
+		draw_line(Vector2(x, 109), Vector2(x, 611), RULE)
+	_rule(72, 1208, 99)
+	for x in [45, 1235]:
+		for y in [27, 635]:
+			var corner := Vector2(x, y)
+			var ink := Color("c6bda8")
+			draw_line(corner, corner + Vector2(26 if x == 45 else -26, 0), ink, 2)
+			draw_line(corner, corner + Vector2(0, 26 if y == 27 else -26), ink, 2)
 	_rule(85, 313, 157)
 	_rule(85, 313, 423)
-	_gem(199, 423, 3)
 	for i in 5:
-		_gem(92, 286 + i * 26, 3, Color("b39568"))
-		for j in 10:
-			draw_rect(Rect2(165 + 6 * j, 287 + i * 26, 1, 1), RULE)
-	_arch()
-	draw_rect(Rect2(770, 347, 429, 55), Color("0e0c0a88"))
+		draw_line(Vector2(86, 286 + i * 26), Vector2(96, 286 + i * 26), RULE)
+	draw_set_transform(Vector2(539, 510), 0, Vector2(1, .15))
+	for i in 8:
+		draw_circle(Vector2.ZERO, 81 - i * 7, Color("00000028"))
+	draw_set_transform(Vector2.ZERO)
+	_rule(770, 1199, 559)
 	for i in COINS.size():
-		_coin(Vector2(783 + i * 145, 359), COINS[i], i)
-	_rule(770, 1199, 346)
-	_rule(770, 1199, 403)
+		_coin(Vector2(783 + i * 145, 577), COINS[i], i)
 	for x in [913, 1058]:
-		draw_line(Vector2(x, 363), Vector2(x, 386), RULE)
-	draw_rect(Rect2(771, 423, 427, 182), Color("11100ed0"))
-	_rule(771, 1198, 423)
-	_rule(771, 1198, 605)
-	_rule(792, 1176, 510)
-	_gem(84, 653, 5)
+		draw_line(Vector2(x, 583), Vector2(x, 603), RULE)
+
+
+func _worn_edge(start: Vector2, direction: Vector2, length: float) -> void:
+	var ink := Color("a39d8c91")
+	var offset := 0.0
+	var reverse := direction.x + direction.y < 0
+	for gap: float in [33.0, length * .22, length * .54, length * .79, length - 43.0]:
+		var stop := roundf(gap) + (8.0 if reverse else 0.0)
+		draw_line(start + direction * offset, start + direction * stop, ink)
+		draw_line(start + direction * (stop - 12), start + direction * stop, Color("c3b49a44"), 2)
+		offset = stop + 2.0
+	draw_line(start + direction * offset, start + direction * length, ink)
 
 
 func _rule(x: float, end: float, y: float) -> void:
 	draw_line(Vector2(x, y), Vector2(end, y), RULE)
-
-
-func _gem(x: float, y: float, r: float, tint := GOLD) -> void:
-	draw_colored_polygon(PackedVector2Array([Vector2(x-r,y), Vector2(x,y-r), Vector2(x+r,y), Vector2(x,y+r)]), tint)
-
-
-func _corner(at: Vector2, direction: Vector2) -> void:
-	draw_set_transform(at, 0, direction)
-	var points := PackedVector2Array([Vector2(0,42), Vector2(5,23), Vector2(5,12), Vector2(17,12),
-		Vector2(21,8), Vector2(12,8), Vector2(8,12), Vector2(8,21), Vector2(12,17)])
-	draw_polyline(points, GOLD, 1, true)
-	for k in points.size():
-		points[k] = Vector2(points[k].y, points[k].x)
-	draw_polyline(points, GOLD, 1, true)
-	_gem(5, 5, 4)
-	_gem(5, 5, 2, Color("30241c"))
-	draw_set_transform(Vector2.ZERO)
 
 
 func _coin(at: Vector2, col: Color, kind: int) -> void:
@@ -91,39 +82,3 @@ func _coin(at: Vector2, col: Color, kind: int) -> void:
 				if kind == 2 and maxi(absi(u - 7), absi(v - 7)) == 2:
 					index = 5
 			draw_rect(Rect2(at + Vector2(u, v) * 2, Vector2(2, 2)), palette[index])
-
-
-func _arch() -> void:
-	var mid := Vector2(539, 288)
-	for radius in [105, 99, 89]:
-		var shade := Color("6e593b") if radius == 99 else Color("39342b")
-		draw_arc(mid, radius, PI, TAU, 96, shade, 1, true)
-		for d in [-1, 1]:
-			var x: float = 539 + radius * d
-			draw_line(Vector2(x, 288), Vector2(x, 546), shade)
-	for i in 48:
-		var v := Vector2.from_angle(-i * PI / 48.0)
-		draw_line(mid + v * 94, mid + v * (99 if i % 4 == 0 else 96), Color("90734c"), 1, true)
-	glow.fill = GradientTexture2D.FILL_RADIAL
-	glow.fill_from = Vector2(.5, .5)
-	glow.fill_to = Vector2(1, .5)
-	glow.gradient = Gradient.new()
-	glow.gradient.colors = PackedColorArray([Color("c6985450"), Color("c6985400")])
-	draw_texture_rect(glow, Rect2(365, 190, 348, 360), false)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 391
-	for i in 85:
-		var pt := Vector2(rng.randf_range(454,624), rng.randf_range(227,532))
-		if pt.y > 268 or absf(pt.x - 539) < 50:
-			_gem(pt.x, pt.y, rng.randf_range(.5,1.5), Color(GOLD, rng.randf_range(.12,.5)))
-	for x in [434, 644]:
-		for y in [288, 510]:
-			_gem(x, y, 5, RULE)
-			_gem(x, y, 2)
-	_gem(539, 182, 9)
-	_gem(539, 182, 6, Color("211d17"))
-	_gem(539, 182, 3)
-	draw_set_transform(Vector2(539,512), 0, Vector2(1,.18))
-	draw_circle(Vector2.ZERO, 78, Color("080706cc"))
-	draw_arc(Vector2.ZERO, 91, 0, TAU, 100, RULE, 1.6, true)
-	draw_set_transform(Vector2.ZERO)

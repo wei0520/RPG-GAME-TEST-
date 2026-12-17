@@ -12,6 +12,7 @@ enum Arrival { FLOOR, MIRROR }
 const Wing = preload("res://孤兒院房間.gd")
 const House = preload("res://孤兒院.gd")
 const Door = preload("res://孤兒院木門.gd")
+const SideDoor = preload("res://孤兒院側門.gd")
 const LineArt = preload("res://角色白描.gd")
 const Gait = preload("res://主角步態.gd")
 const DialogueBox = preload("res://對話訊息欄.gd")
@@ -94,8 +95,17 @@ func _ready() -> void:
 		facade.name = "臥室門" + str(_closed_doors.size() + 1)
 		_trim.add_child(facade)
 		_closed_doors.append(facade)
+	# 西牆保持封閉，門面只提供試鎖回饋。
+	var west := SideDoor.new(House.DINING_LOCK, false, true)
+	west.name = "餐廳西門"
+	_trim.add_child(west)
+	_closed_doors.append(west)
 	for section: String in House.OPENINGS:
-		var door := Door.new(House.OPENINGS[section], section != House.CLASSROOM)
+		var door: Door
+		if section != House.CLASSROOM:
+			door = SideDoor.new(House.OPENINGS[section], section == House.OFFICE)
+		else:
+			door = Door.new(House.OPENINGS[section], false)
 		door.name = section + "門"
 		_doors[section] = door
 		_cabin.add_child(door)
@@ -336,7 +346,7 @@ func _gui_input(event: InputEvent) -> void:
 	if _seated and not House.HOME.has_point(point) and not _door_hit(House.BEDROOM, point):
 		return
 	for door in _closed_doors:
-		if door.gap.grow(4.0).has_point(point):
+		if door.face_hit(point) or door.gap.grow(4.0).has_point(point):
 			if door.in_reach(_player):
 				door.rattle()
 			accept_event()
@@ -486,7 +496,9 @@ func _process(delta: float) -> void:
 
 
 func _near_mirror() -> bool:
-	return not _seated and _player.distance_squared_to(MIRROR_STEP) <= MIRROR_REACH * MIRROR_REACH
+	var wall := HOME_ORIGIN.y + House.WALL_BASE - House.HEEL
+	return not _seated and _player.y >= wall and _player.y <= MIRROR_STEP.y + MIRROR_REACH \
+		and _player.x >= MIRROR.position.x and _player.x <= MIRROR.end.x
 
 
 func _open_mirror() -> void:
@@ -568,6 +580,8 @@ func _path_to(point: Vector2) -> PackedVector2Array:
 func _window_light(at: Vector2, offset := Vector2.ZERO) -> float:
 	var section := House.location(at)
 	var plan: Dictionary = House.PLANS[section]
+	if not plan.has("window"):
+		return 0.0
 	var local: Vector2 = at - plan.area.position + offset
 	var edge := minf(local.x, plan.area.size.x - local.x)
 	if section == House.BEDROOM:
@@ -651,9 +665,11 @@ func _draw_interaction_hints() -> void:
 
 
 func _door_hit(section: String, point: Vector2) -> bool:
+	if _doors[section].face_hit(point):
+		return true
 	# 縮小可見門板後，保留原來的滑鼠點擊範圍。
 	var gap: Rect2 = House.OPENINGS[section]
-	var target := gap.grow_individual(14,4,14,4) if section == House.CLASSROOM else gap.grow_individual(4,14,4,14)
+	var target := gap.grow_individual(17,4,17,4) if section == House.CLASSROOM else gap.grow_individual(4,17,4,17)
 	return target.has_point(point)
 
 
@@ -678,7 +694,3 @@ func _draw_thresholds() -> void:
 		var tread := Rect2(gate.position + Vector2(2 - i * 2, 14 + i * 12), Vector2(gate.size.x - 4 + 4 * i, 12))
 		_trim.draw_rect(tread, Color("#343434").darkened(i * .22))
 		_trim.draw_line(tread.position, Vector2(tread.end.x, tread.position.y), Color(Ui.ROOM_LIGHT, .63 - i * .16), 1.3)
-	for x: float in [gate.position.x, gate.end.x]:
-		_trim.draw_rect(Rect2(x - 5, gate.position.y - 6, 10, 36), Color("#141414"))
-		_trim.draw_rect(Rect2(x - 5, gate.position.y - 6, 10, 36), Color("#545454"), false, 1.25)
-		_trim.draw_rect(Rect2(x - 6, gate.position.y - 8, 12, 5), Color("#5f5f5f"))

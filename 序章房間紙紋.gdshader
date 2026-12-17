@@ -9,6 +9,7 @@ uniform vec4 covers[8];
 uniform vec2 hall_edges;
 uniform vec2 entry_center;
 uniform vec2 window_sill;
+uniform bool has_window = true;
 uniform vec2 room_origin;
 uniform bool corridor = false;
 uniform vec2 traveler_position;
@@ -77,7 +78,7 @@ void fragment() {
 	float panes = smoothstep(1.0, spread, abs(across)) * smoothstep(1.5, spread, abs(depth - 110.0));
 	float patch = smoothstep(40.0, 54.0, depth) * (1.0 - smoothstep(165.0, 192.0, depth));
 	float edge_distance = min(p.x, room_size.x - p.x);
-	float sun = beam * patch * mix(.19, 1.0, panes) * boards * smoothstep(.0, 31., edge_distance);
+	float sun = has_window ? beam * patch * mix(.19, 1.0, panes) * boards * smoothstep(.0, 31., edge_distance) : 0.0;
 	float pixel = max(.44, fwidth(p.x) * .65);
 	float dust = 0.0;
 	if (sun > .01) {
@@ -86,8 +87,8 @@ void fragment() {
 		sun *= 1.0 + .021 * sin(TIME * .34 + across * .018) + .009 * sin(TIME * .58 - depth * .029);
 	}
 	vec2 halo_offset = (p - window_sill + vec2(0., 53.)) / vec2(106.0, 74.0);
-	float halo = exp(-dot(halo_offset, halo_offset));
-	float spill = exp(-abs(across) * .013 - abs(depth) * .005) * boards;
+	float halo = has_window ? exp(-dot(halo_offset, halo_offset)) : 0.0;
+	float spill = has_window ? exp(-abs(across) * .013 - abs(depth) * .005) * boards : 0.0;
 	for (int i = 0; i < cover_count; i++) {
 		vec2 margin = min(p - covers[i].xy, covers[i].zw - p);
 		wood *= 1.0 - smoothstep(-1.0, 1.0, min(margin.x, margin.y));

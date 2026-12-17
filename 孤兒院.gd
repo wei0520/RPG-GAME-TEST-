@@ -23,7 +23,8 @@ const HALF_WIDTH := 9.0
 const HEEL := 7.0
 const TOE := 19.0
 const OUTER_EDGE := 7.0
-const DOOR_WIDTH := 52.0
+const DOOR_WIDTH := 48.0
+const DINING_LOCK := Rect2(REFECTORY.position.x - 5, 550 - DOOR_WIDTH * .5, 18, DOOR_WIDTH)
 const FOOT_CENTER := (HEEL + TOE) * .5
 const GATE := Rect2(808 - DOOR_WIDTH * .5, 656, DOOR_WIDTH, 64)
 const GATE_STEP := Vector2(GATE.position.x + DOOR_WIDTH * .5, 640)
@@ -49,7 +50,7 @@ const PLANS := {
 	},
 	DINING: {
 		"area": REFECTORY,
-		"window": Rect2(226, 23, 84, 69), "posts": [3, 183, 350, 451, 520],
+		"posts": [3, 183, 350, 451, 520],
 		"plant": Vector2(400, 133),
 		"fixtures": [["table", Rect2(104, 179, 330, 108)]],
 	},
@@ -64,8 +65,7 @@ const PLANS := {
 	},
 	HALL: {
 		"area": CROSS_HALL,
-		"window": Rect2(320, 23, 84, 69), "posts": [3, 34, 161, 209, 304, 408, 518, 621],
-		"plant": Vector2(193, 135),
+		"window": Rect2(320, 23, 84, 69), "posts": [3, 34, 161, 209, 304, 408, 621],
 		"fixtures": [["bench", Rect2(59, 116, 90, 24)]],
 	},
 	OFFICE: {

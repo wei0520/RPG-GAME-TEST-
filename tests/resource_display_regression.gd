@@ -282,11 +282,11 @@ func _test_weapon_affixes(game: Game) -> void:
 		var inventory := game._inventory
 		_expect(inventory._detail_stats.text.contains("%s　%s" % [test.label, test.bonus]),
 			"Starter %s shows its own attack bonus with attribute points and extra equipment attack" % player.weapon_name())
-		_expect(inventory._profile_values[&"physical"].text == test.physical
-			and inventory._profile_values[&"magic"].text == test.magic,
+		_expect(inventory._profile_values[&"physical"].text + inventory._bonuses[&"physical"].text == test.physical
+			and inventory._profile_values[&"magic"].text + inventory._bonuses[&"magic"].text == test.magic,
 			"The character column separates invested attack from direct and attribute-derived equipment bonuses")
-		_expect(inventory._profile_values[&"strength"].text == "14.16（+3）"
-			and inventory._profile_values[&"intelligence"].text == "14.16（+4）",
+		_expect(inventory._profile_values[&"strength"].text + inventory._bonuses[&"strength"].text == "14.16（+3）"
+			and inventory._profile_values[&"intelligence"].text + inventory._bonuses[&"intelligence"].text == "14.16（+4）",
 			"Strength and intelligence also separate their equipment bonuses")
 		_expect(inventory._detail_stats.text.contains("武器耐久　37 / 50"), "The equipped weapon displays its current durability")
 		player.health = 63.5
@@ -296,7 +296,7 @@ func _test_weapon_affixes(game: Game) -> void:
 			player.mana = 23.79
 		game._sync_field()
 		var mana_expected := "23.7 / 26" if player.weapon == Encounter.Weapon.STAFF else "20 / 20"
-		_expect(inventory._profile_values[&"health"].text == "63.5 / 100"
+		_expect(inventory._profile_values[&"health"].text + inventory._bonuses[&"health"].text == "63.5 / 100"
 			and inventory._profile_values[&"mana"].text == mana_expected
 			and inventory._profile_values[&"charge"].text == "55.5 / 100"
 			and inventory._profile_values[&"durability"].text == "37 / 50",
@@ -329,7 +329,7 @@ func _test_equipment_controls(game: Game) -> void:
 		"Double-clicking a vest equips it")
 	_expect(is_equal_approx(player.max_health, 106.0) and is_equal_approx(player.health, 84.8),
 		"Clothing changes maximum HP while keeping the current health percentage")
-	_expect(inventory._profile_values[&"health"].text == "84.8 / 106（+6）",
+	_expect(inventory._profile_values[&"health"].text + inventory._bonuses[&"health"].text == "84.8 / 106（+6）",
 		"The equipment contribution appears beside the actual maximum HP")
 	await _drag_item(inventory._cells[carried_ring], inventory._cells[Gear.Slot.RING_TWO])
 	_expect(loadout.item_at(Gear.Slot.RING_TWO) != null and player.equipment_strength_bonus == 2.0,
@@ -356,6 +356,7 @@ func _test_equipment_controls(game: Game) -> void:
 	_expect(not player.has_weapon() and player.durability == 0 and not player.draw_weapon()
 		and not player.has_attack(true) and loadout.item_at(freed_cell) != null,
 		"Removing the weapon leaves a functional unarmed state")
+	_expect(inventory._bonuses[&"magic"].text.is_empty(), "Removing the staff clears its magic bonus")
 	_double_click(inventory._cells[freed_cell])
 	_expect(player.weapon == Encounter.Weapon.STAFF and player.mana == 17.0, "Re-equipping a weapon restores its state")
 	for cell in range(Gear.BAG_START, Gear.CELL_COUNT):
@@ -418,7 +419,7 @@ func _test_inventory(game: Game) -> void:
 	var player := game.encounter
 	_expect(game.view.find_child("FieldObjective", true, false) == null, "The field has no top-right objective overlay")
 	game._toggle_inventory()
-	_expect(game._inventory.visible and not game._inventory._quest.text.contains("狼牙 ×1"),
+	_expect(game._inventory.visible and not player.quest_ready,
 		"Inventory shows equipped gear before any quest item is earned")
 	for key in [&"strength", &"vitality", &"agility", &"intelligence", &"spirit"]:
 		_expect(game._inventory._profile_values[key].text == "1", "Each starting attribute displays one: %s" % key)
@@ -435,7 +436,7 @@ func _test_inventory(game: Game) -> void:
 	player.step(Encounter.DISENGAGE_SECONDS)
 	game._sync_field()
 	game._toggle_inventory()
-	_expect(game._inventory._quest.text.contains("狼牙 ×1"), "A defeated wolf grants one quest tooth after disengagement")
+	_expect(player.quest_ready, "A defeated wolf grants one quest tooth after disengagement")
 	game._toggle_inventory()
 	player.player = Arena.CAMP
 	game._try_report()

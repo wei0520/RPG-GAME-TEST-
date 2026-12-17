@@ -40,6 +40,8 @@ class Item extends RefCounted:
 		durability = item_durability
 
 
+signal capacity_changed
+
 var _items: Array[Item] = []
 var gold := 0
 var silver := 0
@@ -63,12 +65,32 @@ func apply_gifts(gifts: Dictionary) -> void:
 		store(bread)
 
 
+func bag_capacity() -> int:
+	return _items.size() - BAG_START
+
+
+# 縮減時只搬移超出範圍的物品，空間不足就維持原狀。
+func resize_bag(capacity: int) -> bool:
+	if capacity < BAG_CAPACITY or capacity < bag_used():
+		return false
+	if capacity == bag_capacity():
+		return true
+	var end := BAG_START + capacity
+	for cell in range(end, _items.size()):
+		if _items[cell] != null:
+			_items[first_bag_space()] = _items[cell]
+			_items[cell] = null
+	_items.resize(end)
+	capacity_changed.emit()
+	return true
+
+
 func item_at(cell: int) -> Item:
-	return _items[cell] if cell >= 0 and cell < CELL_COUNT else null
+	return _items[cell] if cell >= 0 and cell < _items.size() else null
 
 
 func first_bag_space() -> int:
-	for cell in range(BAG_START, CELL_COUNT):
+	for cell in range(BAG_START, _items.size()):
 		if _items[cell] == null:
 			return cell
 	return -1
@@ -83,7 +105,7 @@ func store(item: Item) -> int:
 
 func bag_used() -> int:
 	var used := 0
-	for cell in range(BAG_START, CELL_COUNT):
+	for cell in range(BAG_START, _items.size()):
 		used += int(_items[cell] != null)
 	return used
 
@@ -98,7 +120,7 @@ func equip_target(item: Item) -> int:
 
 func can_move(source: int, target: int) -> bool:
 	var item := item_at(source)
-	return item != null and target >= 0 and target < CELL_COUNT and source != target \
+	return item != null and target >= 0 and target < _items.size() and source != target \
 		and _fits(item, target) and _fits(_items[target], source)
 
 

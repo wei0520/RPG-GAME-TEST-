@@ -477,6 +477,15 @@ func _build_inventory() -> void:
 	)
 	view.add_child(_inventory)
 	_inventory.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inventory.visibility_changed.connect(_sync_inventory_hud)
+
+
+func _sync_inventory_hud() -> void:
+	if screen != "forest" or not is_instance_valid(_inventory):
+		return
+	_player_profile.visible = not _inventory.visible
+	field_dock.visible = not _inventory.visible
+	_inventory_button.visible = not _inventory.visible and not encounter.defeated
 
 
 func _toggle_inventory() -> void:
@@ -627,7 +636,7 @@ func _sync_field() -> void:
 	if screen != "forest":
 		return
 	var game := encounter
-	_inventory_button.visible = not game.defeated
+	_inventory_button.visible = not game.defeated and not _inventory.visible
 	_inventory_button.disabled = game.in_battle or game.defeated
 	_inventory_button.tooltip_text = Copy.INVENTORY_LOCKED if game.in_battle else Copy.INVENTORY_HINT
 	if _inventory.visible:

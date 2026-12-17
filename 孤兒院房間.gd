@@ -45,7 +45,7 @@ func _ready() -> void:
 	var ink := ShaderMaterial.new()
 	ink.shader = FurnishingInk
 	material = ink
-	var window: Rect2 = plan.window
+	var window: Rect2 = plan.get("window", Rect2())
 	if place == House.BEDROOM:
 		for side: float in [1.0, -1.0]:
 			var cloth := Node2D.new()
@@ -82,6 +82,7 @@ func _ready() -> void:
 	finish.set_shader_parameter("hall_edges", Vector2(House.CROSS_HALL.position.y + WALL_BASE, House.BOUNDS.end.y))
 	finish.set_shader_parameter("entry_center", Vector2(House.GATE.get_center().x, House.BOUNDS.end.y + 10))
 	finish.set_shader_parameter("window_sill", Vector2(window.get_center().x, WALL_BASE))
+	finish.set_shader_parameter("has_window", plan.has("window"))
 	if place == House.BEDROOM:
 		finish.set_shader_parameter("bed_bounds", Vector4(BED.position.x, BED.position.y, BED.size.x, BED.size.y))
 		var a: Vector2 = House.OTHER_BEDS[0].position
@@ -107,8 +108,9 @@ func _draw() -> void:
 	for x: float in plan.posts:
 		draw_rect(Rect2(x - 3, 10, 19, WALL_BASE - 9), Color(Color.BLACK, .42))
 		draw_rect(Rect2(x, 10, 14, WALL_BASE - 9), Color("#151515"))
-		var lit_side := x + (13 if x < plan.window.get_center().x else 1)
-		_draw_pencil_line(Vector2(lit_side, 11), Vector2(lit_side, WALL_BASE), Color("#494949"), 1.1)
+		if plan.has("window"):
+			var lit_side := x + (13 if x < plan.window.get_center().x else 1)
+			_draw_pencil_line(Vector2(lit_side, 11), Vector2(lit_side, WALL_BASE), Color("#494949"), 1.1)
 		_draw_pencil_line(Vector2(x + 6, 20), Vector2(x + 5, 86), Color("#282828"), .8)
 	if place in [House.BEDROOM, House.DINING, House.CLASSROOM, House.OFFICE]:
 		var x := 0.0 if place in [House.BEDROOM, House.DINING] else room.x - 7
@@ -122,7 +124,8 @@ func _draw() -> void:
 		_front_edge(House.GATE.end.x - position.x, room.x, room.y)
 	else:
 		_front_edge(0, room.x, room.y)
-	_draw_window(plan.window)
+	if plan.has("window"):
+		_draw_window(plan.window)
 	match place:
 		House.BEDROOM:
 			_prop(PAINTINGS, Rect2(7, 101, 81, 25), Rect2(24, 43, 56, 23), .75)
@@ -135,7 +138,6 @@ func _draw() -> void:
 			_mat(Rect2(51, 167, 74, 344))
 		House.HALL:
 			_notice_board()
-			_plant(plan.plant)
 			_mat(Rect2(48, 218, 92, 62))
 		House.DINING:
 			_shelf(Rect2(32, 33, 138, 95), true)
@@ -212,9 +214,7 @@ func _prop(sheet: Texture2D, region: Rect2, dest: Rect2, tone := 1.0) -> void:
 
 func _plant(p: Vector2) -> void:
 	var region := Rect2(128, 33, 32, 47)
-	if place == House.HALL:
-		region = Rect2(0, 33, 32, 47)
-	elif place == House.DINING:
+	if place == House.DINING:
 		region = Rect2(64, 0, 32, 80)
 	var height := 46 if place != House.DINING else 66
 	draw_set_transform(p, 0, Vector2(1, .32))
@@ -332,16 +332,17 @@ func _draw_window(window: Rect2) -> void:
 
 
 func _draw_curtain(cloth: Node2D, side: float) -> void:
-	var tie := 47.0 + side * 1.5
+	var tie := 47.0 + side * 2.5
+	var knot := -4.0 + side * 1.3
 	var folds := PackedVector2Array([Vector2(-10, 0), Vector2(17, 0), Vector2(12, 17),
-		Vector2(6, 33), Vector2(-1, tie), Vector2(4, 64), Vector2(4, 77), Vector2(-2, 75),
-		Vector2(-7, 78), Vector2(-14, 75), Vector2(-10, 58), Vector2(-8, tie), Vector2(-12, 21)])
+		Vector2(6, 33), Vector2(knot + 3, tie), Vector2(4, 64), Vector2(4, 77), Vector2(-2, 75),
+		Vector2(-7, 78), Vector2(-14, 75), Vector2(-10, 58), Vector2(knot - 4, tie), Vector2(-12, 21)])
 	cloth.draw_colored_polygon(folds, Color("#414141"))
 	cloth.draw_polyline(folds.slice(1, 9), Color("#909090"), 1.0, true)
-	cloth.draw_polyline(PackedVector2Array([Vector2(8, 2), Vector2(2, 24), Vector2(-5, tie)]), Color("#626262"), 1.65, true)
-	cloth.draw_polyline(PackedVector2Array([Vector2(-4, 1), Vector2(-5, 22), Vector2(-6, tie)]), Color("#303030"), 2.2, true)
-	cloth.draw_polyline(PackedVector2Array([Vector2(-5, tie), Vector2(-3, 61), Vector2(-1, 74)]), Color("#666666"), 1.35, true)
-	cloth.draw_line(Vector2(-10, tie), Vector2(0, tie - 1), Color("#999999"), 2.1, true)
+	cloth.draw_polyline(PackedVector2Array([Vector2(8, 2), Vector2(2 + side * 2, 24 + side), Vector2(knot, tie)]), Color("#626262"), 1.65, true)
+	cloth.draw_polyline(PackedVector2Array([Vector2(-4, 1), Vector2(-5 + side, 22), Vector2(knot - 2, tie)]), Color("#303030"), 2.2 + side * .6, true)
+	cloth.draw_polyline(PackedVector2Array([Vector2(knot, tie), Vector2(-3 - side, 61), Vector2(-1 - side * 2, 74)]), Color("#666666"), 1.35, true)
+	cloth.draw_line(Vector2(knot - 5, tie), Vector2(knot + 4, tie - side), Color("#999999"), 2.1, true)
 
 
 func _draw_pencil_line(from: Vector2, to: Vector2, ink: Color, weight: float) -> void:
