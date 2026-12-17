@@ -66,6 +66,8 @@ var _warning_until := 0
 var _inventory: Inventory
 var _pickups: Pickups
 var _inventory_button: Button
+const QuestBook = preload("res://任務本.gd")
+var _journal: QuestBook
 var _player_profile: Panel
 var _weapon_emblem: Panel
 var _weapon_label: Label
@@ -89,6 +91,7 @@ func _draw() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _journal != null and _journal.visible: return
 	if screen == "prologue_end" and not encounter.defeated:
 		people.loadout.life.advance(encounter, delta)
 		if encounter.defeated: _starvation_end()
@@ -139,6 +142,14 @@ func _input(event: InputEvent) -> void:
 			_toggle_fullscreen()
 			get_viewport().set_input_as_handled()
 			return
+		if _journal != null:
+			if _journal.visible:
+				get_viewport().set_input_as_handled()
+				return
+			if not _inventory.visible and Controls.matches(event, &"journal"):
+				get_viewport().set_input_as_handled()
+				_journal.open(people.loadout.quests)
+				return
 		if screen in ["forest", "prologue_end"] and (Controls.matches(event, &"inventory") or (Controls.matches(event, &"cancel") and _inventory.visible)):
 			_toggle_inventory()
 			get_viewport().set_input_as_handled()
@@ -348,6 +359,29 @@ func _finish_prologue(character_name: String, weapon_id: int) -> void:
 			_inventory_button.grab_focus()
 	)
 	_inventory_button.grab_focus()
+	_attach_quests(ground, content)
+
+func _attach_quests(ground: Ground, content: Control = null) -> void:
+	var tracker := preload("res://任務追蹤.gd").new()
+	view.add_child(tracker)
+	tracker.setup(people.loadout.quests)
+	if screen == "forest": _pickups.tracker = tracker
+	tracker.set_exploring(true)
+	_inventory.visibility_changed.connect(func(): tracker.set_exploring(not _inventory.visible))
+	var journal := QuestBook.new()
+	_journal = journal
+	journal.name = "Journal"
+	view.add_child(journal)
+	journal.visibility_changed.connect(func():
+		ground.visible = not journal.visible
+		var exploring := not journal.visible and not _inventory.visible
+		tracker.set_exploring(exploring)
+		if content != null:
+			content.visible = exploring
+			if content.is_visible_in_tree(): _inventory_button.grab_focus()
+		elif is_instance_valid(_pickups):
+			_pickups.visible = not journal.visible
+	)
 
 
 func _enter_lesson(character_name: String, weapon_id: int) -> void:
@@ -455,6 +489,7 @@ func start_forest() -> void:
 	ground.setup(encounter, &"林地", field._world, _inventory, func(a: Vector2, b: Vector2):
 		return Arena.BOUNDS.has_point(b) and Arena.segment_clear(a, b))
 	view.move_child(_inventory, -1)
+	_attach_quests(ground)
 	encounter.field_notice.connect(_announce)
 	encounter.action_blocked.connect(_warn_action)
 	_action_warning = ""
@@ -1083,6 +1118,7 @@ func _replace_view(key: String, next: Control) -> void:
 	if is_instance_valid(death_overlay) and death_overlay.get_parent() == self:
 		death_overlay.queue_free()
 	death_overlay = null
+	_journal = null
 	_inventory = null
 	_inventory_button = null
 	if view != null:

@@ -20,6 +20,7 @@ const START_HEIGHT := 56.0
 
 var elapsed := 0.0
 var _wind := ShaderMaterial.new()
+var _meadow := ShaderMaterial.new()
 var _landscape: Control
 var _menu: Control
 var _wildlife_canvas: Control
@@ -36,12 +37,18 @@ var _wildlife := Wildlife.new()
 
 func _ready() -> void:
 	_wind.shader = Wind
+	_wind.set_shader_parameter("sky_art", Land)
 	_landscape = Control.new()
 	_landscape.size = DESIGN_SIZE
 	_landscape.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_landscape)
 	var landscape := _make_picture(_landscape, Land, Vector2.ZERO, DESIGN_SIZE)
 	landscape.material = _wind
+	_meadow.shader = preload("res://主畫面草穗.gdshader")
+	var stems := MeshInstance2D.new()
+	stems.mesh = preload("res://主畫面草穗.gd").build()
+	stems.material = _meadow
+	_landscape.add_child(stems)
 	_wildlife_canvas = Control.new()
 	_wildlife_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_landscape.add_child(_wildlife_canvas)
@@ -205,6 +212,7 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta * lerpf(1.0, 0.12, _settle)
 	_wind.set_shader_parameter("elapsed", elapsed)
+	_meadow.set_shader_parameter("elapsed", elapsed)
 	_wildlife.advance(elapsed)
 	_wildlife_canvas.queue_redraw()
 	_air.queue_redraw()

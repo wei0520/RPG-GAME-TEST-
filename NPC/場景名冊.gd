@@ -66,7 +66,8 @@ func obstacles() -> Array[Rect2]:
 func clicked(point: Vector2) -> Actor:
 	var hit: Actor
 	for actor: Actor in actors.values():
-		if actor.is_visible_in_tree() and actor.profile.hit_box.has_point(point - actor.at):
+		var local := point - actor.at
+		if actor.is_visible_in_tree() and (actor.profile.hit_box.has_point(local) or (actor.quest_marker and actor.MARKER_HIT.has_point(local))):
 			hit = actor
 	return hit
 

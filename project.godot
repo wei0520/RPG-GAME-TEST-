@@ -70,6 +70,10 @@ pickup={
 "events": [Object(InputEventKey,"physical_keycode":71)]
 }
 
+journal={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
 inventory={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":66)]

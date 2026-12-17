@@ -31,6 +31,10 @@ class Item extends RefCounted:
 	var durability: int
 	var item_id: StringName
 	var amount := 1
+	var can_sell := true
+	var can_drop := true
+	var can_equip := true
+	var can_use := true
 	# 道具效果接收使用者，回傳 true 才扣除一件。尚未開放的道具保留空值。
 	var use_effect: Callable
 	var nutrition := 0
@@ -51,12 +55,18 @@ class Item extends RefCounted:
 
 	func stacks_with(other: Item) -> bool:
 		return other != null and slot == Slot.BAG_ONLY and other.slot == slot \
-			and item_id != &"" and item_id == other.item_id
+			and item_id != &"" and item_id == other.item_id \
+			and can_sell == other.can_sell and can_drop == other.can_drop \
+			and can_use == other.can_use and can_equip == other.can_equip
 
 	func copy_stack(count: int) -> Item:
 		var part := Item.new(title, slot, stats.duplicate(), weapon_id, durability)
 		part.item_id = item_id
 		part.amount = count
+		part.can_sell = can_sell
+		part.can_drop = can_drop
+		part.can_equip = can_equip
+		part.can_use = can_use
 		part.use_effect = use_effect
 		part.nutrition = nutrition
 		part.eat_seconds = eat_seconds
@@ -73,6 +83,7 @@ var silver := 0
 var copper := 0
 var _starter_issued := false
 var life := preload("res://生存狀態.gd").new()
+var quests := preload("res://任務紀錄.gd").new()
 var drops: Array[Drop] = []
 var _next_drop := 1
 
@@ -101,6 +112,11 @@ func receive_gifts(items: Dictionary) -> bool:
 			return false
 		var item := Item.new(Icons.TITLES[id], Slot.BAG_ONLY)
 		item.item_id = id
+		if id == Icons.KNIVES:
+			item.can_sell = false
+			item.can_drop = false
+			item.can_equip = false
+			item.can_use = false
 		if id == Icons.BREAD:
 			item.nutrition = 5
 			item.eat_seconds = 2.0
@@ -223,7 +239,7 @@ func bag_used() -> int:
 
 
 func equip_target(item: Item) -> int:
-	if item.slot == Slot.BAG_ONLY:
+	if not item.can_equip or item.slot == Slot.BAG_ONLY:
 		return -1
 	if item.slot == Slot.RING_ONE and _items[Slot.RING_ONE] != null and _items[Slot.RING_TWO] == null:
 		return Slot.RING_TWO
@@ -266,7 +282,7 @@ class Drop extends RefCounted:
 
 func drop(cell: int, count: int, scene: StringName, origin: Vector2, at: Vector2) -> Drop:
 	var item := item_at(cell)
-	if scene == &"" or not at.is_finite() or item == null or cell < BAG_START or cell == life.meal_cell:
+	if item == null or not item.can_drop or scene == &"" or not at.is_finite() or cell < BAG_START or cell == life.meal_cell:
 		return null
 	if count <= 0 or count > item.amount: return null
 	var entry := Drop.new()
@@ -318,5 +334,7 @@ func equipped_stats() -> Dictionary[Stat, float]:
 
 
 func _fits(item: Item, cell: int) -> bool:
-	return item == null or cell >= BAG_START or item.slot == cell \
+	if item == null or cell >= BAG_START: return true
+	if not item.can_equip: return false
+	return item.slot == cell \
 		or (item.slot == Slot.RING_ONE and cell == Slot.RING_TWO)

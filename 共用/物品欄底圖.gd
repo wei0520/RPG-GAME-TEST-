@@ -40,7 +40,7 @@ func _draw() -> void:
 	_rule(85, 313, 157)
 	_rule(85, 313, 423)
 	for i in 5:
-		draw_line(Vector2(86, 286 + i * 26), Vector2(96, 286 + i * 26), RULE)
+		draw_line(Vector2(86, 318 + i * 23), Vector2(96, 318 + i * 23), RULE)
 	draw_set_transform(Vector2(539, 510), 0, Vector2(1, .15))
 	for i in 8:
 		draw_circle(Vector2.ZERO, 81 - i * 7, Color("00000028"))

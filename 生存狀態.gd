@@ -3,7 +3,10 @@ extends RefCounted
 # 由旅程持有，不依附背包視窗或單一地圖。
 const LIMIT := 130
 const EPS := 0.000001
-signal meal_finished(gain: int)
+const STARTS := [0, 1, 10, 30, 60, 85, 111]
+const STAGES := ["飢餓難耐", "極度飢餓", "飢餓", "微餓", "正常", "飽足", "過飽"]
+signal stage_changed(index: int, rising: bool)
+signal hunger_damage(loss: float)
 signal changed
 var started := true
 var now := 0.0
@@ -24,13 +27,20 @@ var meal_time := 0.0
 var buffs: Array[Dictionary] = []
 
 
+func stage_index() -> int:
+	return STARTS.bsearch(satiety, false) - 1
+
+
 func stage() -> String:
-	if satiety > 110: return "過飽"
-	if satiety >= 85: return "飽足"
-	if satiety >= 60: return "正常"
-	if satiety >= 30: return "微餓"
-	if satiety >= 10: return "飢餓"
-	return "極度飢餓" if satiety > 0 else "飢餓難耐"
+	return STAGES[stage_index()]
+
+
+func _change_satiety(delta: int) -> void:
+	var previous := stage_index()
+	satiety += delta
+	var current := stage_index()
+	if previous != current:
+		stage_changed.emit(current, current > previous)
 
 
 func move_rate() -> float:
@@ -53,7 +63,7 @@ func progress() -> float:
 
 func begin(actor, cell: int) -> bool:
 	var item = actor.loadout.item_at(cell)
-	if not started or actor.in_battle or actor.defeated or meal != null or item == null or item.eat_seconds <= 0:
+	if not started or actor.in_battle or actor.defeated or meal != null or item == null or not item.can_use or item.eat_seconds <= 0:
 		return false
 	if satiety + item.nutrition > LIMIT:
 		return false
@@ -92,12 +102,11 @@ func _finish(actor) -> void:
 	if not actor.loadout.remove_from_bag(cell, 1):
 		changed.emit()
 		return
-	satiety += food.nutrition
+	_change_satiety(food.nutrition)
 	actor.mana = minf(actor.max_mana, actor.mana + food.restore_mp)
 	for effect in food.food_buffs:
 		buffs.append({"stat": effect.stat, "value": effect.value, "until": now + effect.duration})
 	changed.emit()
-	meal_finished.emit(food.nutrition)
 
 
 # 切在每個事件的時點，切換戰鬥只改變消耗速度，不會重設進度。
@@ -108,6 +117,7 @@ func advance(actor, delta: float) -> void:
 		heal_time = 0.0
 	if not started:
 		now += delta
+		actor.loadout.quests.tick(now)
 		actor.loadout.expire_drops()
 		health_ratio = actor.health / maxf(actor.max_health, EPS)
 		return
@@ -133,12 +143,15 @@ func advance(actor, delta: float) -> void:
 			actor.health = minf(actor.max_health, actor.health + actor.max_health * .01)
 		if spent >= 30.0 - EPS:
 			spent = 0.0
-			satiety -= 1
+			_change_satiety(-1)
 			changed.emit()
 		if meal != null and meal_time >= meal.eat_seconds - EPS:
 			_finish(actor)
 		if satiety == 0 and starve_time >= 10.0 - EPS:
 			starve_time = 0.0
+			var before: float = actor.health
 			actor.starve()
+			hunger_damage.emit(before - actor.health)
 	health_ratio = actor.health / maxf(actor.max_health, EPS)
+	actor.loadout.quests.tick(now)
 	actor.loadout.expire_drops()

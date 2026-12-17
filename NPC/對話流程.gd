@@ -11,6 +11,8 @@ var index := 0
 var line: Dictionary
 var _lines: Array
 var _reward: int
+var _stop_after_line := false
+var quest_notice := ""
 var _recorded := false
 var _mood := "平常"
 
@@ -76,7 +78,15 @@ func answer(position: int) -> void:
 	if line.has("記憶"):
 		journal.remember(npc.id, line["記憶"], choice["識別"])
 	# 回應接在問題之後，結束時自然回到下一句，無須複製後半段劇本。
-	_set_line(choice["回應"])
+	if choice.get("結束", false):
+		_set_line({})
+		return
+	var response: Dictionary = choice["回應"]
+	if choice.has("檢查空間") and not journal.loadout.quests.has_space(choice["檢查空間"], journal.loadout):
+		response = choice["背包已滿"]
+		quest_notice = "背包空間不足，無法接取任務。"
+		_stop_after_line = true
+	_set_line(response)
 	_recorded = false
 
 
@@ -89,6 +99,14 @@ func advance() -> bool:
 	if line.is_empty():
 		return false
 	finish_line()
+	if _stop_after_line: return false
+	if line.has("接取"):
+		var id: String = line["接取"]
+		var quests = journal.loadout.quests
+		if not quests.accept(id, journal.loadout):
+			quest_notice = "背包空間不足，無法接取任務。"
+			return false
+		quest_notice = "接取%s　·　%s" % [quests.definitions[id].kind, id]
 	if line.has("贈禮"):
 		journal.grant_once(npc.id, event, index, line["贈禮"])
 	if index + 1 == _lines.size():

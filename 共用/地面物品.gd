@@ -18,14 +18,33 @@ var _footer: Label
 var _rows := VBoxContainer.new()
 var _amount := preload("res://共用/物品操作.gd").new()
 var _hint: Label
-var _state: Label
+var _thought: Label
+var _loss: Label
+var _thought_until := 0.0
+var _loss_until := 0.0
+const FALLING := [
+	["再撐下去……會倒的。", "餓得眼前發黑了……", "得馬上吃點東西……"],
+	["餓得手都在抖……", "腿都快沒力了……", "好餓……快走不動了。"],
+	["得找點吃的了。", "好餓……還有麵包嗎？", "胃都餓疼了……"],
+	["有點餓了……", "肚子叫了。", "想吃點東西……"],
+	["剛才那頓消化得差不多了。", "好像又吃得下了。", "肚子沒那麼滿了。"],
+	["總算沒那麼撐了。", "呼……舒服多了。", "終於能輕鬆走路了。"], []
+]
+const RISING := [
+	[], ["還是好餓……", "還得再吃點……", "總算有東西下肚了。"],
+	["好些了……還不太夠。", "還想再吃一點。", "胃沒那麼難受了。"],
+	["先墊墊肚子。", "稍微有力氣了。", "還有點餓……"],
+	["嗯，不餓了。", "這樣就夠了。", "肚子總算安靜了。"],
+	["吃飽了！", "嗯……剛剛好。", "這下有精神了。"],
+	["吃太多了……", "早知道少吃一口。", "好撐……"]
+]
 var _notice: Label
 var _until := 0.0
 var _requested := -1
 var _last_hp := 0.0
 var _fade := 0.0
 var _last_scene_count := 0
-var _last_satiety := -1
+
 
 
 func setup(actor: Battle, scene: StringName, world: Node, inventory: Control, reachable: Callable) -> void:
@@ -40,9 +59,17 @@ func setup(actor: Battle, scene: StringName, world: Node, inventory: Control, re
 	marks.draw.connect(_paint)
 	world.add_child(marks)
 	bag.ground = self
-	_state = _chip(226, 18)
-	_state.set_anchors_preset(PRESET_CENTER_TOP)
-	_state.position = Vector2((size.x - 226) * .5, 18)
+	_thought = _chip(0, 0)
+	_thought.z_index = 12
+	_thought.hide()
+	_thought.draw.connect(func():
+		var p := Vector2(_thought.size.x * .5, _thought.size.y)
+		_thought.draw_colored_polygon(PackedVector2Array([p + Vector2(-5,-1), p + Vector2(5,-1), p + Vector2(0,5)]), Color("151616ed"))
+	)
+	_loss = Ui.label(self, "", Vector2.ZERO, 90, 20, Color("ff9883"))
+	_loss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loss.z_index = 12
+	_loss.hide()
 	_hint = _chip(0, 0)
 	_hint.add_theme_font_size_override("font_size", 13)
 	_notice = _chip(320, 0)
@@ -62,7 +89,8 @@ func setup(actor: Battle, scene: StringName, world: Node, inventory: Control, re
 	_menu.hide()
 	add_child(_amount)
 	_amount.requested.connect(_take_amount)
-	model.loadout.life.meal_finished.connect(_ate)
+	model.loadout.life.stage_changed.connect(_on_stage)
+	model.loadout.life.hunger_damage.connect(_on_damage)
 	_update()
 
 
@@ -76,8 +104,38 @@ func _chip(width: int, y: int) -> Label:
 	return label
 
 
-func _ate(gain: int) -> void:
-	notify("飽食度 ＋%d" % gain)
+func _on_stage(index: int, rising: bool) -> void:
+	var lines: Array = RISING[index] if rising else FALLING[index]
+	if lines.is_empty(): return
+	_thought.text = "  %s  " % lines.pick_random()
+	_thought.reset_size()
+	_thought_until = model.loadout.life.now + 3.0
+
+
+func _on_damage(loss: float) -> void:
+	_loss.text = "−" + Battle.fmt_skill_value(loss)
+	_loss_until = model.loadout.life.now + 1.2
+
+
+func _follow_feedback(now: float) -> void:
+	_thought.visible = now < _thought_until and not model.defeated
+	_loss.visible = now < _loss_until
+	if not _thought.visible and not _loss.visible: return
+	var inverse := get_global_transform_with_canvas().affine_inverse()
+	var world := inverse * marks.get_global_transform_with_canvas()
+	var head := world * (model.player - Vector2(0, 33))
+	if bag.visible:
+		head = inverse * bag.figure_head()
+	elif area == &"序章終點":
+		head = Vector2(size.x * .5, 100)
+	if _thought.visible:
+		var remaining := _thought_until - now
+		_thought.modulate.a = minf(smoothstep(0, .2, 3.0 - remaining), smoothstep(0, .4, remaining))
+		_thought.position = (head - Vector2(_thought.size.x * .5, _thought.size.y + 8)).clamp(Vector2(6,6), size - _thought.size - Vector2(6,6))
+	if _loss.visible:
+		var remaining := _loss_until - now
+		_loss.modulate.a = smoothstep(0, .45, remaining)
+		_loss.position = (head - Vector2(45, 26 + 23 * (1.2 - remaining))).clamp(Vector2(6,6), size - _loss.size - Vector2(6,6))
 
 
 func notify(message: String) -> void:
@@ -141,11 +199,7 @@ func _update() -> void:
 	var life := model.loadout.life
 	if model.defeated or bag.visible or not visible:
 		close()
-	_state.visible = life.started and not bag.visible and not model.defeated
-	if _last_satiety != life.satiety:
-		_last_satiety = life.satiety
-		_state.text = "飽食度  %d / 130　%s" % [life.satiety, life.stage()]
-		_state.add_theme_color_override("font_color", Color("#ffad91") if life.satiety < 30 else Ui.BAG_ACCENT)
+	_follow_feedback(life.now)
 	_notice.visible = life.now < _until and not bag.visible
 	nearby.clear()
 	var key := ""

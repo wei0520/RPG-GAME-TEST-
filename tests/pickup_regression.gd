@@ -35,7 +35,7 @@ func _run() -> void:
 	room.set_active(true)
 	var panel := room._pickups
 	_check(panel.mouse_filter == Control.MOUSE_FILTER_IGNORE, "通知不可攔截操作")
-	_check(room._near_npc() == director, "院長室可以觸發送行")
+	_check(room._near_npc() == director and not director.quest_marker, "首次送行前無任務驚嘆號")
 	room._speak(director, director.talk_event(room.people))
 	var chat := room._dialogue
 	for i in 4:
@@ -67,6 +67,23 @@ func _run() -> void:
 	panel._process(.3)
 	_check(panel.rows.size() == 2 and panel.rows[0].amount == 50 and panel.rows[1].amount == 3, "兩項依序出現")
 	for i in 3:
+		chat._finish_line()
+		chat._advance()
+	_check(room._active and not chat.visible and chat._flow.event == "送行", "送行結束恢復自由操作")
+	_check(director.quest_marker and room._near_npc() == director and game.people.loadout.quests.entries.is_empty(), "只提示可接，未自動接取")
+	var interact := InputEventKey.new()
+	interact.keycode = KEY_E
+	interact.pressed = true
+	room._unhandled_key_input(interact)
+	_check(chat.visible and chat._flow.event == "換刀" and not director.quest_marker, "再次主動交談才詢問委託")
+	chat._finish_line()
+	chat._advance()
+	chat._choose(0)
+	for i in 2:
+		chat._finish_line()
+		chat._advance()
+	chat._choose(0)
+	for i in 4:
 		chat._finish_line()
 		chat._advance()
 	_check(room._near_npc() == null and room._active, "送行只出現一次")

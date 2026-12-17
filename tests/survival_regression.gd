@@ -19,6 +19,22 @@ func check(ok: bool, error: String) -> void:
 
 
 func _food() -> void:
+	var probe := Battle.new()
+	var status := probe.loadout.life
+	var events := []
+	var losses := []
+	status.stage_changed.connect(func(index, rising): events.append([index, rising]))
+	status.hunger_damage.connect(func(loss): losses.append(loss))
+	status.satiety = 60
+	status.advance(probe, 60)
+	check(events == [[3, false]], "下降跨級只提示一次")
+	probe.loadout.receive_gifts({"bread": 1})
+	status.begin(probe, FIRST)
+	status.advance(probe, 2)
+	check(events.back() == [4, true], "進食跨級使用上升台詞")
+	status.satiety = 1
+	status.advance(probe, 48)
+	check(events.size() == 3 and events.back() == [0, false] and losses == [3.0, 3.0], "歸零一次台詞，逐次顯示傷害")
 	var hero := Battle.new()
 	var gear := hero.loadout
 	var life := gear.life

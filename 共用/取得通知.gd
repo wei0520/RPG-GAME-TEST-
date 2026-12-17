@@ -18,6 +18,7 @@ class Entry:
 	var y := 0.0
 	var pulse := 0.0
 
+var tracker: Control
 var rows: Array[Entry] = []
 var waiting: Array[Entry] = []
 var _delay := 0.0
@@ -92,15 +93,22 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+func _start_y() -> float:
+	var top := minf(size.y * .26, size.y * .55 - PITCH * LIMIT)
+	if is_instance_valid(tracker) and tracker.visible:
+		top = maxf(top, tracker.get_rect().end.y + 14)
+	return maxf(12,top)
+
+
 func _draw() -> void:
 	var font := get_theme_font("font", "JourneyHeading")
 	var figures := get_theme_font("font", "FieldNumber")
 	var width := minf(222, size.x - 24)
+	var y := _start_y()
 	for entry in rows:
 		var arrival := 1.0 - pow(1.0 - minf(1, entry.age / SLIDE), 3)
 		var alpha := arrival * (1 - smoothstep(SLIDE + HOLD, SLIDE + HOLD + FADE, entry.age))
-		var y := minf(size.y * .26, size.y * .55 - PITCH * LIMIT)
-		var at := Vector2(size.x - width - 22 + (1 - arrival) * 68, maxf(12, y) + entry.y).round()
+		var at := Vector2(size.x - width - 22 + (1 - arrival) * 68, y + entry.y).round()
 		var ink := Color(1, 1, 1, alpha)
 		draw_rect(Rect2(at + Vector2(0, 2), Vector2(width, 44)), Color("00000066") * ink)
 		draw_rect(Rect2(at, Vector2(width, 44)), Color("151411ee") * ink)

@@ -326,6 +326,9 @@ func _next_line() -> void:
 func _choose(index: int) -> void:
 	_choices.hide()
 	_flow.answer(index)
+	if _flow.line.is_empty():
+		_close()
+		return
 	_show_line()
 
 

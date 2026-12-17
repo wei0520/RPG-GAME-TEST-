@@ -77,6 +77,13 @@ var _waypoints := PackedVector2Array()
 var _arrival := Arrival.FLOOR
 const Bag = preload("res://物品欄.gd")
 const Battle = preload("res://戰鬥與讀條.gd")
+const Quest = preload("res://任務紀錄.gd")
+const Icons = preload("res://共用/物品圖示.gd")
+const KNIFE_POS := House.REFECTORY.position + Vector2(393, 235)
+var _tracker := preload("res://任務追蹤.gd").new()
+var _journal := preload("res://任務本.gd").new()
+var _notice := Label.new()
+var _fade: Tween
 var _bag := Bag.new()
 var _bag_hint := preload("res://共用/背包提示.gd").new()
 var _bag_model: Battle
@@ -142,7 +149,7 @@ func _ready() -> void:
 	if not people.gifts.is_empty():
 		_bag_hint.unlock()
 	_dialogue.name = "Dialogue"
-	_dialogue.closed.connect(_resume_exploration)
+	_dialogue.closed.connect(_after_talk)
 	_dialogue.expression_changed.connect(_on_expression)
 	add_child(_dialogue)
 	_dialogue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -153,6 +160,10 @@ func _ready() -> void:
 	_grooming.name = "MirrorEditor"
 	add_child(_grooming)
 	_grooming.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_tracker)
+	_tracker.setup(people.loadout.quests)
+	people.loadout.quests.changed.connect(_refresh_offers)
+	_pickups.tracker = _tracker
 	add_child(_pickups)
 	_bag_model = Battle.new(Battle.Weapon.UNARMED, null, people.loadout)
 	_bag_model.player = _player
@@ -164,6 +175,29 @@ func _ready() -> void:
 	add_child(_bag)
 	_bag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bag.close_requested.connect(_close_bag)
+	add_child(_notice)
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_notice.offset_left = -240
+	_notice.offset_right = 240
+	_notice.offset_top = 60
+	_notice.offset_bottom = 104
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_notice.add_theme_font_size_override("font_size",18)
+	_notice.add_theme_color_override("font_color",Color("#ead9bb"))
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color(0.06,0.06,0.07,.91)
+	paper.border_color = Color("#786548")
+	paper.border_width_bottom = 1
+	_notice.add_theme_stylebox_override("normal",paper)
+	_notice.hide()
+	add_child(_journal)
+	_journal.closed.connect(_resume_exploration)
+	_journal.visibility_changed.connect(func():
+		_pickups.visible = not _journal.visible
+		if _journal.visible: _notice.hide()
+	)
 	people.received.connect(_pickups.push)
 	_grooming.closed.connect(_on_mirror_closed)
 	resized.connect(_fit_room)
@@ -178,15 +212,22 @@ func _leave_house() -> void:
 	exit_requested.emit()
 
 
+func _refresh_offers(_id := "", _state := "") -> void:
+	for actor: Actor in _roster.actors.values():
+		actor.update_marker(_active, people)
+	_actor.queue_redraw()
+
+
 func set_active(enabled: bool) -> void:
 	_active = enabled
+	_refresh_offers()
+	_tracker.set_exploring(enabled)
 	_bag_hint.set_exploring(enabled)
 	mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	_ground.visible = enabled
 	if not enabled: _ground.close()
 	set_process(enabled)
 	set_process_unhandled_key_input(enabled)
-	_actor.queue_redraw()
 
 
 func sit_up(seconds: float) -> void:
@@ -229,6 +270,35 @@ func greet_after_waking(player_name: String) -> void:
 	if actor == null or not _speak(actor, actor.opening):
 		_resume_exploration()
 
+
+func _after_talk() -> void:
+	var flow = _dialogue._flow
+	_resume_exploration()
+	if flow.quest_notice != "": _notify(flow.quest_notice)
+
+func _notify(message: String) -> void:
+	if _fade: _fade.kill()
+	_notice.text = message
+	_notice.show()
+	_notice.modulate.a = 0
+	_fade = create_tween()
+	_fade.tween_property(_notice,"modulate:a",1.0,.18)
+	_fade.tween_interval(3.2)
+	_fade.tween_property(_notice,"modulate:a",0.0,.5)
+	_fade.tween_callback(_notice.hide)
+
+func _near_knives() -> bool:
+	return people.loadout.quests.at_step(Quest.KNIVES,0) and House.location(_player) == House.DINING and _player.distance_to(KNIFE_POS) <= 89
+
+func _take_knives() -> void:
+	if not _near_knives(): return
+	_waypoints.clear()
+	if not people.loadout.receive_gifts({Icons.KNIVES: 1}):
+		_notify("背包已滿，先騰出一格再拿刀具。")
+		return
+	people.loadout.quests.advance(Quest.KNIVES,0)
+	_pickups.push(Icons.KNIVES,1)
+	_actor.queue_redraw()
 
 func _resume_exploration() -> void:
 	if _shot != Vector3.ZERO or (_camera_tween and _camera_tween.is_valid()):
@@ -372,7 +442,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _active or (not _seated and _dismount < 1.0):
 		return
-	if Controls.matches(event, &"inventory"):
+	if Controls.matches(event, &"journal"):
+		get_viewport().set_input_as_handled()
+		_waypoints.clear()
+		_arrival = Arrival.FLOOR
+		set_active(false)
+		_journal.open(people.loadout.quests)
+	elif Controls.matches(event, &"interact") and _near_knives():
+		get_viewport().set_input_as_handled()
+		_take_knives()
+	elif Controls.matches(event, &"inventory"):
 		get_viewport().set_input_as_handled()
 		_open_bag()
 	elif Controls.matches(event, &"interact") and _near_mirror():
@@ -388,6 +467,8 @@ func _open_bag() -> void:
 	set_active(false)
 	_bag_model.player = _player
 	_bag.show_items(_bag_model, _hero)
+	# 讓跨級台詞與飢餓傷害跟著背包人偶，拾取輸入仍由背包鎖定。
+	_ground.show()
 	set_process(true)
 
 
@@ -402,6 +483,10 @@ func _gui_input(event: InputEvent) -> void:
 	if _cabin.scale.x <= 0.0 or (not _seated and _dismount < 1.0):
 		return
 	var point: Vector2 = _cabin.transform.affine_inverse() * event.position
+	if point.distance_to(KNIFE_POS) <= 22 and _near_knives():
+		accept_event()
+		_take_knives()
+		return
 	if _seated and not House.HOME.has_point(point) and not _door_hit(House.BEDROOM, point):
 		return
 	for door in _closed_doors:
@@ -676,6 +761,11 @@ func _window_light(at: Vector2, offset := Vector2.ZERO) -> float:
 
 
 func _draw_traveler() -> void:
+	if people.loadout.quests.at_step(Quest.KNIVES,0):
+		_actor.draw_texture_rect(Icons.icon(Icons.KNIVES), Rect2(KNIFE_POS - Vector2(16,16),Vector2(32,32)),false)
+		if _active and _near_knives():
+			_actor.draw_rect(Rect2(KNIFE_POS-Vector2(76,48),Vector2(152,24)),Color(0,0,0,.85))
+			_actor.draw_string(get_theme_default_font(), KNIFE_POS-Vector2(76,30),"[ E ]  取走舊刀具",HORIZONTAL_ALIGNMENT_CENTER,152,15,Color.WHITE)
 	if _active and _shot.z <= 0.001 and (_seated or _dismount >= 1.0):
 		_draw_interaction_hints()
 	var at := _player
@@ -718,7 +808,7 @@ func _draw_interaction_hints() -> void:
 	if target != null:
 		var line := Controls.hint(Copy.Room.TALK) % target.profile.display_name
 		var width := maxf(110, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14)
-		var caption := target.at - Vector2(width * .5, 31)
+		var caption := target.at - Vector2(width * .5, 57 if target.quest_marker else 31)
 		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(width, 21)), Color(0, 0, 0, .66))
 		_actor.draw_string(font, caption, line, HORIZONTAL_ALIGNMENT_CENTER, width, 15, Color("#dedede"))
 	var prompt := ""

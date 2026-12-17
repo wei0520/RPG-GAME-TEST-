@@ -49,7 +49,19 @@ var _actions := preload("res://共用/物品操作.gd").new()
 var _message: Label
 var _message_left := 0.0
 var ground: Control
-var _satiety: Label
+const Life = preload("res://生存狀態.gd")
+const EFFECTS := [
+	"每 10 秒失去 3% 最大生命，並承受極度飢餓效果",
+	"移動耗條增加 20%，傷害降低 10%",
+	"移動耗條增加 10%", "尚無額外影響", "無額外影響",
+	"非戰鬥時，每 10 秒恢復 1% 最大生命", "移動耗條增加 15%"
+]
+var _satiety := Control.new()
+var _level: Label
+var _legend := Panel.new()
+var _ranges: Array[Label] = []
+var _effect: Label
+var _last_food := -1
 var _in_combat := false
 var _flash := 0.0
 var _previous_hp := 0.0
@@ -82,11 +94,11 @@ func _ready() -> void:
 	_character_name.theme_type_variation = &"JourneyHeading"
 	_character_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_character_name.mouse_filter = Control.MOUSE_FILTER_PASS
-	_add_profile_row(frame, &"strength", Words.STRENGTH, 273)
-	_add_profile_row(frame, &"vitality", Copy.VITALITY, 299)
-	_add_profile_row(frame, &"agility", Copy.AGILITY, 325)
-	_add_profile_row(frame, &"intelligence", Words.INTELLIGENCE, 351)
-	_add_profile_row(frame, &"spirit", Copy.SPIRIT, 377)
+	_add_profile_row(frame, &"strength", Words.STRENGTH, 306)
+	_add_profile_row(frame, &"vitality", Copy.VITALITY, 329)
+	_add_profile_row(frame, &"agility", Copy.AGILITY, 352)
+	_add_profile_row(frame, &"intelligence", Words.INTELLIGENCE, 375)
+	_add_profile_row(frame, &"spirit", Copy.SPIRIT, 398)
 	for key in [&"vitality", &"spirit"]:
 		_profile_values[key].text = Encounter.fmt_skill_value(Encounter.STARTING_ATTRIBUTE)
 	_add_profile_row(frame, &"health", Words.HEALTH, 165)
@@ -176,8 +188,7 @@ func _ready() -> void:
 	_message = _label(frame, "", Vector2(838, 120), 242, 15, Ui.BAG_ACCENT)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.hide()
-	_satiety = _label(frame, "", Vector2(431, 163), 216, 16, Ui.BAG_ACCENT)
-	_satiety.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_satiety(frame)
 	add_child(_actions)
 	_actions.requested.connect(_perform_action)
 	_actions.dismissed.connect(func(cell: int):
@@ -284,13 +295,11 @@ func show_items(model: Encounter, character_name := Words.HERO) -> void:
 	if _gear != null:
 		_gear.capacity_changed.disconnect(_sync_capacity)
 		_gear.life.changed.disconnect(_food_changed)
-		_gear.life.meal_finished.disconnect(_food_done)
 	_model = model
 	_gear = model.loadout
 	_previous_hp = model.health
 	_in_combat = model.in_battle
 	_gear.life.changed.connect(_food_changed)
-	_gear.life.meal_finished.connect(_food_done)
 	_gear.capacity_changed.connect(_sync_capacity)
 	_scroll.scroll_vertical = 0
 	_character_name.text = character_name
@@ -301,8 +310,67 @@ func show_items(model: Encounter, character_name := Words.HERO) -> void:
 	_cells[_selected].grab_focus()
 
 
-func _food_done(gain: int) -> void:
-	if visible: _notice("飽食度 ＋%d" % gain)
+func figure_head() -> Vector2:
+	return _figure.get_global_transform_with_canvas() * Vector2(100, 8)
+
+
+func _build_satiety(frame: Control) -> void:
+	_satiety.position = Vector2(86, 267)
+	_satiety.size = Vector2(226, 37)
+	frame.add_child(_satiety)
+	_label(_satiety, "飽食度", Vector2.ZERO, 68, 16, Ui.BAG_MUTED)
+	_level = _label(_satiety, "", Vector2(65, 0), 161, 15)
+	_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_satiety.draw.connect(_draw_segments)
+	_legend.position = Vector2(322, 204)
+	_legend.size = Vector2(310, 284)
+	_legend.mouse_filter = MOUSE_FILTER_IGNORE
+	_legend.z_index = 6
+	_legend.add_theme_stylebox_override("panel", Ui.box(Color("111312fc"), Color("787266")))
+	frame.add_child(_legend)
+	_label(_legend, "飽食度", Vector2(19, 11), 250, 18, Ui.BAG_ACCENT)
+	for i in Life.STAGES.size():
+		var end: int = Life.LIMIT if i == 6 else Life.STARTS[i + 1] - 1
+		var span := "0" if i == 0 else "%d ～ %d" % [Life.STARTS[i], end]
+		var top := 44 + (6 - i) * 25
+		_ranges.append(_label(_legend, "", Vector2(19, top), 145, 15))
+		var numbers := _label(_legend, span, Vector2(164, top), 125, 15)
+		numbers.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_ranges.append(numbers)
+	_effect = _label(_legend, "", Vector2(19, 229), 272, 14, Ui.BAG_ACCENT)
+	_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_legend.hide()
+	_satiety.mouse_entered.connect(_legend.show)
+	_satiety.mouse_exited.connect(_legend.hide)
+	visibility_changed.connect(_legend.hide)
+
+
+func _draw_segments() -> void:
+	if _gear == null: return
+	var current := _gear.life.stage_index()
+	for i in Life.STAGES.size():
+		var ink := Color("484845")
+		if i == current:
+			ink = Color("ce8874") if i < 3 or i == 6 else Ui.BAG_ACCENT
+		_satiety.draw_rect(Rect2(i * 33, 26, 28, 6), ink)
+		if i == current:
+			_satiety.draw_rect(Rect2(i * 33 + 12, 24, 4, 10), Ui.BAG_TEXT)
+
+
+func _refresh_satiety() -> void:
+	var life := _gear.life
+	_satiety.visible = life.started
+	if not life.started or life.satiety == _last_food: return
+	_last_food = life.satiety
+	var current := life.stage_index()
+	_level.text = "%d / %d　%s" % [life.satiety, Life.LIMIT, life.stage()]
+	_effect.text = EFFECTS[current]
+	for i in Life.STAGES.size():
+		var tint := Ui.BAG_ACCENT if i == current else Ui.BAG_MUTED
+		_ranges[2 * i].text = ("◆ " if i == current else "　 ") + Life.STAGES[i]
+		for j in 2:
+			_ranges[2 * i + j].add_theme_color_override("font_color", tint)
+	_satiety.queue_redraw()
 
 
 func _food_changed() -> void:
@@ -393,8 +461,7 @@ func _refresh_profile() -> void:
 
 
 func refresh_resources() -> void:
-	_satiety.visible = _gear.life.started
-	_satiety.text = "飽食度  %d / 130　·　%s" % [_gear.life.satiety, _gear.life.stage()]
+	_refresh_satiety()
 	var health := "%s / %s" % [Encounter.fmt(_model.health), Encounter.fmt(_model.max_health)]
 	_set_stat(&"health", health, _equipment_health_bonus)
 	_profile_values[&"mana"].text = "%s / %s" % [Encounter.fmt_available_points(_model.mana), Encounter.fmt(_model.max_mana)]
@@ -542,6 +609,9 @@ func _perform_action(action: StringName, cell: int, item: Gear.Item, amount: int
 			_cells[target].grab_focus()
 			_scroll.ensure_control_visible(_cells[target])
 		&"discard":
+			if not item.can_drop:
+				_notice("這件物品不能丟棄。")
+				return
 			if not is_instance_valid(ground) or not ground.discard(cell, amount):
 				_notice("此處沒有空間可放下物品")
 				return
@@ -609,12 +679,15 @@ func _move_item(source: int, target: int) -> void:
 
 func _item_kind(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
+		if item.item_id == Gear.Icons.KNIVES: return "委託物品"
 		return Copy.FOOD if item.item_id == Gear.Icons.BREAD else Copy.ITEM
 	return Copy.RING if item.slot == Gear.Slot.RING_ONE else Gear.SLOT_NAMES[item.slot]
 
 
 func _item_stats(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
+		if item.item_id == Gear.Icons.CLEAN_KNIVES: return "刀刃平整，木柄上鉚著兩顆銅釘。"
+		if item.item_id == Gear.Icons.KNIVES: return "刀刃上缺了幾個口。\n替院長帶去鐵匠鋪更換。"
 		var count := "數量　%d" % item.amount
 		if item.item_id == Gear.Icons.BREAD:
 			return "品質　普通\n飽食度恢復　＋%d\n食用時間　%s 秒\n%s" % [

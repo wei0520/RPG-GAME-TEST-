@@ -158,7 +158,7 @@ func use_item(cell: int) -> bool:
 	if cell >= Gear.BAG_START and item != null and item.eat_seconds > 0:
 		return loadout.life.begin(self, cell)
 	if defeated or in_battle or cell < Gear.BAG_START or item == null \
-			or item.slot != Gear.Slot.BAG_ONLY or not item.use_effect.is_valid():
+			or not item.can_use or item.slot != Gear.Slot.BAG_ONLY or not item.use_effect.is_valid():
 		return false
 	if not item.use_effect.call(self):
 		return false
