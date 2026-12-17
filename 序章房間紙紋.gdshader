@@ -4,6 +4,7 @@ render_mode unshaded;
 uniform sampler2D paper_texture : filter_linear, repeat_disable;
 uniform sampler2D wood_texture : filter_linear_mipmap, repeat_enable;
 uniform vec2 room_size;
+uniform vec2 ember_origin = vec2(-1.);
 uniform int cover_count = 0;
 uniform vec4 covers[8];
 uniform vec2 hall_edges;
@@ -125,6 +126,16 @@ void fragment() {
 		shadow = mix(shadow, 1.0, dim);
 		lift *= 1.0 - dim;
 	}
+	// 廚房爐口的暖光只落在爐台及前方的一小塊地板。
+	vec3 tint = COLOR.rgb;
+	if (ember_origin.x > 0.) {
+		vec2 d = (p - ember_origin) / vec2(27., 13.);
+		float ember = exp(-dot(d,d));
+		vec2 spread = (p - ember_origin - vec2(2., 30.)) / vec2(57., 41.);
+		float warmth = (.14 * ember + .032 * exp(-dot(spread,spread))) * (1. - falloff);
+		tint = mix(tint, vec3(1.,.56,.26), warmth / max(.0001, lift + warmth));
+		lift += warmth;
+	}
 	float alpha = shadow + lift * (1.0 - shadow);
-	COLOR = vec4(COLOR.rgb * (lift * (1.0 - shadow) / max(alpha, .0001)), alpha * COLOR.a);
+	COLOR = vec4(tint * (lift * (1.0 - shadow) / max(alpha, .0001)), alpha * COLOR.a);
 }

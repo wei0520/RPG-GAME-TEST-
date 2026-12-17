@@ -83,7 +83,7 @@ func _run() -> void:
 		chat._finish_line()
 		chat._advance()
 	chat._choose(0)
-	for i in 4:
+	for i in 5:
 		chat._finish_line()
 		chat._advance()
 	_check(room._near_npc() == null and room._active, "送行只出現一次")
@@ -159,7 +159,7 @@ func _run() -> void:
 	mouse.global_position = mouse.position
 	root.push_input(mouse, true)
 	_check(bag._card.visible and bag._detail_kind.text == "食物" and bag._flavor.visible and bag._flavor.text.contains("麥香")
-		and bag._detail_stats.text.ends_with("數量　3") and not bag._detail_stats.text.contains("院長"), "麵包顯示通用食物說明與數量")
+		and bag._detail_stats.text.ends_with("數量\t3") and not bag._detail_stats.text.contains("院長"), "麵包顯示通用食物說明與數量")
 	var wheel := InputEventMouseButton.new()
 	wheel.position = mouse.position
 	wheel.global_position = mouse.position

@@ -79,7 +79,8 @@ const Bag = preload("res://物品欄.gd")
 const Battle = preload("res://戰鬥與讀條.gd")
 const Quest = preload("res://任務紀錄.gd")
 const Icons = preload("res://共用/物品圖示.gd")
-const KNIFE_POS := House.REFECTORY.position + Vector2(393, 235)
+const KNIFE_REACH := 62.0
+const KNIFE_POS := House.PANTRY.position + House.BOARD_CENTER
 var _tracker := preload("res://任務追蹤.gd").new()
 var _journal := preload("res://任務本.gd").new()
 var _notice := Label.new()
@@ -108,20 +109,24 @@ func _ready() -> void:
 		facade.name = "臥室門" + str(_closed_doors.size() + 1)
 		_trim.add_child(facade)
 		_closed_doors.append(facade)
-	# 西牆保持封閉，門面只提供試鎖回饋。
-	var west := SideDoor.new(House.DINING_LOCK, false, true)
-	west.name = "餐廳西門"
-	_trim.add_child(west)
-	_closed_doors.append(west)
+	# 東側外牆不開通道，保留門閂回饋。
+	var east := SideDoor.new(House.OFFICE_LOCK, false, true)
+	east.name = "院長室東門"
+	_trim.add_child(east)
+	_closed_doors.append(east)
+	# 餐廳西門在接下主線後解鎖。
 	for section: String in House.OPENINGS:
 		var door: Door
 		if section != House.CLASSROOM:
-			door = SideDoor.new(House.OPENINGS[section], section == House.OFFICE)
+			door = SideDoor.new(House.OPENINGS[section], section == House.OFFICE, section == House.KITCHEN)
 		else:
 			door = Door.new(House.OPENINGS[section], false)
 		door.name = section + "門"
 		_doors[section] = door
 		_cabin.add_child(door)
+		if section == House.KITCHEN:
+			_closed_doors.append(door)
+			_rooms[section].hide()
 	var gate := Door.new(House.GATE, false, true)
 	gate.name = "大門"
 	_doors[gate.name] = gate
@@ -213,6 +218,14 @@ func _leave_house() -> void:
 
 
 func _refresh_offers(_id := "", _state := "") -> void:
+	var west := _doors[House.KITCHEN]
+	var entry: Dictionary = people.loadout.quests.entries.get(Quest.KNIVES,{})
+	if west.locked and entry.get("state","") in ["進行中","已完成"]:
+		west.locked = false
+		west.open_requested = true
+		_closed_doors.erase(west)
+		_rooms[House.KITCHEN].show()
+		west.queue_redraw()
 	for actor: Actor in _roster.actors.values():
 		actor.update_marker(_active, people)
 	_actor.queue_redraw()
@@ -288,7 +301,7 @@ func _notify(message: String) -> void:
 	_fade.tween_callback(_notice.hide)
 
 func _near_knives() -> bool:
-	return people.loadout.quests.at_step(Quest.KNIVES,0) and House.location(_player) == House.DINING and _player.distance_to(KNIFE_POS) <= 89
+	return people.loadout.quests.at_step(Quest.KNIVES,0) and House.location(_player) == House.KITCHEN and _player.distance_to(KNIFE_POS) <= KNIFE_REACH
 
 func _take_knives() -> void:
 	if not _near_knives(): return
@@ -325,6 +338,7 @@ func _step_off_bed(progress: float) -> void:
 	_dismount = progress
 	# 雙腳越過床沿，落地後再交由實際走位驅動。
 	_gait.facing = Vector2.RIGHT.rotated(.32 * sin(PI * progress))
+	_gait.motion = _gait.facing
 	_gait.weight = sin(PI * progress)
 	_gait.phase = PI * (progress + .1)
 	if progress >= 1.0:
@@ -396,7 +410,7 @@ func _place_camera(shot: Vector3) -> void:
 		wing.finish.set_shader_parameter("traveler_position", _player)
 		var brightness := 1.0 if focus_room else reveal
 		wing.modulate = Color(brightness, brightness, brightness)
-		wing.visible = brightness > .001
+		wing.visible = brightness > .001 and (section != House.KITCHEN or not _doors[section].locked)
 	_trim.modulate = Color(reveal, reveal, reveal)
 	_trim.visible = reveal > .001
 	for section in _doors:
@@ -412,7 +426,7 @@ func _track_player(delta: float, displacement: Vector2) -> void:
 	_camera_lead = _camera_lead.lerp(velocity * .085, 1.0 - exp(-12.0 * delta))
 	var target := _player - Vector2(0, 39) + _camera_lead
 	# 外牆邊留一點黑，避免鏡頭跟到整片空白。
-	var left := House.REFECTORY.position.x + 200
+	var left := (House.REFECTORY.position.x if _doors[House.KITCHEN].locked else House.PANTRY.position.x) + 200
 	target = target.clamp(Vector2(left, HOME_CENTER.y), Vector2(House.STUDY.end.x - 202, House.STUDY.get_center().y + 24))
 	if _player.x < House.HOME.end.x:
 		target.x = maxf(target.x, lerpf(HOME_CENTER.x - 24, left + 20, smoothstep(House.HOME.end.y - 60, House.REFECTORY.position.y + House.WALL_BASE, _player.y)))
@@ -516,7 +530,7 @@ func _gui_input(event: InputEvent) -> void:
 		point = MIRROR_STEP
 	elif House.GATE.grow_individual(10,0,10,0).has_point(point):
 		point = House.GATE_STEP
-	elif BED.has_point(point):
+	elif House.bed_at(point) >= 0:
 		point.y = maxf(point.y, HOME_ORIGIN.y + House.WALL_BASE - House.HEEL)
 	else:
 		for section: String in House.OPENINGS:
@@ -638,7 +652,8 @@ func _process(delta: float) -> void:
 		for section in _rooms:
 			_rooms[section].finish.set_shader_parameter("traveler_position", _player)
 		# 只在跨入邊界時詢問。保留滑鼠路徑，答完後可繼續穿過床。
-		if BED.has_point(_player) and not BED.has_point(previous):
+		var bed := House.bed_at(_player)
+		if bed >= 0 and bed != House.bed_at(previous):
 			_gait.rest(_gait.facing)
 			_camera_lead = Vector2.ZERO
 			set_active(false)
@@ -730,6 +745,7 @@ func _blocking_door(from: Vector2, to: Vector2) -> Door:
 
 
 func _path_to(point: Vector2) -> PackedVector2Array:
+	if point.x < 0 and _doors[House.KITCHEN].locked: return PackedVector2Array()
 	for section: String in House.OPENINGS:
 		if section != House.CLASSROOM and House.OPENINGS[section].has_point(point):
 			point.y = House.passage_center(section).y
@@ -764,8 +780,10 @@ func _draw_traveler() -> void:
 	if people.loadout.quests.at_step(Quest.KNIVES,0):
 		_actor.draw_texture_rect(Icons.icon(Icons.KNIVES), Rect2(KNIFE_POS - Vector2(16,16),Vector2(32,32)),false)
 		if _active and _near_knives():
-			_actor.draw_rect(Rect2(KNIFE_POS-Vector2(76,48),Vector2(152,24)),Color(0,0,0,.85))
-			_actor.draw_string(get_theme_default_font(), KNIFE_POS-Vector2(76,30),"[ E ]  取走舊刀具",HORIZONTAL_ALIGNMENT_CENTER,152,15,Color.WHITE)
+			# 從工作檯後方靠近時，避免提示蓋住主角。
+			var hint := KNIFE_POS + Vector2(-60, 31 if _player.y < KNIFE_POS.y - 23 else -49)
+			_actor.draw_rect(Rect2(hint, Vector2(120, 22)), Color(0,0,0,.78))
+			_actor.draw_string(get_theme_default_font(), hint + Vector2(0,16), Controls.hint(Copy.Room.TAKE_KNIFE), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Ui.BAG_TEXT)
 	if _active and _shot.z <= 0.001 and (_seated or _dismount >= 1.0):
 		_draw_interaction_hints()
 	var at := _player
@@ -812,22 +830,30 @@ func _draw_interaction_hints() -> void:
 		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(width, 21)), Color(0, 0, 0, .66))
 		_actor.draw_string(font, caption, line, HORIZONTAL_ALIGNMENT_CENTER, width, 15, Color("#dedede"))
 	var prompt := ""
+	var hint_door: Door
 	if _near_gate():
 		prompt = Controls.hint(Copy.Room.LEAVE)
 	else:
 		for door in _closed_doors:
 			if door.in_reach(_player):
+				hint_door = door
 				prompt = Copy.Room.LOCKED
 				break
 		for section: String in House.OPENINGS:
 			var door := _doors[section]
 			if door.can_toggle(_player):
+				hint_door = door
 				prompt = Controls.hint(Copy.Room.CLOSE_DOOR if door.open_requested else Copy.Room.OPEN_DOOR)
 				break
 	if not prompt.is_empty():
-		var anchor := _player - Vector2(57, 52)
-		_actor.draw_rect(Rect2(anchor, Vector2(114, 22)), Color(0, 0, 0, .78))
-		_actor.draw_string(font, anchor + Vector2(0, 16), prompt, HORIZONTAL_ALIGNMENT_CENTER, 114, 15, Color.WHITE)
+		var tag_width := ceilf(font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 12
+		# 門前的提示靠近門楣，從另一面接近時避開主角頭頂。
+		var anchor := _player - Vector2(tag_width * .5, 49)
+		if hint_door:
+			var above := hint_door.prompt_anchor()
+			anchor = Vector2(above.x - tag_width * .5, minf(anchor.y, above.y))
+		_actor.draw_rect(Rect2(anchor, Vector2(tag_width, 19)), Color(0, 0, 0, .74))
+		_actor.draw_string(font, anchor + Vector2(0, 14), prompt, HORIZONTAL_ALIGNMENT_CENTER, tag_width, 14, Color.WHITE)
 
 
 func _door_hit(section: String, point: Vector2) -> bool:

@@ -177,11 +177,15 @@ func _ready() -> void:
 	_detail_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail_kind = _label(_card, "", Vector2(75, 39), 220, 14, Ui.BAG_MUTED)
 	_detail_stats = _label(_card, "", Vector2(19, 81), 304, 16)
-	_flavor = _label(_card, Copy.BREAD_DESCRIPTION, Vector2(20, 188), 304, 13, Ui.BAG_MUTED)
-	var italic := FontVariation.new()
-	italic.base_font = _detail_stats.get_theme_font("font")
-	italic.variation_transform = Transform2D(Vector2.RIGHT, Vector2(-.19, 1), Vector2.ZERO)
-	_flavor.add_theme_font_override("font", italic)
+	_detail_stats.tab_stops = PackedFloat32Array([120.0])
+	var slant := Node2D.new()
+	var row := Control.new()
+	slant.add_child(row)
+	_card.add_child(slant)
+	slant.transform = Transform2D(Vector2.RIGHT, Vector2(-.20, 1), Vector2(22,188))
+	_flavor = _label(row, Copy.BREAD_DESCRIPTION, Vector2.ZERO, 304, 15, Ui.BAG_MUTED)
+	# 整行共用基線，避免逐字變形時補字字型的傾角不同。
+	_flavor.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_flavor.hide()
 	_card.draw.connect(_draw_card_edges)
 	_card.hide()
@@ -509,7 +513,7 @@ func _inspect(cell: int) -> void:
 	var button := _cells[cell]
 	var pos := button.global_position - _card.get_parent_control().global_position
 	var lines := _detail_stats.text.count("\n") + 1
-	_card.size = Vector2(342, 100 + 26 * lines + (19 if _flavor.visible else 0))
+	_card.size = Vector2(342, 100 + 26 * lines + (25 if _flavor.visible else 0))
 	var y := pos.y + button.size.y + 8
 	if y + _card.size.y > 621:
 		y = pos.y - _card.size.y - 8
@@ -536,7 +540,7 @@ func _select(cell: int) -> void:
 	_flavor.visible = item.item_id == Gear.Icons.BREAD
 	_detail_title.text = item.title
 	_detail_kind.text = _item_kind(item) if in_bag else Copy.WORN + Gear.SLOT_NAMES[cell]
-	_detail_stats.text = _item_stats(item)
+	_detail_stats.text = _item_stats(item).replace("　", "\t")
 
 
 func _notice(value: String) -> void:
@@ -679,7 +683,7 @@ func _move_item(source: int, target: int) -> void:
 
 func _item_kind(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
-		if item.item_id == Gear.Icons.KNIVES: return "委託物品"
+		if item.item_id == Gear.Icons.KNIVES: return "任務道具"
 		return Copy.FOOD if item.item_id == Gear.Icons.BREAD else Copy.ITEM
 	return Copy.RING if item.slot == Gear.Slot.RING_ONE else Gear.SLOT_NAMES[item.slot]
 

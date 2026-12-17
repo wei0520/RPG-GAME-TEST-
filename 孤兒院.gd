@@ -4,6 +4,12 @@ const Arena = preload("res://戰場座標與路徑.gd")
 const BEDROOM := "臥室"
 const NORTH := "內廊"
 const HALL := "走廊"
+const KITCHEN := "廚房"
+const PANTRY := Rect2(-308, 314, 308, 364)
+# 相對廚房原點。砧板與取刀點共同跟隨工作檯。
+const PREP_TABLE := Rect2(67, 225, 138, 52)
+const BOARD_CENTER := PREP_TABLE.position + Vector2(99, 11)
+const HEARTH := Rect2(21, 114, 92, 40)
 const DINING := "餐廳"
 const CLASSROOM := "教室"
 const OFFICE := "院長室"
@@ -16,15 +22,17 @@ const INNER := Rect2(538, 0, 176, 678)
 const CROSS_HALL := Rect2(714, 370, 639, 308)
 const BED := Rect2(212, WALL_BASE - 10, 68, 104)
 const OTHER_BEDS := [Rect2(Vector2(18, 121), BED.size), Rect2(Vector2(115, 121), BED.size)]
+const BEDS := [BED, OTHER_BEDS[0], OTHER_BEDS[1]]
 const MIRROR := Rect2(327, 23, 54, 87)
-const BOUNDS := Rect2(REFECTORY.position.x, 0, STUDY.end.x - REFECTORY.position.x, STUDY.end.y)
+const BOUNDS := Rect2(PANTRY.position.x, 0, STUDY.end.x - PANTRY.position.x, STUDY.end.y)
 # 座標在軀幹中心，鞋底落在下方 7 至 19 像素之間。
 const HALF_WIDTH := 9.0
 const HEEL := 7.0
 const TOE := 19.0
 const OUTER_EDGE := 7.0
 const DOOR_WIDTH := 40.0
-const DINING_LOCK := Rect2(REFECTORY.position.x - 5, 550 - DOOR_WIDTH * .5, 18, DOOR_WIDTH)
+const DINING_LOCK := Rect2(REFECTORY.position.x - 12, 550 - DOOR_WIDTH * .5, 24, DOOR_WIDTH)
+const OFFICE_LOCK := Rect2(STUDY.end.x - 12, 608 - DOOR_WIDTH * .5, 24, DOOR_WIDTH)
 const FOOT_CENTER := (HEEL + TOE) * .5
 const GATE := Rect2(808 - DOOR_WIDTH * .5, 656, DOOR_WIDTH, 64)
 const GATE_STEP := Vector2(GATE.position.x + DOOR_WIDTH * .5, 640)
@@ -48,6 +56,14 @@ const PLANS := {
 		"plant": Vector2(26, 131),
 		"fixtures": [["bench", Rect2(46, 116, 92, 24)]],
 	},
+	KITCHEN: {
+		"area": PANTRY, "posts": [3, 113, 287],
+		"fixtures": [
+			["range", HEARTH], ["counter", Rect2(132, 117, 148, 42)],
+			["woodpile", Rect2(17, 168, 44, 22)], ["prep", PREP_TABLE],
+			["barrel", Rect2(242, 297, 38, 25)],
+		],
+	},
 	DINING: {
 		"area": REFECTORY,
 		"posts": [3, 183, 350, 451, 520],
@@ -65,7 +81,7 @@ const PLANS := {
 	},
 	HALL: {
 		"area": CROSS_HALL,
-		"window": Rect2(320, 23, 84, 69), "posts": [3, 34, 161, 209, 304, 408, 621],
+		"posts": [3, 34, 161, 209, 360, 501, 621],
 		"fixtures": [["bench", Rect2(59, 116, 90, 24)]],
 	},
 	OFFICE: {
@@ -75,17 +91,21 @@ const PLANS := {
 	},
 }
 const OPENINGS := {
+	KITCHEN: DINING_LOCK,
 	BEDROOM: Rect2(HOME.end.x - 12, 242 - DOOR_WIDTH * .5, 24, DOOR_WIDTH),
 	DINING: Rect2(REFECTORY.end.x - 12, 585 - DOOR_WIDTH * .5, 24, DOOR_WIDTH),
 	CLASSROOM: Rect2(981 - DOOR_WIDTH * .5, SCHOOL.end.y, DOOR_WIDTH, WALL_BASE),
 	OFFICE: Rect2(STUDY.position.x - 12, 588 - DOOR_WIDTH * .5, 24, DOOR_WIDTH),
 }
 const ENTRY_DIRECTION := {
+	KITCHEN: Vector2.LEFT,
 	BEDROOM: Vector2.LEFT, DINING: Vector2.LEFT, CLASSROOM: Vector2.UP, OFFICE: Vector2.RIGHT
 }
 const SCHOOL_GAP: Rect2 = OPENINGS[CLASSROOM]
 # 牆段與門洞同時供繪圖與碰撞使用。
 const DIVIDERS := [
+	Rect2(0, REFECTORY.position.y + WALL_BASE, 0, DINING_LOCK.position.y - REFECTORY.position.y - WALL_BASE),
+	Rect2(0, DINING_LOCK.end.y, 0, BOUNDS.end.y - DINING_LOCK.end.y),
 	Rect2(INNER.position.x, WALL_BASE, 0, OPENINGS[BEDROOM].position.y - WALL_BASE),
 	Rect2(INNER.position.x, OPENINGS[BEDROOM].end.y, 0, OPENINGS[DINING].position.y - OPENINGS[BEDROOM].end.y),
 	Rect2(INNER.position.x, OPENINGS[DINING].end.y, 0, BOUNDS.end.y - OPENINGS[DINING].end.y),
@@ -104,11 +124,10 @@ func _init(residents: Array[Rect2]) -> void:
 	# 用主角的鞋底範圍擴展實體邊緣。點地尋路和鍵盤走位共用同一份資料。
 	for room: Rect2 in CLOSED_ROOMS:
 		_block(room)
-	for other: Rect2 in OTHER_BEDS:
-		_block(Rect2(HOME.position + other.position, other.size))
 	for area: Rect2 in [HOME, SCHOOL, STUDY]:
 		_block(Rect2(area.position.x, 0, area.size.x, area.position.y + WALL_BASE))
 	_block(Rect2(BOUNDS.position.x, 0, HOME.position.x - BOUNDS.position.x + OUTER_EDGE, HOME.end.y))
+	_block(Rect2(PANTRY.position, Vector2(PANTRY.size.x, WALL_BASE)))
 	_block(Rect2(REFECTORY.position - Vector2(0, OUTER_EDGE), Vector2(REFECTORY.size.x, WALL_BASE + OUTER_EDGE)))
 	_block(Rect2(CROSS_HALL.position, Vector2(SCHOOL_GAP.position.x - CROSS_HALL.position.x + 6, WALL_BASE)).grow_side(SIDE_TOP, OUTER_EDGE))
 	_block(Rect2(SCHOOL_GAP.end.x - 6, CROSS_HALL.position.y - OUTER_EDGE,
@@ -127,7 +146,6 @@ func _init(residents: Array[Rect2]) -> void:
 				_block(Rect2(bounds.position + Vector2(61, -10), Vector2(50, 28)))
 				bounds = bounds.grow_side(SIDE_TOP, -18)
 			_block(bounds)
-	# 主角的床沿用原本的睡覺選項，只有另兩張床擋路。
 	for body in residents:
 		_block(body)
 	_build_paths()
@@ -142,6 +160,15 @@ static func closed_door(room: Rect2) -> Rect2:
 	if room.position.y >= CROSS_HALL.end.y:
 		return Rect2(x, CROSS_HALL.end.y - 22, DOOR_WIDTH, 30)
 	return Rect2(x, room.end.y, DOOR_WIDTH, WALL_BASE)
+
+
+# 三張床共用可穿越的床面，回傳索引讓進入判定區分不同床位。
+static func bed_at(at: Vector2) -> int:
+	if HOME.has_point(at):
+		for i in BEDS.size():
+			if BEDS[i].has_point(at - HOME.position):
+				return i
+	return -1
 
 
 static func location(at: Vector2) -> String:

@@ -39,6 +39,28 @@ Lanea Zimmerman (Sharm), Hyptosis, Eliza Wyatt (DeathsDarling)
 https://opengameart.org/content/lpc-interior-castle-tiles
 https://opengameart.org/content/mage-city-arcanos
 
+廚房新增素材（同上 LPC Revised 版本與 OGA-BY 3.0 授權，遊戲內裁切、調整比例及灰階色調）
+
+石砌爐灶、廚櫃  ·  Fireplace, Countertop
+Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/lpc-modified-base-tiles
+
+爐火  ·  Fire, Fireplace
+Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/lpc-fireplace
+
+湯鍋  ·  Cauldron
+Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/lpc-dungeon-elements
+
+木桶  ·  Barrel
+Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+
+備餐木檯、柴薪  ·  Table, Workshop, Lumber
+BlueCarrot16, Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/lpc-woodshop
+
 勇者之路　房間材質
 
 房間紙紋.jpg 取自 ambientCG 的 Paper 001（Paper001_1K-JPG_Color.jpg）。

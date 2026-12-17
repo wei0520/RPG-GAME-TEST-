@@ -40,7 +40,10 @@ func reflect_player(at: Vector2, pose: Gait) -> void:
 	reflection.position = Vector2(GLASS.size.x * .5 + dx * .72, 46.0 - 21.0 * far)
 	reflection.scale = Vector2.ONE * lerpf(1.08, .72, far)
 	reflection.modulate.a = .8 * (1.0 - far) * (1.0 - smoothstep(19.0, 34.0, absf(dx)))
-	if changed:
+	if changed or _pose.compression != pose.compression or _pose.lean != pose.lean:
+		_pose.motion = Vector2(pose.motion.x, -pose.motion.y)
+		_pose.compression = pose.compression
+		_pose.lean = pose.lean
 		_pose.facing = facing
 		_pose.phase = pose.phase
 		_pose.weight = pose.weight

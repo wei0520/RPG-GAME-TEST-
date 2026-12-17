@@ -132,6 +132,15 @@ func _run() -> void:
 	_check(prompt.visible and not prompt._notice, "離開再進入時重新詢問")
 	prompt._answer(1)
 	_check(room._active and not prompt.visible and not prompt._notice, "選否直接恢復移動")
+	for i in [1, 0]:
+		var center: Vector2 = Room.HOME_ORIGIN + Room.House.OTHER_BEDS[i].get_center()
+		_walk_to(room,center)
+		_check(prompt.visible and not room._active,"走上額外床位會詢問")
+		prompt._answer(0)
+		_check(prompt._notice and prompt.visible, "三張床一樣顯示太早了")
+		prompt._answer(1)
+		_walk_to(room,center)
+		_check(room._player.is_equal_approx(center) and not prompt.visible,"同床不重複詢問")
 	room.queue_free()
 	await create_timer(.65).timeout
 	print("Room interaction regression: %d failed" % failures)

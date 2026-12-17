@@ -16,6 +16,13 @@ const PANELING = preload("res://素材/孤兒院/牆裙.png")
 const PAINTINGS = preload("res://素材/孤兒院/風景畫.png")
 const DISHES = preload("res://素材/孤兒院/餐具.png")
 const KITCHEN = preload("res://素材/孤兒院/餐房用品.png")
+const HEARTH = preload("res://素材/孤兒院/石砌爐灶.png")
+const EMBERS = preload("res://素材/孤兒院/爐火.png")
+const POT = preload("res://素材/孤兒院/湯鍋.png")
+const BARREL = preload("res://素材/孤兒院/木桶.png")
+const WOODPILE = preload("res://素材/孤兒院/柴薪.png")
+const COUNTER = preload("res://素材/孤兒院/廚櫃.png")
+const WORKBENCH = preload("res://素材/孤兒院/備餐木檯.png")
 const PAPERS = preload("res://素材/孤兒院/書信.png")
 const LAMPS = preload("res://素材/孤兒院/桌燈.png")
 const DESK = preload("res://素材/孤兒院/辦公桌.png")
@@ -90,6 +97,8 @@ func _ready() -> void:
 		finish.set_shader_parameter("other_beds", Vector4(a.x, a.y, b.x, b.y))
 	else:
 		finish.set_shader_parameter("wood_strength", .62)
+	if place == House.KITCHEN:
+		finish.set_shader_parameter("ember_origin", House.HEARTH.position + Vector2(46, 15))
 	if place == House.HALL:
 		finish.set_shader_parameter("passage", Vector2(House.SCHOOL_GAP.position.x, House.SCHOOL_GAP.end.x) - Vector2.ONE * position.x)
 	paper.material = finish
@@ -112,8 +121,8 @@ func _draw() -> void:
 			var lit_side := x + (13 if x < plan.window.get_center().x else 1)
 			_draw_pencil_line(Vector2(lit_side, 11), Vector2(lit_side, WALL_BASE), Color("#494949"), 1.1)
 		_draw_pencil_line(Vector2(x + 6, 20), Vector2(x + 5, 86), Color("#282828"), .8)
-	if place in [House.BEDROOM, House.DINING, House.CLASSROOM, House.OFFICE]:
-		var x := 0.0 if place in [House.BEDROOM, House.DINING] else room.x - 7
+	if place in [House.BEDROOM, House.KITCHEN, House.CLASSROOM, House.OFFICE]:
+		var x := 0.0 if place in [House.BEDROOM, House.KITCHEN] else room.x - 7
 		draw_rect(Rect2(x, WALL_BASE, 7, room.y - WALL_BASE), INK)
 		_draw_pencil_line(Vector2(x + 3, WALL_BASE), Vector2(x + 3, room.y - 3), Color("#343434"), 1.3)
 	if place == House.CLASSROOM:
@@ -139,6 +148,8 @@ func _draw() -> void:
 		House.HALL:
 			_notice_board()
 			_mat(Rect2(48, 218, 92, 62))
+		House.KITCHEN:
+			_kitchen_wall()
 		House.DINING:
 			_shelf(Rect2(32, 33, 138, 95), true)
 			_plant(plan.plant)
@@ -159,6 +170,14 @@ func _draw() -> void:
 			var shadow := Rect2(Vector2(-6, 7), bounds.size).grow(3 - inset)
 			draw_rect(shadow, Color(Color.BLACK, .085))
 		match fixture[0]:
+			"range": _hearth()
+			"woodpile":
+				_prop(WOODPILE, Rect2(64,64,64,32), Rect2(-2,-4,49,26), .75)
+				_prop(WOODPILE, Rect2(64,64,64,32), Rect2(-3,-10,49,26), .88)
+				_prop(WOODPILE, Rect2(160,0,32,32), Rect2(3,-18,34,29), .90)
+			"barrel": _prop(BARREL, Rect2(32,0,32,49), Rect2(0,-32,38,58), .95)
+			"counter": _kitchen_counter()
+			"prep": _prep_table()
 			"bench": _bench(Vector2.ZERO, bounds.size.x)
 			"table": _dining_table(bounds.size.x)
 			"desk": _school_desk(bounds.position)
@@ -257,6 +276,47 @@ func _blackboard() -> void:
 	for y in range(45, 77, 5):
 		_line(Vector2(274, y), Vector2(274, y + 2), .46)
 	_line(Vector2(306, 89), Vector2(316, 89), .82, 2)
+
+
+func _kitchen_wall() -> void:
+	_shelf(Rect2(202, 28, 78, 85), true)
+	_wood(Rect2(129, 44, 66, 4), .23, 1.0)
+	for x in [135, 158, 183]:
+		_line(Vector2(x,46),Vector2(x,55),.14,2.5)
+		draw_circle(Vector2(x,46),1.3,Color("#ad9c87"))
+	_prop(KITCHEN, Rect2(160,41,13,23), Rect2(124,49,23,40), 1.45)
+	_prop(KITCHEN, Rect2(173,41,9,14), Rect2(152,49,16,25), 1.53)
+	_prop(KITCHEN, Rect2(184,41,8,19), Rect2(178,49,14,33), 1.68)
+
+
+func _hearth() -> void:
+	# 以原圖集的石造壁爐作為灶口，餘燼置於鍋底。
+	_prop(HEARTH, Rect2(7,113,82,76), Rect2(-1,-85,94,121), .92)
+	_prop(EMBERS, Rect2(0,128,32,32), Rect2(23,-10,46,34), 1.15)
+	_line(Vector2(23,-27),Vector2(69,-27),.13,2.8)
+	_line(Vector2(23,-28),Vector2(69,-28),.48,.85)
+	_line(Vector2(46,-27),Vector2(46,-13),.40,1.5)
+	_prop(POT, Rect2(0,0,32,32), Rect2(29,-19,34,34), 1.32)
+
+
+func _kitchen_counter() -> void:
+	_prop(COUNTER, Rect2(64,140,128,46), Rect2(0,-9,148,53), 1.13)
+	_prop(KITCHEN, Rect2(128,65,31,28), Rect2(5,-26,39,35), .92)
+	_prop(DISHES, Rect2(3,37,27,22), Rect2(55,-7,24,17), .66)
+	_prop(KITCHEN, Rect2(132,37,24,22), Rect2(106,-14,29,24), .95)
+
+
+func _prep_table() -> void:
+	_prop(WORKBENCH, Rect2(33,7,94,46), Rect2(-2,-11,142,66), .76)
+	_prop(KITCHEN, Rect2(98,68,30,21), Rect2(9,-1,33,22), .91)
+	# 砧板只作場景陳設。菜刀另由任務進度控制，拾取後留下刀痕。
+	var center := House.BOARD_CENTER - House.PREP_TABLE.position
+	var board := Rect2(center - Vector2(27,15), Vector2(54,30))
+	_wood(board, .34, 2)
+	_prop(KITCHEN, Rect2(66,71,28,19), board.grow(-1), 1.03)
+	for i in 5:
+		var p := center + Vector2(-14 + 5*i, -7 + 2*sin(i))
+		_line(p, p + Vector2(6+i,10-i), .34,.8)
 
 
 func _dining_table(width: float) -> void:

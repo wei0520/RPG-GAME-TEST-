@@ -42,7 +42,8 @@ func _run() -> void:
 	var world := room._cabin
 	var wings := room._rooms.duplicate()
 	_check_edges_and_doors()
-	_check(room._window_light(Vector2(1050, 565)) > .9, "走廊右窗格照到人物")
+	_check(room._window_light(Vector2(1050, 565)) == 0 and not House.PLANS[House.HALL].has("window"), "教室門旁移除窗戶和投光")
+	_check(House.PLANS[House.CLASSROOM].has("window"), "保留教室後牆的窗")
 	_check(room._window_light(Vector2(177, 567)) == 0.0 and not House.PLANS[House.DINING].has("window"), "餐廳內牆沒有窗景或人物投光")
 	_check(room._clear_walk(Vector2(907, 550), Vector2(907, 496)), "走廊長椅旁移除盆栽後可貼牆行走")
 	_check(room._window_light(Vector2(1110, 565)) < .01, "離開光束後不再受光")
@@ -170,7 +171,7 @@ func _run() -> void:
 func _check_beds_and_mirror() -> void:
 	_check(House.OTHER_BEDS.size() == 2, "主角床以外再放兩張床")
 	for bed: Rect2 in House.OTHER_BEDS:
-		_check(room._path_to(Room.HOME_ORIGIN + bed.get_center()).is_empty(), "其他床不會進入睡覺選項")
+		_check(not room._path_to(Room.HOME_ORIGIN + bed.get_center()).is_empty(), "其餘床位可走上床面")
 	_walk_to(Room.MIRROR_STEP + Vector2(0, 16), House.BEDROOM)
 	_check(not room._near_mirror(), "離鏡子 16 像素不顯示提示")
 	_walk_to(Room.MIRROR_STEP + Vector2(0, 15), House.BEDROOM)
@@ -222,7 +223,15 @@ func _check_beds_and_mirror() -> void:
 
 
 func _check_closed_bedrooms() -> void:
-	_check(room._closed_doors.size() == House.CLOSED_ROOMS.size() + 1, "走廊有兩間封閉臥室")
+	_check(room._closed_doors.size() == House.CLOSED_ROOMS.size() + 2, "兩間封閉臥室、院長室東門與餐廳西門")
+	var east := room._trim.get_node("院長室東門") as Room.SideDoor
+	_walk_to(east.position - Vector2(32,0), House.OFFICE)
+	_press_e()
+	_check(east.locked and east._rattle > 0 and not east.open_requested, "院長室東門按 E 試鎖")
+	east._process(.5)
+	_click(east.position)
+	_check(east._rattle > 0 and room._waypoints.is_empty(), "院長室門可以點擊試鎖")
+	_check(room._path_to(east.position + Vector2(30,0)).is_empty(), "東門不能通往場景外")
 	for index in House.CLOSED_ROOMS.size():
 		var area: Rect2 = House.CLOSED_ROOMS[index]
 		var door: Room.Door = room._closed_doors[index]
@@ -250,6 +259,7 @@ func _check_narrow_passages() -> void:
 	var saved := room._player
 	for section: String in House.OPENINGS:
 		var gap: Rect2 = House.OPENINGS[section]
+		if section == House.KITCHEN: continue
 		_check(not room._path_to(gap.get_center()).is_empty(), section + "下床後可尋路至可見門心")
 		var door := room._doors[section]
 		var side_door := section != House.CLASSROOM
@@ -298,6 +308,9 @@ func _check_edges_and_doors() -> void:
 	for section: String in House.OPENINGS:
 		var gap: Rect2 = House.OPENINGS[section]
 		var door: Room.Door = room._doors[section]
+		if section == House.KITCHEN:
+			_check(door.locked and not room._rooms[section].visible,"未接任務廚房上鎖且隱藏")
+			continue
 		var axis: Vector2 = House.ENTRY_DIRECTION[section]
 		for side: float in [-1, 1]:
 			_check(door.amount == 0.0, section + "門平常關閉")
@@ -307,6 +320,9 @@ func _check_edges_and_doors() -> void:
 			door.advance(1.0)
 			_check(door.amount == 0.0, section + "距離 25 像素不能開門")
 			door.toggle(nearby)
+			door.advance(Room.Door.OPEN_TIME * .5)
+			_check(door.amount > 0 and door.amount < 1 and door.blocks(nearby, gap.get_center()), section + "門未開完不能穿越")
+			_check(door.prompt_anchor().y + 19 < door.position.y - (44 if door is Room.SideDoor else door.depth * .5), section + "提示不擋門面")
 			door.advance(1.0)
 			_check(door.amount == 1.0, section + "距離 24 像素可以開門")
 			door.toggle(gap.get_center())
@@ -331,6 +347,47 @@ func _check_edges_and_doors() -> void:
 
 
 func _check_gait() -> void:
+	var pose := Room.Gait.new()
+	const DT := 1.0 / 60.0
+	const Look = Room.Gait.Appearance
+	for dir: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2(1,1).normalized(), Vector2(-1,-1).normalized()]:
+		_check(Look.is_profile(dir), "橫向、斜向使用同向鞋尖")
+	_check(not Look.is_profile(Vector2.UP) and not Look.is_profile(Vector2.DOWN), "直走保留正背面")
+	for side in [-1.0, 1.0]:
+		var before := Look.ankle(side, side, 0.0, 0.0)
+		var after := Look.ankle(side, -side, 0.0, 0.0)
+		var raised := Look.ankle(side, 0.0, side, 0.0)
+		var planted := Look.ankle(-side, 0.0, side, 0.0)
+		_check(before.x < planted.x and after.x > planted.x, "兩腳輪流跨過支撐腳")
+		_check(absf(raised.x - planted.x) < 1.0 and raised.y < planted.y - 2.0, "交錯時屈膝抬腳")
+	_check(Look.ankle(1,0,0,0).distance_to(Look.ankle(-1,0,0,0)) < 3.0, "停穩時收腳")
+	var reverse := Room.Gait.new()
+	for i in 40: reverse.advance(Vector2.RIGHT * 3.0, DT)
+	for i in 3:
+		reverse.advance(Vector2.LEFT * 3.0, DT)
+		_check(Look.is_profile(reverse.facing), "水平折返不閃出正背面")
+	_check(reverse.facing == Vector2.LEFT, "折返後確實面向左側")
+	for i in 8:
+		pose.advance(Vector2.RIGHT * 3.0, DT)
+	_check(pose.weight > 0 and pose.weight < .3, "起步不到一步時擺幅保持輕微")
+	var peak := 0.0
+	for i in 24:
+		pose.advance(Vector2.RIGHT * 3.0, DT)
+		peak = maxf(peak, -pose.body_shift().y)
+	_check(is_equal_approx(pose.weight, 1.0) and peak >= .5 and peak <= 1.0, "第二步後充分抬身")
+	for i in 12:
+		if pose.advance(Vector2.RIGHT * 3.0, DT): break
+	_check(pose.compression > .0 and pose.body_shift().y > .0, "接地時靴底與身體略微下沉")
+	for i in 3: pose.advance(Vector2.RIGHT * 3.0, DT)
+	_check(is_zero_approx(pose.compression), "落腳緩衝在下一步前收回")
+	pose.advance(Vector2.DOWN * 3.0, DT)
+	_check(pose.motion == Vector2.DOWN and pose.facing == Vector2.RIGHT, "轉向腳先行，肩膀延遲")
+	pose.advance(Vector2.DOWN * 3.0, DT)
+	_check(pose.facing.y > 0, "肩膀第二幀開始跟隨")
+	pose.advance(Vector2.ZERO, .06)
+	_check(pose.lean > 0.0, "停步短暫前傾")
+	pose.advance(Vector2.ZERO, .20)
+	_check(pose.body_shift().is_zero_approx() and is_zero_approx(pose.lean), "停穩後回正")
 	for start: float in [0.0, PI]:
 		var early := absf(Room.Gait.foot_lift(start + PI * .25))
 		var late := absf(Room.Gait.foot_lift(start + PI * .75))

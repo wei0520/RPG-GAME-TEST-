@@ -6,9 +6,9 @@ const REACH := 24.0
 const OPEN_TIME := .21
 const SHUT_TIME := .36
 const DARK := Color("#101010")
-const EDGE := Color("#777777")
+const EDGE := Color("#67635c")
 const SHADE := Color("191818")
-const STEEL := Color("#cacaca")
+const STEEL := Color("#bab7ae")
 
 var gap: Rect2
 var passage: Rect2
@@ -86,52 +86,90 @@ func face_hit(point: Vector2) -> bool:
 	return Rect2(-half_span, -depth * .5, half_span * 2, depth).has_point(point - position)
 
 
+func prompt_anchor() -> Vector2:
+	return position - Vector2(0, depth * .5 + 29)
+
+
 func _draw() -> void:
 	var h := depth * .5
 	var swing := smoothstep(0.0, 1.0, amount)
-	draw_rect(Rect2(-half_span, -h, half_span * 2, depth), Color(0, 0, 0, .82 - .66 * swing))
+	var w := half_span * 2
+	draw_rect(Rect2(-half_span, -h, w, depth), Color(0, 0, 0, .83 - .72 * swing))
+	# 內側門檻比外緣深，打開時仍能看出門框的厚度。
+	draw_rect(Rect2(-half_span, h - 4, w, 6), Color("211f1e"))
+	draw_line(Vector2(-half_span, h - 4), Vector2(half_span, h - 4), Color("383531"))
 	for x: float in [-half_span, half_span]:
 		draw_rect(Rect2(x - 2, -h - 2, 4, depth + 4), SHADE)
-		draw_line(Vector2(x, -h - 2), Vector2(x, h + 2), Color("555451"), 1.25, true)
-	for y: float in [-h - 1, h + 1]:
-		draw_rect(Rect2(-half_span - 2, y - 1, half_span * 2 + 4, 3), Color("353432"))
-		draw_line(Vector2(-half_span, y), Vector2(half_span, y), Color("696863"))
-	_draw_leaf(Vector2(2 - half_span, -h), 2 * half_span - 4, depth, swing)
+		draw_line(Vector2(x, -h - 2), Vector2(x, h + 2), Color("464340"), 1.25)
+		draw_rect(Rect2(x - 2, h - 5, 4, 7), Color("2f2c29"))
+	draw_rect(Rect2(-half_span - 2, h, w + 4, 2), Color("3b3834"))
+	draw_line(Vector2(-half_span, h), Vector2(half_span, h), EDGE)
+	_draw_leaf(Vector2(2 - half_span, -h), w - 4, depth, swing)
+	_draw_lintel(-half_span, half_span, -h - 1)
 
 
-# 各朝向共用一張 28 × 55 的門板，鉸鏈固定在左上角。
+func _draw_lintel(a: float, b: float, y: float) -> void:
+	draw_rect(Rect2(a - 2, y - 2, b - a + 4, 4), Color("242220"))
+	draw_rect(Rect2(a - 1, y - 1, b - a + 2, 2), Color("43403c"))
+	draw_line(Vector2(a - 1, y - 1), Vector2(b + 1, y - 1), EDGE)
+	draw_line(Vector2(a, y + 2), Vector2(b, y + 2), DARK, 2)
+
+
+func _draw_panel(y: float, h: float, shade: float) -> void:
+	# 內凹鑲板只有下緣吃光，留下深色頂邊與不等長的木紋。
+	draw_rect(Rect2(3,y,22,h), Color("24201f").darkened(shade))
+	draw_rect(Rect2(4,y+1,20,h-1), Color("635d55").darkened(shade))
+	draw_rect(Rect2(4,y+1,19,h-2), Color("302c2a").darkened(shade))
+	draw_rect(Rect2(5,y+2,18,h-3), Color("443e39").darkened(shade))
+	draw_rect(Rect2(5,y+2,5,h-3), Color("49443f").darkened(shade))
+	draw_rect(Rect2(17,y+2,6,h-3), Color("403c39").darkened(shade))
+	for x in [10,17]:
+		draw_line(Vector2(x,y+2), Vector2(x,y+h-1), Color("36322f").darkened(shade), .8)
+	var glint := Color("554f49").darkened(shade)
+	draw_line(Vector2(7,y+3), Vector2(7.5,y+h*.55), glint)
+	draw_line(Vector2(14,y+h*.57), Vector2(13.5,y+h-2), glint)
+	if h > 20:
+		draw_line(Vector2(21,y+6), Vector2(20,y+14), glint)
+		draw_rect(Rect2(12,y+8,1,3), Color("332f2c").darkened(shade))
+
+
+# 正面和側面共用門扇，轉至接近平行時留一道暗邊貼著鉸鏈。
 func _draw_leaf(hinge: Vector2, width: float, height: float, swing: float) -> void:
-	if swing > .98:
-		return
-	var angle := swing * PI * .48
-	var axis := Vector2(width / 28.0 * cos(angle), -.32 * sin(angle))
+	var angle := swing * PI * .49
+	# 遠端轉入門楣內側，避免全開時上角突出牆面。
+	var axis := Vector2(width / 28.0 * cos(angle), -.30 * sin(angle) * (1.0 - .70 * swing))
+	var shade := .54 * swing
 	var far := hinge + axis * 28
-	draw_rect(Rect2(far, Vector2(1.8 * swing, height)), Color("292725"))
+	draw_rect(Rect2(far, Vector2(2.1 * swing, height)), Color("292724"))
 	draw_set_transform_matrix(Transform2D(axis, Vector2.DOWN * height / 55.0, hinge))
-	draw_rect(Rect2(0,0,28,55), Color("55524f").darkened(.42 * swing))
-	draw_rect(Rect2(0,0,28,55), DARK, false, 1.5)
-	for panel: Rect2 in [Rect2(4,4,20,27), Rect2(4,36,20,15)]:
-		draw_rect(panel.grow(1), Color("77746d"))
-		draw_rect(panel, Color("2b2928"))
-		draw_rect(panel.grow(-1.5), Color("43413f"))
-		for i in 3:
-			var p := panel.position + Vector2(5 + i * 5, 3 + i)
-			draw_line(p, p + Vector2(.5, panel.size.y * .54), Color("575451"), .8)
-	draw_line(Vector2(2,2),Vector2(2,52), Color("77736c"), 1)
-	# 五金保持原比例，避免寬門把手被拉長。
-	if width > 28:
-		draw_set_transform_matrix(Transform2D(Vector2(cos(angle), axis.y), Vector2.DOWN,
-			hinge + axis * 24 - Vector2(cos(angle), axis.y) * 24 + Vector2.DOWN * (height - 55) * .54))
-	if swing < .92:
-		draw_rect(Rect2(22,27,4,7), SHADE)
-		draw_circle(Vector2(24,29.5), 1.8, Color("bcb8ab"))
-		draw_circle(Vector2(23.5,29), .8, Color("eee9df"))
+	draw_rect(Rect2(0,0,28,55), Color("534d47").darkened(shade))
+	draw_rect(Rect2(0,0,28,55), DARK, false, 1.3)
+	_draw_panel(4, 26, shade)
+	_draw_panel(36, 15, shade)
+	draw_line(Vector2(1.5,2),Vector2(1.5,49), EDGE.darkened(shade))
+	draw_line(Vector2(3,31),Vector2(22,31), Color("655e56").darkened(shade))
+	draw_line(Vector2(4,34),Vector2(23,34), Color("39332f").darkened(shade))
+	draw_rect(Rect2(1,1,26,2),Color(0,0,0,.25))
+	# 把手與鎖的大小不隨門板寬度伸縮。
+	var hardware := Vector2(cos(angle), axis.y)
+	draw_set_transform_matrix(Transform2D(hardware, Vector2.DOWN, hinge + axis * 24 - hardware * 24 + Vector2.DOWN * (height - 55) * .54))
+	var metal := Color("c4b89f").darkened(shade)
+	draw_rect(Rect2(22,27,4,8), SHADE)
+	draw_rect(Rect2(23,28,2,5), EDGE.darkened(shade))
+	draw_circle(Vector2(24,30), 2.25, DARK)
+	draw_circle(Vector2(24,29.5), 1.8, metal)
+	draw_circle(Vector2(23.5,29), .8, Color("f2e6cc").darkened(shade))
 	if locked:
 		var lock := Vector2(22 + sin(_rattle * 46) * _rattle * 3.0, 37)
-		draw_arc(lock, 2.5, PI, TAU, 10, STEEL, 1.2)
-		draw_rect(Rect2(lock - Vector2(3, 0), Vector2(6, 6)), STEEL)
-		draw_circle(lock + Vector2(0, 2.5), 1, DARK)
+		draw_arc(lock, 2.3, PI, TAU, 10, STEEL, 1.3)
+		draw_rect(Rect2(lock - Vector2(3.5,.5), Vector2(7,7)), DARK)
+		draw_rect(Rect2(lock - Vector2(3,0), Vector2(6,5.5)), STEEL)
+		draw_line(lock - Vector2(2,0),lock + Vector2(2,0), Color("eee9e1"))
+		draw_circle(lock + Vector2(0,2), 1.1, DARK)
+		draw_rect(Rect2(lock + Vector2(-.5,2), Vector2(1,2)), DARK)
 	draw_set_transform(hinge)
 	for y in [8.0, height - 11.0]:
-		draw_rect(Rect2(-2,y,4,5), SHADE)
-		draw_line(Vector2(-2,y),Vector2(2,y), EDGE)
+		draw_rect(Rect2(-2,y,3,5), DARK)
+		draw_rect(Rect2(-1,y,1,4), Color("504e4b"))
+		draw_line(Vector2(-2,y),Vector2(1,y), EDGE)
+	draw_set_transform(Vector2.ZERO)

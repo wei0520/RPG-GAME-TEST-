@@ -283,7 +283,7 @@ func _test_weapon_affixes(game: Game) -> void:
 		player.durability = 37
 		game._toggle_inventory()
 		var inventory := game._inventory
-		_expect(inventory._detail_stats.text.contains("%s　%s" % [test.label, test.bonus]),
+		_expect(inventory._detail_stats.text.contains("%s\t%s" % [test.label, test.bonus]),
 			"Starter %s shows its own attack bonus with attribute points and extra equipment attack" % player.weapon_name())
 		_expect(inventory._profile_values[&"physical"].text + inventory._bonuses[&"physical"].text == test.physical
 			and inventory._profile_values[&"magic"].text + inventory._bonuses[&"magic"].text == test.magic,
@@ -291,11 +291,11 @@ func _test_weapon_affixes(game: Game) -> void:
 		_expect(inventory._profile_values[&"strength"].text + inventory._bonuses[&"strength"].text == "14.16（+3）"
 			and inventory._profile_values[&"intelligence"].text + inventory._bonuses[&"intelligence"].text == "14.16（+4）",
 			"Strength and intelligence also separate their equipment bonuses")
-		_expect(inventory._detail_stats.text.contains("武器耐久　37 / 50"), "The equipped weapon displays its current durability")
+		_expect(inventory._detail_stats.text.contains("武器耐久\t37 / 50"), "The equipped weapon displays its current durability")
 		player.health = 63.5
 		player.charge = 55.5
 		if player.weapon == Encounter.Weapon.STAFF:
-			_expect(inventory._detail_stats.text.contains("MP 上限　+6"), "Staff mana affix")
+			_expect(inventory._detail_stats.text.contains("MP 上限\t+6"), "Staff mana affix")
 			player.mana = 23.79
 		game._sync_field()
 		var mana_expected := "23.7 / 26" if player.weapon == Encounter.Weapon.STAFF else "20 / 20"
@@ -429,7 +429,7 @@ func _test_inventory(game: Game) -> void:
 	for key in [&"strength", &"vitality", &"agility", &"intelligence", &"spirit"]:
 		_expect(game._inventory._profile_values[key].text == "1", "Each starting attribute displays one: %s" % key)
 		_expect(not game._inventory._profile_values[key].tooltip_text.contains("待接入"), "No internal attribute note: %s" % key)
-	_expect(game._inventory._detail_title.text == "新手法杖" and game._inventory._detail_stats.text.contains("武器耐久　50 / 50"),
+	_expect(game._inventory._detail_title.text == "新手法杖" and game._inventory._detail_stats.text.contains("武器耐久\t50 / 50"),
 		"Inventory shows the selected weapon and actual durability")
 	game._terrain_clicked(player.player - Vector2(50, 0))
 	_expect(player.current_route().is_empty(), "An open inventory prevents clicks from moving the player")

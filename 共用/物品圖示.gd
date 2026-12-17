@@ -5,7 +5,7 @@ const BREAD := &"bread"
 const FANG := &"wolf_fang"
 const KNIVES := &"old_knives"
 const CLEAN_KNIVES := &"clean_knives"
-const TITLES := {CLEAN_KNIVES: "刀具", KNIVES: "舊刀具", SILVER: "銀幣", BREAD: "麵包", FANG: "狼牙"}
+const TITLES := {CLEAN_KNIVES: "刀具", KNIVES: "老舊的菜刀", SILVER: "銀幣", BREAD: "麵包", FANG: "狼牙"}
 # 小圖示共用同一格線與陰影。每個圖示只在首次顯示時建立紋理。
 const PIXELS := {
 	SILVER: [

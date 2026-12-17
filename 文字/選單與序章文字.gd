@@ -38,6 +38,7 @@ class Creation:
 
 # 房間
 class Room:
+	const TAKE_KNIFE := "[{interact}] 取走菜刀"
 	const MIRROR := "[{interact}] 整理儀容"
 	const TALK := "[{interact}] 與%s交談"
 	const OPEN_DOOR := "[{interact}] 開門"

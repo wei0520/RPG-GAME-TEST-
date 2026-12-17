@@ -16,14 +16,16 @@ static func traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color, 
 static func walking_traveler(canvas: CanvasItem, at: Vector2, weapon: int, tint: Color,
 		gait: Gait, idle_target := 0.0) -> void:
 	if gait.weight == 0.0 and idle_target != 0.0:
-		traveler(canvas, at, weapon, tint, idle_target)
+		canvas.draw_set_transform(at, 0.0, Vector2(idle_target, 1))
+		Appearance.draw(canvas, Vector2.RIGHT, tint)
+		_held_item(canvas, weapon, tint)
+		canvas.draw_set_transform(Vector2.ZERO)
 		return
 	gait.draw(canvas, at, tint)
 	if weapon == UNARMED:
 		return
 	var side := -1.0 if gait.facing.x < -.001 else 1.0
-	var bob := -.85 * pow(Gait.foot_lift(gait.phase) * gait.weight, 2)
-	canvas.draw_set_transform(at + Vector2(0, bob), 0.0, Vector2(side, 1))
+	canvas.draw_set_transform(at + gait.body_shift(), 0.0, Vector2(side, 1))
 	_held_item(canvas, weapon, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
