@@ -5,7 +5,13 @@ const Words = preload("res://文字/共用文字.gd")
 const Ui = preload("res://共用/介面主題.gd")
 const Controls = preload("res://共用/操作輸入.gd")
 
-signal exit_requested
+const Yard = preload("res://孤兒院外庭.gd")
+var _yard: Yard
+var _outside := false
+var _crossing := false
+var _loading_yard := false
+var _curtain := ColorRect.new()
+var _latch := AudioStreamPlayer.new()
 
 enum Arrival { FLOOR, MIRROR }
 
@@ -38,6 +44,8 @@ const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRRO
 const MOVE_SPEED := 176.0
 const BIRDS_DB := -27.0
 const STEP_TRIM_DB := -6.0
+const HINT_SIZE := 16
+const HINT_SCALE := .65
 
 var people := preload("res://NPC/人物紀錄.gd").new()
 var _hero := Words.HERO
@@ -207,14 +215,101 @@ func _ready() -> void:
 	_grooming.closed.connect(_on_mirror_closed)
 	resized.connect(_fit_room)
 	_fit_room()
+	_curtain.color = Color.BLACK
+	_curtain.z_index = 30
+	_curtain.hide()
+	add_child(_curtain)
+	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_latch.stream = preload("res://素材/孤兒院/門閂.wav")
+	_latch.volume_db = -13
+	add_child(_latch)
 	set_active(false)
 
 
-func _leave_house() -> void:
+func _prepare_yard() -> void:
+	if not _loading_yard and not _yard:
+		_loading_yard = ResourceLoader.load_threaded_request(Yard.LAYOUT, "PackedScene") == OK
+
+
+func _exit_tree() -> void:
+	# 下床後若直接返回標題，也要取回預載結果，讓載入器釋放這次請求。
+	if _loading_yard:
+		ResourceLoader.load_threaded_get(Yard.LAYOUT)
+		_loading_yard = false
+
+
+func _cross_gate() -> void:
+	if _crossing or not _active:
+		return
+	_crossing = true
 	_waypoints.clear()
 	_arrival = Arrival.FLOOR
+	_gait.rest(Vector2.UP if _outside else Vector2.DOWN)
+	_actor.queue_redraw()
 	set_active(false)
-	exit_requested.emit()
+	_prepare_yard()
+	_notice.hide()
+	_curtain.modulate.a = 0.0
+	_curtain.show()
+	_latch.play()
+	if _birds_fade:
+		_birds_fade.kill()
+	if not _birds.playing:
+		_birds.play()
+	_birds_fade = create_tween()
+	_birds_fade.tween_property(_birds,"volume_db", BIRDS_DB if _outside else -18.0,.55).set_delay(.28)
+	var fade := create_tween().set_trans(Tween.TRANS_SINE)
+	fade.tween_property(_curtain,"modulate:a",1.0,.47)
+	fade.tween_interval(.18)
+	await fade.finished
+	if not _yard and _loading_yard:
+		while ResourceLoader.load_threaded_get_status(Yard.LAYOUT) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		var outdoor := ResourceLoader.load_threaded_get(Yard.LAYOUT) as PackedScene
+		_loading_yard = false
+		if outdoor:
+			_yard = Yard.new()
+			add_child(_yard)
+			move_child(_yard,_cabin.get_index()+1)
+			_yard.build(outdoor)
+	if _yard:
+		_swap_area()
+	else:
+		_birds.volume_db = BIRDS_DB
+		_notify(Copy.Room.YARD_ERROR)
+	var reveal := create_tween().set_trans(Tween.TRANS_SINE)
+	reveal.tween_property(_curtain,"modulate:a",0.0,.85)
+	await reveal.finished
+	_curtain.hide()
+	_crossing = false
+	_walk_released = _direction().is_zero_approx()
+	set_active(true)
+	_actor.queue_redraw()
+
+
+func _swap_area() -> void:
+	_outside = not _outside
+	_cabin.visible = not _outside
+	_cabin.process_mode = Node.PROCESS_MODE_DISABLED if _outside else Node.PROCESS_MODE_INHERIT
+	_yard.visible = _outside
+	_yard.process_mode = Node.PROCESS_MODE_INHERIT if _outside else Node.PROCESS_MODE_DISABLED
+	_yard.set_process(_outside)
+	var world: Node2D = _yard if _outside else _cabin
+	_ground.area = &"孤兒院外庭" if _outside else &"孤兒院"
+	_ground.marks.reparent(world, false)
+	_actor.reparent(world, false)
+	if not _outside:
+		_cabin.move_child(_quilt,-1)
+	_player = _yard.entrance() if _outside else House.GATE_STEP
+	if _outside: _yard.follow(_player)
+	_bag_model.player = _player
+	_gait.rest(Vector2.DOWN if _outside else Vector2.UP)
+	_camera_lead = Vector2.ZERO
+	_focus = _player - Vector2(0,39)
+	_focus_section = House.HALL
+	_place_camera(Vector3.ZERO)
+	_ground.marks.queue_redraw()
+	_actor.queue_redraw()
 
 
 func _refresh_offers(_id := "", _state := "") -> void:
@@ -271,7 +366,11 @@ func fade_room_sound() -> void:
 
 
 func _play_step(level: float) -> void:
-	_footfall.stream = Footfalls[1] if _footfall.stream == Footfalls[0] else Footfalls[0]
+	if _outside:
+		var stone := _yard.on_stone(_player)
+		_footfall.stream = preload("res://素材/孤兒院/石徑.wav") if stone else preload("res://素材/孤兒院/草地.wav")
+	else:
+		_footfall.stream = Footfalls[1] if _footfall.stream == Footfalls[0] else Footfalls[0]
 	_footfall.pitch_scale = 1.03 if _footfall.stream == Footfalls[0] else .97
 	_footfall.volume_db = level + STEP_TRIM_DB
 	_footfall.play()
@@ -301,7 +400,7 @@ func _notify(message: String) -> void:
 	_fade.tween_callback(_notice.hide)
 
 func _near_knives() -> bool:
-	return people.loadout.quests.at_step(Quest.KNIVES,0) and House.location(_player) == House.KITCHEN and _player.distance_to(KNIFE_POS) <= KNIFE_REACH
+	return not _outside and people.loadout.quests.at_step(Quest.KNIVES,0) and House.location(_player) == House.KITCHEN and _player.distance_to(KNIFE_POS) <= KNIFE_REACH
 
 func _take_knives() -> void:
 	if not _near_knives(): return
@@ -324,6 +423,7 @@ func _resume_exploration() -> void:
 
 func _leave_bed() -> void:
 	_seated = false
+	_prepare_yard()
 	_player = BEDSIDE
 	# 下床鏡頭會在半秒內插值到這個位置，落地就能接續一般跟隨。
 	_focus = BEDSIDE - Vector2(0, 39)
@@ -391,6 +491,9 @@ func _place_camera(shot: Vector3) -> void:
 	# 起身前保留床邊全景，落地後改為跟隨。交談的構圖和視窗內文字互相獨立。
 	var follow := smoothstep(0.0, 1.0, _dismount)
 	var zoom := unit * lerpf(lerpf(1.0, WALK_ZOOM, follow), TALK_ZOOM, shot.z)
+	if _outside:
+		_yard.camera(size, _focus, zoom)
+		return
 	var base := HOME_CENTER.lerp(_focus, follow)
 	var offset := Vector2(shot.x, shot.y) * zoom
 	var dialogue_height := DialogueBox.FRAME_HEIGHT + DialogueBox.FRAME_BOTTOM
@@ -425,6 +528,11 @@ func _track_player(delta: float, displacement: Vector2) -> void:
 	var velocity := (displacement / maxf(.001, delta)).limit_length(MOVE_SPEED)
 	_camera_lead = _camera_lead.lerp(velocity * .085, 1.0 - exp(-12.0 * delta))
 	var target := _player - Vector2(0, 39) + _camera_lead
+	if _outside:
+		if _focus.is_equal_approx(target): return
+		_focus = _focus.lerp(target,1.0 - exp(-10.5 * delta))
+		_place_camera(_shot)
+		return
 	# 外牆邊留一點黑，避免鏡頭跟到整片空白。
 	var left := (House.REFECTORY.position.x if _doors[House.KITCHEN].locked else House.PANTRY.position.x) + 200
 	target = target.clamp(Vector2(left, HOME_CENTER.y), Vector2(House.STUDY.end.x - 202, House.STUDY.get_center().y + 24))
@@ -496,6 +604,18 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _cabin.scale.x <= 0.0 or (not _seated and _dismount < 1.0):
 		return
+	if _outside:
+		var yard_point: Vector2 = _yard.transform.affine_inverse() * event.position
+		if _yard.hits_sign(yard_point) and _yard.near_sign(_player):
+			_read_sign()
+			accept_event()
+			return
+		var path := _yard.grid.route(_player, _yard.destination(yard_point))
+		if not path.is_empty():
+			_waypoints = path
+			_actor.queue_redraw()
+		accept_event()
+		return
 	var point: Vector2 = _cabin.transform.affine_inverse() * event.position
 	if point.distance_to(KNIFE_POS) <= 22 and _near_knives():
 		accept_event()
@@ -548,10 +668,25 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 
 
+func _read_sign() -> void:
+	_waypoints.clear()
+	_gait.rest(_yard.sign_at - _player)
+	_actor.queue_redraw()
+	_notify(Copy.Room.SIGN)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not _active or not Controls.key_press(event):
 		return
 	if not Controls.matches(event, &"interact") or (not _seated and _dismount < 1.0):
+		return
+	if _outside:
+		if _yard.at_door(_player):
+			get_viewport().set_input_as_handled()
+			_cross_gate()
+		elif _yard.near_sign(_player):
+			get_viewport().set_input_as_handled()
+			_read_sign()
 		return
 	var target := _near_npc()
 	if _near_mirror():
@@ -562,7 +697,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_speak(target, target.talk_event(people))
 	elif _near_gate():
 		get_viewport().set_input_as_handled()
-		_leave_house()
+		_cross_gate()
 	else:
 		for door in _closed_doors:
 			if door.in_reach(_player):
@@ -619,7 +754,7 @@ func _process(delta: float) -> void:
 	elif not _waypoints.is_empty():
 		var next := _waypoints[0]
 		var target := _player.move_toward(next, distance)
-		var barrier := _blocking_door(_player, target)
+		var barrier := _blocking_door(_player, target) if not _outside else null
 		if barrier == null:
 			_player = target
 		elif not barrier.open_requested:
@@ -637,6 +772,12 @@ func _process(delta: float) -> void:
 	var was_moving := _gait.weight > 0.0
 	if _gait.advance(displacement, delta):
 		_play_step(-15)
+	if _outside:
+		if was_moving or previous != _player:
+			_yard.follow(_player)
+			_actor.queue_redraw()
+		_track_player(delta,displacement)
+		return
 	var at_mirror := _arrival == Arrival.MIRROR and _waypoints.is_empty()
 	if at_mirror:
 		_gait.rest(Vector2.UP)
@@ -668,7 +809,7 @@ func _process(delta: float) -> void:
 
 func _near_mirror() -> bool:
 	# 以腳底投影對準鏡面，碰到左右邊框也能互動。
-	return not _seated and House.HOME.has_point(_player) and _player.y <= MIRROR_STEP.y + MIRROR_REACH \
+	return not _outside and not _seated and House.HOME.has_point(_player) and _player.y <= MIRROR_STEP.y + MIRROR_REACH \
 		and absf(_player.x - MIRROR_STEP.x) <= MIRROR.size.x * .5 + House.HALF_WIDTH
 
 
@@ -702,11 +843,12 @@ func _near_npc() -> Actor:
 
 
 func _walk(step: Vector2) -> void:
-	var target := (_player + step).clamp(_house.walkable.position, _house.walkable.end - Vector2(.01, .01))
+	var bounds: Rect2 = _yard.grid.walkable if _outside else _house.walkable
+	var target := (_player + step).clamp(bounds.position, bounds.end - Vector2(.01, .01))
 	if _clear_walk(_player, target):
 		_player = target
 		return
-	var aligned := House.align_at_jamb(_player, step)
+	var aligned := _player if _outside else House.align_at_jamb(_player, step)
 	if aligned != _player and _clear_walk(_player, aligned):
 		_player = aligned
 		return
@@ -733,6 +875,7 @@ func _slide_axis(to: Vector2) -> void:
 
 
 func _clear_walk(from: Vector2, to: Vector2) -> bool:
+	if _outside: return _yard.grid.clear_path(from, to)
 	return _house.clear_path(from, to) and _blocking_door(from, to) == null
 
 
@@ -777,13 +920,30 @@ func _window_light(at: Vector2, offset := Vector2.ZERO) -> float:
 
 
 func _draw_traveler() -> void:
+	if _outside:
+		_actor.draw_set_transform(_player + Vector2(1,16),0,Vector2(1,.30))
+		_actor.draw_circle(Vector2.ZERO, 13, Color(0.08,0.07,0.05,.45),true,-1,true)
+		_actor.draw_set_transform(Vector2.ZERO)
+		var outdoor_life := people.loadout.life
+		_gait.draw(_actor, _player, Color.WHITE, Vector3(.28,.06,.05), outdoor_life.progress() if outdoor_life.meal != null else -1.0)
+		if _active:
+			if not _waypoints.is_empty():
+				_actor.draw_circle(_waypoints[-1],7,Color(1,.93,.7,.8),false,1.2,true)
+			if _yard.at_door(_player):
+				_draw_hint(_yard.landing - Vector2(0,73), Controls.hint(Copy.Room.ENTER))
+			elif _player.x > 1578 * Yard.UNIT:
+				_draw_hint(_player - Vector2(28,37), Copy.Room.EAST)
+			elif _yard.near_sign(_player):
+				_draw_hint(_yard.sign_at - Vector2(0,85),Controls.hint(Copy.Room.READ_SIGN))
+			elif _yard.at_edge(_player):
+				_draw_hint(_player - Vector2(0,37),Copy.Room.HILL_END)
+		return
 	if people.loadout.quests.at_step(Quest.KNIVES,0):
 		_actor.draw_texture_rect(Icons.icon(Icons.KNIVES), Rect2(KNIFE_POS - Vector2(16,16),Vector2(32,32)),false)
 		if _active and _near_knives():
 			# 從工作檯後方靠近時，避免提示蓋住主角。
-			var hint := KNIFE_POS + Vector2(-60, 31 if _player.y < KNIFE_POS.y - 23 else -49)
-			_actor.draw_rect(Rect2(hint, Vector2(120, 22)), Color(0,0,0,.78))
-			_actor.draw_string(get_theme_default_font(), hint + Vector2(0,16), Controls.hint(Copy.Room.TAKE_KNIFE), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Ui.BAG_TEXT)
+			var hint := KNIFE_POS + Vector2(0, 34 if _player.y < KNIFE_POS.y - 23 else -35)
+			_draw_hint(hint, Controls.hint(Copy.Room.TAKE_KNIFE))
 	if _active and _shot.z <= 0.001 and (_seated or _dismount >= 1.0):
 		_draw_interaction_hints()
 	var at := _player
@@ -810,25 +970,32 @@ func _draw_traveler() -> void:
 	_quilt.visible = _dismount < 1.0 and at.x < BED.end.x + 12
 
 
-func _draw_interaction_hints() -> void:
+# 場景鏡頭放大後，互動提示約為 17 像素，底色隨按鍵與人名寬度收合。
+func _draw_hint(center: Vector2, line: String, backdrop := true) -> void:
 	var font := get_theme_default_font()
+	var half := ceilf(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, HINT_SIZE).x * .5)
+	_actor.draw_set_transform(center, 0.0, Vector2.ONE * HINT_SCALE)
+	if backdrop:
+		_actor.draw_rect(Rect2(-half - 7, -11, 2 * half + 14, 22), Color(0, 0, 0, .72))
+	var baseline := roundf((font.get_ascent(HINT_SIZE) - font.get_descent(HINT_SIZE)) * .5)
+	_actor.draw_string(font, Vector2(-half, baseline), line, HORIZONTAL_ALIGNMENT_CENTER, 2 * half,
+		HINT_SIZE, Ui.BAG_TEXT if backdrop else Color("#bcbcbc"))
+	_actor.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_interaction_hints() -> void:
 	if _seated:
-		_actor.draw_string(font, HOME_ORIGIN + Vector2(0, ROOM_SIZE.y + 31), Controls.hint(Copy.Room.BEDSIDE),
-			HORIZONTAL_ALIGNMENT_CENTER, ROOM_SIZE.x, 16, Color("#bcbcbc"))
+		_draw_hint(HOME_ORIGIN + Vector2(ROOM_SIZE.x * .5, ROOM_SIZE.y + 25), Controls.hint(Copy.Room.BEDSIDE), false)
 		return
 	if not _waypoints.is_empty() and _arrival == Arrival.FLOOR:
 		_actor.draw_circle(_waypoints[-1], 7.0, Color(Ui.ROOM_LIGHT, .62), false, 1.15, true)
 	if _near_mirror():
-		var pos := MIRROR.position + Vector2(MIRROR.size.x * .5 - 57, 18)
-		_actor.draw_rect(Rect2(pos - Vector2(0,16), Vector2(114,22)), Color(0,0,0,.8))
-		_actor.draw_string(font, pos, Controls.hint(Copy.Room.MIRROR), HORIZONTAL_ALIGNMENT_CENTER, 114, 15, Color.WHITE)
+		_draw_hint(MIRROR.position + Vector2(MIRROR.size.x * .5, 7), Controls.hint(Copy.Room.MIRROR))
 	var target := _near_npc()
 	if target != null:
 		var line := Controls.hint(Copy.Room.TALK) % target.profile.display_name
-		var width := maxf(110, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14)
-		var caption := target.at - Vector2(width * .5, 57 if target.quest_marker else 31)
-		_actor.draw_rect(Rect2(caption - Vector2(0, 16), Vector2(width, 21)), Color(0, 0, 0, .66))
-		_actor.draw_string(font, caption, line, HORIZONTAL_ALIGNMENT_CENTER, width, 15, Color("#dedede"))
+		var y := minf(target.at.y - (60 if target.quest_marker else 35), _player.y - 35)
+		_draw_hint(Vector2(target.at.x, y), line)
 	var prompt := ""
 	var hint_door: Door
 	if _near_gate():
@@ -846,14 +1013,12 @@ func _draw_interaction_hints() -> void:
 				prompt = Controls.hint(Copy.Room.CLOSE_DOOR if door.open_requested else Copy.Room.OPEN_DOOR)
 				break
 	if not prompt.is_empty():
-		var tag_width := ceilf(font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 12
 		# 門前的提示靠近門楣，從另一面接近時避開主角頭頂。
-		var anchor := _player - Vector2(tag_width * .5, 49)
+		var anchor := _player - Vector2(0, 36)
 		if hint_door:
 			var above := hint_door.prompt_anchor()
-			anchor = Vector2(above.x - tag_width * .5, minf(anchor.y, above.y))
-		_actor.draw_rect(Rect2(anchor, Vector2(tag_width, 19)), Color(0, 0, 0, .74))
-		_actor.draw_string(font, anchor + Vector2(0, 14), prompt, HORIZONTAL_ALIGNMENT_CENTER, tag_width, 14, Color.WHITE)
+			anchor = Vector2(above.x, minf(anchor.y, above.y + 12))
+		_draw_hint(anchor, prompt)
 
 
 func _door_hit(section: String, point: Vector2) -> bool:

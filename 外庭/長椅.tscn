@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
+
+[node name="長椅" type="Node2D"]
+script = ExtResource("script")
+footprints = Array[Rect2]([Rect2(-58, -34, 115, 42)])
+cover = Rect2(-70, -68, 140, 65)
+
+[node name="貼地影" type="Polygon2D" parent="."]
+color = Color(0.09, 0.08, 0.07, 0.38)
+polygon = PackedVector2Array(58.00, -3.00, 55.99, -0.67, 50.10, 1.50, 40.72, 3.36, 28.50, 4.79, 14.27, 5.69, -1.00, 6.00, -16.27, 5.69, -30.50, 4.79, -42.72, 3.36, -52.10, 1.50, -57.99, -0.67, -60.00, -3.00, -57.99, -5.33, -52.10, -7.50, -42.72, -9.36, -30.50, -10.79, -16.27, -11.69, -1.00, -12.00, 14.27, -11.69, 28.50, -10.79, 40.72, -9.36, 50.10, -7.50, 55.99, -5.33)
+
+[node name="外觀" type="Polygon2D" parent="."]
+texture = ExtResource("ink")
+polygon = PackedVector2Array(-52, -27, -46, -38, 54, -38, 51, -25, 47, -24, 47, 2, 39, 2, 38, -14, -36, -14, -39, 2, -46, 2, -46, -23, -52, -23)
+uv = PackedVector2Array(563, 348, 569, 337, 669, 337, 666, 350, 662, 351, 662, 377, 654, 377, 653, 361, 579, 361, 576, 377, 569, 377, 569, 352, 563, 352)

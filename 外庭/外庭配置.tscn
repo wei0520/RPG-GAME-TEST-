@@ -1,0 +1,91 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://外庭/草地.tscn" id="a0"]
+[ext_resource type="PackedScene" path="res://外庭/石板.tscn" id="a1"]
+[ext_resource type="PackedScene" path="res://外庭/林緣.tscn" id="a2"]
+[ext_resource type="PackedScene" path="res://外庭/孤兒院.tscn" id="a3"]
+[ext_resource type="PackedScene" path="res://外庭/長椅.tscn" id="a4"]
+[ext_resource type="PackedScene" path="res://外庭/提桶.tscn" id="a5"]
+[ext_resource type="PackedScene" path="res://外庭/雨水桶.tscn" id="a6"]
+[ext_resource type="PackedScene" path="res://外庭/西牆.tscn" id="a7"]
+[ext_resource type="PackedScene" path="res://外庭/院牆.tscn" id="a8"]
+[ext_resource type="PackedScene" path="res://外庭/木籬.tscn" id="a9"]
+[ext_resource type="PackedScene" path="res://外庭/石階.tscn" id="a10"]
+[ext_resource type="PackedScene" path="res://外庭/坡石.tscn" id="a11"]
+[ext_resource type="PackedScene" path="res://外庭/溪石.tscn" id="a12"]
+[ext_resource type="PackedScene" path="res://外庭/小石.tscn" id="a13"]
+[ext_resource type="PackedScene" path="res://外庭/野花.tscn" id="a14"]
+[ext_resource type="PackedScene" path="res://外庭/雛菊.tscn" id="a15"]
+[ext_resource type="PackedScene" path="res://外庭/老樹.tscn" id="a16"]
+[ext_resource type="PackedScene" path="res://外庭/晾衣架.tscn" id="a17"]
+
+[ext_resource type="PackedScene" path="res://外庭/東籬.tscn" id="east"]
+
+[ext_resource type="PackedScene" path="res://外庭/下坡村道.tscn" id="hill"]
+
+[node name="外庭配置" type="Node2D"]
+
+[node name="草地" parent="." instance=ExtResource("a0")]
+position = Vector2(0, 0)
+
+[node name="石板" parent="." instance=ExtResource("a1")]
+position = Vector2(0, 0)
+
+[node name="林緣" parent="." instance=ExtResource("a2")]
+position = Vector2(0, 0)
+
+[node name="孤兒院" parent="." instance=ExtResource("a3")]
+position = Vector2(834, 352)
+
+[node name="長椅" parent="." instance=ExtResource("a4")]
+position = Vector2(615, 375)
+
+[node name="提桶" parent="." instance=ExtResource("a5")]
+position = Vector2(679, 379)
+
+[node name="雨水桶" parent="." instance=ExtResource("a6")]
+position = Vector2(1134, 422)
+
+[node name="西牆" parent="." instance=ExtResource("a7")]
+position = Vector2(59, 412)
+
+[node name="院牆" parent="." instance=ExtResource("a8")]
+position = Vector2(718, 810)
+
+[node name="木籬" parent="." instance=ExtResource("a9")]
+position = Vector2(928, 811)
+
+[node name="坡石" parent="." instance=ExtResource("a11")]
+position = Vector2(788, 915)
+
+[node name="下坡村道" parent="." instance=ExtResource("hill")]
+
+[node name="石階" parent="." instance=ExtResource("a10")]
+position = Vector2(792, 801)
+
+[node name="溪石" parent="." instance=ExtResource("a12")]
+position = Vector2(969, 675)
+
+[node name="小石" parent="." instance=ExtResource("a13")]
+position = Vector2(1596, 479)
+
+[node name="野花" parent="." instance=ExtResource("a14")]
+position = Vector2(954, 551)
+
+[node name="樹下花" parent="." instance=ExtResource("a14")]
+position = Vector2(104, 731)
+
+[node name="雛菊" parent="." instance=ExtResource("a15")]
+position = Vector2(664, 703)
+
+[node name="籬前花" parent="." instance=ExtResource("a15")]
+position = Vector2(1512, 711)
+
+[node name="老樹" parent="." instance=ExtResource("a16")]
+position = Vector2(178, 728)
+
+[node name="晾衣架" parent="." instance=ExtResource("a17")]
+position = Vector2(446, 570)
+
+[node name="東籬" parent="." instance=ExtResource("east")]
+position = Vector2(1647,359)

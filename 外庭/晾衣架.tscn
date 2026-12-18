@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/晾衣架.gd" id="script"]
+
+[node name="晾衣架" type="Node2D"]
+script = ExtResource("script")
+footprints = Array[Rect2]([Rect2(-5, -7, 194, 12)])
+cover = Rect2(-18,-120,220,121)

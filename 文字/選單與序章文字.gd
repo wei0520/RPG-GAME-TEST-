@@ -45,7 +45,13 @@ class Room:
 	const CLOSE_DOOR := "[{interact}] 關門"
 	const LOCKED := "已上鎖"
 	const BEDSIDE := "{movement}／方向鍵／點地面下床"
-	const LEAVE := "[{interact}] 選擇武器"
+	const LEAVE := "[{interact}] 前往外庭"
+	const ENTER := "[{interact}] 回到孤兒院"
+	const READ_SIGN := "[{interact}] 查看路牌"
+	const SIGN := "上坡回孤兒院。下坡到水井，往西南走就是鐵匠鋪。"
+	const HILL_END := "前方通往村裡的水井，暫未開放。"
+	const EAST := "木欄擋住了去路。"
+	const YARD_ERROR := "外庭載入失敗，請再試一次。"
 
 
 class Mirror:

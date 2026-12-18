@@ -6,7 +6,6 @@ const Director = preload("res://NPC/002_赫爾歐伯斯/場景動作.gd")
 const Game = preload("res://遊戲流程.gd")
 
 var room: Room
-var exits := 0
 var failures := 0
 var crossed: Array[String] = []
 
@@ -23,7 +22,6 @@ func _run() -> void:
 	game.free()
 	room.size = Vector2(1280, 720)
 	root.add_child(room)
-	room.exit_requested.connect(func(): exits += 1)
 	room.sit_up(2.0)
 	room.people.remember("001", "惡夢", "坦白")
 	room.set_active(true)
@@ -158,10 +156,12 @@ func _run() -> void:
 	room._close_bag()
 	_check(hint.visible and hint.size.x == 36, "背包關閉恢復提示")
 	_walk_to(House.GATE_STEP, House.HALL)
-	_check(exits == 0 and room._active, "走到門邊也不會自動結束序章")
+	_check(not room._outside and room._active, "走到門邊也不會自動結束序章")
 	_press_e()
 	_press_e()
-	_check(exits == 1 and not room._active, "大門接回武器選擇且只觸發一次")
+	_check(room._crossing and not room._active, "大門轉場期間連按不會重複觸發")
+	await create_timer(1.75).timeout
+	_check(room._outside and room._active and room._yard.visible and not room._cabin.visible, "大門前往外庭")
 	room.queue_free()
 	await create_timer(.75).timeout
 	print("Orphanage regression: %d failed" % failures)

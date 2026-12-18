@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
+
+[ext_resource type="Shader" path="res://外庭/草邊.gdshader" id="edge"]
+
+[sub_resource type="ShaderMaterial" id="edge0"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(145, 70)
+shader_parameter/widths = Vector4(20,0,22,0)
+
+[sub_resource type="ShaderMaterial" id="edge1"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(230, 70)
+shader_parameter/widths = Vector4(31,0,30,0)
+
+[node name="林緣" type="Node2D"]
+script = ExtResource("script")
+
+[node name="遠樹" type="Sprite2D" parent="."]
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 0, 1672, 70)
+
+[node name="西側林木" type="Polygon2D" parent="."]
+texture = ExtResource("ink")
+polygon = PackedVector2Array(0, 0, 102, 0, 102, 75, 51, 109, 31, 200, 43, 332, 0, 427)
+uv = PackedVector2Array(0, 0, 102, 0, 102, 75, 51, 109, 31, 200, 43, 332, 0, 427)
+
+[node name="樹枝" type="Sprite2D" parent="."]
+material = SubResource("edge0")
+position = Vector2(124, 0)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(542, 0, 145, 70)
+region_filter_clip_enabled = true
+
+[node name="山牆後方" type="Sprite2D" parent="."]
+material = SubResource("edge1")
+position = Vector2(1163, 0)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(530, 0, 230, 70)
+region_filter_clip_enabled = true

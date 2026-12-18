@@ -1,0 +1,14 @@
+下坡村道
+
+「碎石泥地.jpg」
+Gravelly Sand · Dario Barresi / Poly Haven
+https://polyhaven.com/a/gravelly_sand
+https://polyhaven.com/license
+CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/
+原始下載　https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_diff_1k.jpg
+SHA256　BC1624594CE807F04EAA023F6F9DF93FFEFD20904570CD46CA302B954EF80EEC
+檔案未改動。Godot 以低飽和色盤取樣並融合路邊草色。
+
+「岩坡草木.png」
+內建 ImageGen 依本作全村配置概念圖繪製。透明圖集包含岩塊、岩壁、灌木與草花。
+One original transparent PNG sprite sheet for the countryside in my 2D game. The attached village concept is a STYLE reference ONLY: sample the grey boulders, grassy shore and plants by the stream. Draw JUST FOUR isolated modular landscape cutouts arranged as a precise 2 x 2 grid, landscape aspect ratio 3:2. Each sprite is centered in its own equal quadrant with a clear invisible gutter at the halfway point both horizontally and vertically. Absolutely transparent background. No text, no gridlines or squares. All four props are viewed looking slightly downward at the front in the same near-orthographic front-facing 3/4 top-down game perspective as reference. Hand-clustered fine pixel art, illustrative and very restrained grey, slate, straw and olive. Sunlight from upper left, deep grey shadows on right, a few broken pale highlights. Distinct asymmetric organic silhouettes. TOP LEFT: a low horizontal bank of 5 or 6 large rugged slate-grey rocky outcrops with moss and scattered small dry grasses, like the crag immediately to the right of stairs in reference. TOP RIGHT: a different higher exposed slanted granite ledge of 3 large crags, broad broken angular planes and crevices, a fringe of weathered golden grasses draping partly over from the top. BOTTOM LEFT: a single group of layered very dark leafy windblown broadleaf shrubs, grey olive, uneven and lit only at the upper left. BOTTOM RIGHT: a single tuft of mixed long slender straw-tipped meadow grasses and a few small muted ivory daisies, roughly triangular tuft, airy. No tree trunks, no buildings, no water, no roads, no scenery, no dirt islands, no horizontal ground surrounding the objects. Keep the bottoms irregular and close cropped around the bases of each asset. Must be possible to separate with a single vertical and single horizontal cut down the middle.

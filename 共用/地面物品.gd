@@ -71,7 +71,7 @@ func setup(actor: Battle, scene: StringName, world: Node, inventory: Control, re
 	_loss.z_index = 12
 	_loss.hide()
 	_hint = _chip(0, 0)
-	_hint.add_theme_font_size_override("font_size", 13)
+	_hint.add_theme_font_size_override("font_size", 12)
 	_notice = _chip(320, 0)
 	_notice.set_anchors_preset(PRESET_CENTER_TOP)
 	_notice.position = Vector2((size.x - 320) * .5, 58)

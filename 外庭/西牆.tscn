@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
+
+[ext_resource type="Shader" path="res://外庭/草邊.gdshader" id="edge"]
+
+[sub_resource type="ShaderMaterial" id="edge0"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(81, 119)
+shader_parameter/widths = Vector4(0, 1, 27, 45)
+
+[node name="西牆" type="Node2D"]
+script = ExtResource("script")
+footprints = Array[Rect2]([Rect2(-59, -412, 89, 417), Rect2(-59, -412, 62, 462)])
+
+[node name="附草" type="Sprite2D" parent="."]
+material = SubResource("edge0")
+position = Vector2(-59, -57)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 355, 81, 119)
+region_filter_clip_enabled = true
+
+[node name="外觀" type="Polygon2D" parent="."]
+texture = ExtResource("ink")
+polygon = PackedVector2Array(-59, 10, 3, -88, 30, -90, 30, -49, -59, 120)
+uv = PackedVector2Array(0, 422, 62, 324, 89, 322, 89, 363, 0, 532)

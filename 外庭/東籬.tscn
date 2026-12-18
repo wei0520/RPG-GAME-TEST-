@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/東籬.gd" id="script"]
+
+[node name="東籬" type="Node2D"]
+script = ExtResource("script")
+footprints = Array[Rect2]([Rect2(-10, -12, 22, 435)])

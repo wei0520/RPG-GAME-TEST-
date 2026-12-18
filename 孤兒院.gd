@@ -1,6 +1,5 @@
-extends RefCounted
+extends "res://共用/步行路網.gd"
 
-const Arena = preload("res://戰場座標與路徑.gd")
 const BEDROOM := "臥室"
 const NORTH := "內廊"
 const HALL := "走廊"
@@ -26,9 +25,6 @@ const BEDS := [BED, OTHER_BEDS[0], OTHER_BEDS[1]]
 const MIRROR := Rect2(327, 23, 54, 87)
 const BOUNDS := Rect2(PANTRY.position.x, 0, STUDY.end.x - PANTRY.position.x, STUDY.end.y)
 # 座標在軀幹中心，鞋底落在下方 7 至 19 像素之間。
-const HALF_WIDTH := 9.0
-const HEEL := 7.0
-const TOE := 19.0
 const OUTER_EDGE := 7.0
 const DOOR_WIDTH := 40.0
 const DINING_LOCK := Rect2(REFECTORY.position.x - 12, 550 - DOOR_WIDTH * .5, 24, DOOR_WIDTH)
@@ -114,13 +110,9 @@ const DIVIDERS := [
 	Rect2(STUDY.position.x, OPENINGS[OFFICE].end.y, 0, BOUNDS.end.y - OPENINGS[OFFICE].end.y),
 ]
 
-var walkable := BOUNDS.grow_individual(-OUTER_EDGE - HALF_WIDTH, -WALL_BASE + HEEL,
-	-OUTER_EDGE - HALF_WIDTH, -OUTER_EDGE - TOE)
-var obstacles: Array[Rect2] = []
-var _graph := AStar2D.new()
-
-
 func _init(residents: Array[Rect2]) -> void:
+	walkable = BOUNDS.grow_individual(-OUTER_EDGE - HALF_WIDTH, -WALL_BASE + HEEL,
+		-OUTER_EDGE - HALF_WIDTH, -OUTER_EDGE - TOE)
 	# 用主角的鞋底範圍擴展實體邊緣。點地尋路和鍵盤走位共用同一份資料。
 	for room: Rect2 in CLOSED_ROOMS:
 		_block(room)
@@ -149,10 +141,6 @@ func _init(residents: Array[Rect2]) -> void:
 	for body in residents:
 		_block(body)
 	_build_paths()
-
-
-func _block(body: Rect2) -> void:
-	obstacles.append(body.grow_individual(HALF_WIDTH, TOE, HALF_WIDTH, -HEEL))
 
 
 static func closed_door(room: Rect2) -> Rect2:
@@ -212,45 +200,3 @@ static func align_at_jamb(at: Vector2, step: Vector2) -> Vector2:
 		elif step.x * offset.x > 0 and absf(offset.y) <= DOOR_WIDTH * .5 and absf(offset.x) < 28:
 			return at + Vector2(0, clampf(offset.y, -step.length(), step.length()))
 	return at
-
-
-func clear_path(from: Vector2, to: Vector2) -> bool:
-	if not walkable.has_point(to):
-		return false
-	var span := Rect2(from, to - from).abs().grow(.01)
-	for obstacle in obstacles:
-		if obstacle.intersects(span) and not Arena.segment_clear(from, to, obstacle):
-			return false
-	return true
-
-
-func _build_paths() -> void:
-	# 牆角和桌角只連線一次。0、1 留作每次點地的起點與目的地。
-	var index := 2
-	for obstacle in obstacles:
-		for corner in Arena.corners_of(obstacle.grow(1.0)):
-			if clear_path(corner, corner):
-				_link_point(index, corner)
-				index += 1
-
-
-func _link_point(id: int, point: Vector2) -> void:
-	_graph.add_point(id, point)
-	for other in _graph.get_point_ids():
-		if other != id and clear_path(point, _graph.get_point_position(other)):
-			_graph.connect_points(id, other)
-
-
-func route(origin: Vector2, point: Vector2) -> PackedVector2Array:
-	if not clear_path(point, point):
-		return PackedVector2Array()
-	if clear_path(origin, point):
-		return PackedVector2Array([point])
-	_link_point(0, origin)
-	_link_point(1, point)
-	var path := _graph.get_point_path(0, 1)
-	_graph.remove_point(1)
-	_graph.remove_point(0)
-	if not path.is_empty():
-		path.remove_at(0)
-	return path

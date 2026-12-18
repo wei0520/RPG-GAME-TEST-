@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
+
+[ext_resource type="Shader" path="res://外庭/草邊.gdshader" id="edge"]
+
+[sub_resource type="ShaderMaterial" id="edge0"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(717, 114)
+shader_parameter/widths = Vector4(0, 21, 6, 39)
+
+[sub_resource type="ShaderMaterial" id="edge1"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(808, 117)
+shader_parameter/widths = Vector4(5, 23, 0, 42)
+
+[node name="坡石" type="Node2D"]
+script = ExtResource("script")
+
+[node name="西坡" type="Sprite2D" parent="."]
+material = SubResource("edge0")
+position = Vector2(-788, -88)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(0, 827, 717, 114)
+region_filter_clip_enabled = true
+
+[node name="東坡" type="Sprite2D" parent="."]
+material = SubResource("edge1")
+position = Vector2(76, -91)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(864, 824, 808, 117)
+region_filter_clip_enabled = true

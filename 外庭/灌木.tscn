@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
+[ext_resource type="Texture2D" path="res://素材/村莊/岩坡草木.png" id="atlas"]
+
+[ext_resource type="Shader" path="res://外庭/草木陰影.gdshader" id="penumbra"]
+
+[sub_resource type="ShaderMaterial" id="soft"]
+shader = ExtResource("penumbra")
+
+[node name="灌木" type="Node2D"]
+script = ExtResource("prop")
+footprints = Array[Rect2]([Rect2(-247,-50,494,59)])
+cover = Rect2(-341,-374,682,373)
+
+[node name="落影" type="Polygon2D" parent="."]
+material = SubResource("soft")
+color = Color(0.095,0.087,0.053,0.42)
+polygon = PackedVector2Array(-380,-116,401,-116,401,70,-380,70)
+
+[node name="外觀" type="Sprite2D" parent="."]
+texture_filter = 2
+texture = ExtResource("atlas")
+centered = false
+position = Vector2(-384,-415)
+region_enabled = true
+region_rect = Rect2(0,512,768,512)
+region_filter_clip_enabled = true

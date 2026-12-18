@@ -1,0 +1,398 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://外庭/老樹.tscn" id="p1"]
+[ext_resource type="PackedScene" path="res://外庭/灌木.tscn" id="p2"]
+[ext_resource type="PackedScene" path="res://外庭/芒草.tscn" id="p3"]
+[ext_resource type="PackedScene" path="res://外庭/苔岩.tscn" id="p4"]
+[ext_resource type="PackedScene" path="res://外庭/岩壁.tscn" id="p5"]
+[ext_resource type="PackedScene" path="res://外庭/溪石.tscn" id="p6"]
+[ext_resource type="PackedScene" path="res://外庭/小石.tscn" id="p7"]
+[ext_resource type="PackedScene" path="res://外庭/雛菊.tscn" id="p8"]
+[ext_resource type="PackedScene" path="res://外庭/野花.tscn" id="p9"]
+[ext_resource type="Texture2D" path="res://素材/村莊/碎石泥地.jpg" id="soil"]
+[ext_resource type="Shader" path="res://外庭/泥路.gdshader" id="road"]
+[ext_resource type="Script" path="res://外庭/路邊碎石.gd" id="chip"]
+[ext_resource type="Script" path="res://外庭/指路木牌.gd" id="post"]
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
+
+[sub_resource type="ShaderMaterial" id="dust"]
+shader = ExtResource("road")
+
+[node name="下坡村道" type="Node2D"]
+
+y_sort_enabled = true
+
+[node name="土路" type="Line2D" parent="."]
+material = SubResource("dust")
+texture = ExtResource("soil")
+texture_mode = 2
+texture_repeat = 2
+width = 217.0
+joint_mode = 0
+points = PackedVector2Array(790,918,790,1025,796,1070,810,1110,840,1150,884,1190,940,1240,988,1295,1018,1342,1032,1390,1032,1438,1015,1495,986,1540,935,1595,866,1646,780,1700,707,1757,667,1806,640,1860,635,1920,648,1973,684,2030,748,2098,802,2160,830,2220,835,2320,805,2440)
+
+[node name="碎石" type="Node2D" parent="土路"]
+script = ExtResource("chip")
+
+[node name="坡緣" type="Node2D" parent="."]
+script = ExtResource("prop")
+footprints = Array[Rect2]([Rect2(0,889,718,177),Rect2(866,891,810,177),Rect2(0,1010,145,1120),Rect2(1500,1010,185,1120),Rect2(0,2110,640,240),Rect2(855,2110,850,240)])
+
+[node name="岩壁1" parent="." instance=ExtResource("p5")]
+position = Vector2(20, 1045)
+scale = Vector2(0.6, 0.6)
+modulate = Color(0.77,0.77,0.747,1)
+
+[node name="灌木2" parent="." instance=ExtResource("p2")]
+position = Vector2(135, 1016)
+scale = Vector2(0.31, 0.31)
+modulate = Color(0.79,0.79,0.766,1)
+
+[node name="苔岩3" parent="." instance=ExtResource("p4")]
+position = Vector2(368, 1052)
+scale = Vector2(0.63, 0.63)
+modulate = Color(0.88,0.88,0.854,1)
+
+[node name="岩壁4" parent="." instance=ExtResource("p5")]
+position = Vector2(560, 1045)
+scale = Vector2(0.46, 0.46)
+modulate = Color(0.84,0.84,0.815,1)
+
+[node name="苔岩5" parent="." instance=ExtResource("p4")]
+position = Vector2(1040, 1069)
+scale = Vector2(0.49, 0.49)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="灌木6" parent="." instance=ExtResource("p2")]
+position = Vector2(1221, 1031)
+scale = Vector2(0.35, 0.35)
+modulate = Color(0.69,0.69,0.669,1)
+
+[node name="岩壁7" parent="." instance=ExtResource("p5")]
+position = Vector2(1400, 1065)
+scale = Vector2(-0.65, 0.65)
+modulate = Color(0.83,0.83,0.805,1)
+
+[node name="苔岩8" parent="." instance=ExtResource("p4")]
+position = Vector2(1625, 1068)
+scale = Vector2(0.5, 0.5)
+modulate = Color(0.78,0.78,0.757,1)
+
+[node name="灌木9" parent="." instance=ExtResource("p2")]
+position = Vector2(45, 1183)
+scale = Vector2(0.45, 0.45)
+modulate = Color(0.76,0.76,0.737,1)
+
+[node name="老樹10" parent="." instance=ExtResource("p1")]
+position = Vector2(234, 1292)
+scale = Vector2(0.95, 0.95)
+modulate = Color(0.87,0.87,0.844,1)
+
+[node name="灌木11" parent="." instance=ExtResource("p2")]
+position = Vector2(87, 1398)
+scale = Vector2(-0.41, 0.41)
+modulate = Color(0.66,0.66,0.640,1)
+
+[node name="岩壁12" parent="." instance=ExtResource("p5")]
+position = Vector2(50, 1580)
+scale = Vector2(-0.52, 0.52)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="灌木13" parent="." instance=ExtResource("p2")]
+position = Vector2(179, 1640)
+scale = Vector2(0.32, 0.32)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="老樹14" parent="." instance=ExtResource("p1")]
+position = Vector2(-15, 1830)
+scale = Vector2(1.2, 1.2)
+modulate = Color(0.75,0.75,0.728,1)
+
+[node name="灌木15" parent="." instance=ExtResource("p2")]
+position = Vector2(53, 1930)
+scale = Vector2(0.49, 0.49)
+modulate = Color(0.63,0.63,0.611,1)
+
+[node name="苔岩16" parent="." instance=ExtResource("p4")]
+position = Vector2(219, 2096)
+scale = Vector2(0.59, 0.59)
+modulate = Color(0.72,0.72,0.698,1)
+
+[node name="灌木17" parent="." instance=ExtResource("p2")]
+position = Vector2(1628, 1208)
+scale = Vector2(0.61, 0.61)
+modulate = Color(0.76,0.76,0.737,1)
+
+[node name="岩壁18" parent="." instance=ExtResource("p5")]
+position = Vector2(1555, 1365)
+scale = Vector2(0.53, 0.53)
+modulate = Color(0.72,0.72,0.698,1)
+
+[node name="灌木19" parent="." instance=ExtResource("p2")]
+position = Vector2(1587, 1498)
+scale = Vector2(-0.47, 0.47)
+modulate = Color(0.68,0.68,0.660,1)
+
+[node name="老樹20" parent="." instance=ExtResource("p1")]
+position = Vector2(1488, 1617)
+scale = Vector2(1.11, 1.11)
+modulate = Color(0.89,0.89,0.863,1)
+
+[node name="灌木21" parent="." instance=ExtResource("p2")]
+position = Vector2(1589, 1752)
+scale = Vector2(0.47, 0.47)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="苔岩22" parent="." instance=ExtResource("p4")]
+position = Vector2(1479, 1877)
+scale = Vector2(0.58, 0.58)
+modulate = Color(0.75,0.75,0.728,1)
+
+[node name="岩壁23" parent="." instance=ExtResource("p5")]
+position = Vector2(1582, 2040)
+scale = Vector2(0.53, 0.53)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="灌木24" parent="." instance=ExtResource("p2")]
+position = Vector2(1480, 2108)
+scale = Vector2(0.51, 0.51)
+modulate = Color(0.67,0.67,0.650,1)
+
+[node name="灌木25" parent="." instance=ExtResource("p2")]
+position = Vector2(-25, 2227)
+scale = Vector2(0.63, 0.63)
+modulate = Color(0.79,0.79,0.766,1)
+
+[node name="灌木26" parent="." instance=ExtResource("p2")]
+position = Vector2(329, 2208)
+scale = Vector2(0.51, 0.51)
+modulate = Color(0.74,0.74,0.718,1)
+
+[node name="苔岩27" parent="." instance=ExtResource("p4")]
+position = Vector2(539, 2215)
+scale = Vector2(-0.46, 0.46)
+modulate = Color(0.84,0.84,0.815,1)
+
+[node name="灌木28" parent="." instance=ExtResource("p2")]
+position = Vector2(1021, 2188)
+scale = Vector2(-0.42, 0.42)
+modulate = Color(0.71,0.71,0.689,1)
+
+[node name="岩壁29" parent="." instance=ExtResource("p5")]
+position = Vector2(1237, 2207)
+scale = Vector2(0.66, 0.66)
+modulate = Color(0.72,0.72,0.698,1)
+
+[node name="老樹30" parent="." instance=ExtResource("p1")]
+position = Vector2(1575, 2352)
+scale = Vector2(1.31, 1.31)
+modulate = Color(0.71,0.71,0.689,1)
+
+[node name="灌木31" parent="." instance=ExtResource("p2")]
+position = Vector2(505, 1114)
+scale = Vector2(0.28, 0.28)
+modulate = Color(0.75,0.75,0.728,1)
+
+[node name="灌木32" parent="." instance=ExtResource("p2")]
+position = Vector2(1361, 1190)
+scale = Vector2(-0.26, 0.26)
+modulate = Color(0.86,0.86,0.834,1)
+
+[node name="溪石33" parent="." instance=ExtResource("p6")]
+position = Vector2(1240, 1225)
+scale = Vector2(1.22, 1.22)
+modulate = Color(0.92,0.92,0.892,1)
+
+[node name="溪石34" parent="." instance=ExtResource("p6")]
+position = Vector2(755, 1440)
+scale = Vector2(1.05, 1.05)
+modulate = Color(0.97,0.97,0.941,1)
+
+[node name="小石35" parent="." instance=ExtResource("p7")]
+position = Vector2(366, 1170)
+scale = Vector2(1.3, 1.3)
+modulate = Color(0.95,0.95,0.921,1)
+
+[node name="小石36" parent="." instance=ExtResource("p7")]
+position = Vector2(1174, 1486)
+scale = Vector2(0.95, 0.95)
+modulate = Color(1,1,0.970,1)
+
+[node name="小石37" parent="." instance=ExtResource("p7")]
+position = Vector2(884, 1795)
+scale = Vector2(1, 1)
+modulate = Color(1,1,0.970,1)
+
+[node name="小石38" parent="." instance=ExtResource("p7")]
+position = Vector2(507, 1946)
+scale = Vector2(1.1, 1.1)
+modulate = Color(0.93,0.93,0.902,1)
+
+[node name="溪石39" parent="." instance=ExtResource("p6")]
+position = Vector2(1294, 1854)
+scale = Vector2(0.83, 0.83)
+modulate = Color(0.93,0.93,0.902,1)
+
+[node name="灌木40" parent="." instance=ExtResource("p2")]
+position = Vector2(466, 1500)
+scale = Vector2(0.22, 0.22)
+modulate = Color(0.76,0.76,0.737,1)
+
+[node name="老樹41" parent="." instance=ExtResource("p1")]
+position = Vector2(485, 1605)
+scale = Vector2(1.11, 1.11)
+modulate = Color(0.92,0.92,0.892,1)
+
+[node name="灌木42" parent="." instance=ExtResource("p2")]
+position = Vector2(340, 1658)
+scale = Vector2(-0.25, 0.25)
+modulate = Color(0.83,0.83,0.805,1)
+
+[node name="灌木43" parent="." instance=ExtResource("p2")]
+position = Vector2(1165, 1922)
+scale = Vector2(0.38, 0.38)
+modulate = Color(0.82,0.82,0.795,1)
+
+[node name="苔岩44" parent="." instance=ExtResource("p4")]
+position = Vector2(1055, 1974)
+scale = Vector2(0.35, 0.35)
+modulate = Color(0.98,0.98,0.951,1)
+
+[node name="灌木45" parent="." instance=ExtResource("p2")]
+position = Vector2(241, 1894)
+scale = Vector2(0.22, 0.22)
+modulate = Color(0.84,0.84,0.815,1)
+
+[node name="雛菊46" parent="." instance=ExtResource("p8")]
+position = Vector2(663, 1113)
+scale = Vector2(0.91, 0.91)
+modulate = Color(1,1,0.970,1)
+
+[node name="野花47" parent="." instance=ExtResource("p9")]
+position = Vector2(1120, 1105)
+scale = Vector2(0.92, 0.92)
+modulate = Color(1,1,0.970,1)
+
+[node name="雛菊48" parent="." instance=ExtResource("p8")]
+position = Vector2(712, 1356)
+scale = Vector2(0.78, 0.78)
+modulate = Color(1,1,0.970,1)
+
+[node name="野花49" parent="." instance=ExtResource("p9")]
+position = Vector2(1253, 1602)
+scale = Vector2(0.8, 0.8)
+modulate = Color(1,1,0.970,1)
+
+[node name="雛菊50" parent="." instance=ExtResource("p8")]
+position = Vector2(1276, 1633)
+scale = Vector2(0.58, 0.58)
+modulate = Color(1,1,0.970,1)
+
+[node name="雛菊51" parent="." instance=ExtResource("p8")]
+position = Vector2(442, 1792)
+scale = Vector2(0.81, 0.81)
+modulate = Color(1,1,0.970,1)
+
+[node name="野花52" parent="." instance=ExtResource("p9")]
+position = Vector2(583, 1661)
+scale = Vector2(0.75, 0.75)
+modulate = Color(1,1,0.970,1)
+
+[node name="雛菊53" parent="." instance=ExtResource("p8")]
+position = Vector2(875, 2018)
+scale = Vector2(0.69, 0.69)
+modulate = Color(1,1,0.970,1)
+
+[node name="芒草54" parent="." instance=ExtResource("p3")]
+position = Vector2(244, 1098)
+scale = Vector2(0.32, 0.32)
+modulate = Color(0.81,0.81,0.786,1)
+
+[node name="芒草55" parent="." instance=ExtResource("p3")]
+position = Vector2(625, 1064)
+scale = Vector2(0.2, 0.2)
+modulate = Color(0.93,0.93,0.902,1)
+
+[node name="芒草56" parent="." instance=ExtResource("p3")]
+position = Vector2(1356, 1240)
+scale = Vector2(-0.31, 0.31)
+modulate = Color(0.94,0.94,0.912,1)
+
+[node name="芒草57" parent="." instance=ExtResource("p3")]
+position = Vector2(1288, 1190)
+scale = Vector2(0.16, 0.16)
+modulate = Color(0.82,0.82,0.795,1)
+
+[node name="芒草58" parent="." instance=ExtResource("p3")]
+position = Vector2(370, 1399)
+scale = Vector2(0.235, 0.235)
+modulate = Color(0.97,0.97,0.941,1)
+
+[node name="芒草59" parent="." instance=ExtResource("p3")]
+position = Vector2(718, 1487)
+scale = Vector2(0.24, 0.24)
+modulate = Color(0.85,0.85,0.825,1)
+
+[node name="芒草60" parent="." instance=ExtResource("p3")]
+position = Vector2(657, 1482)
+scale = Vector2(0.13, 0.13)
+modulate = Color(0.91,0.91,0.883,1)
+
+[node name="芒草61" parent="." instance=ExtResource("p3")]
+position = Vector2(1152, 1521)
+scale = Vector2(0.16, 0.16)
+modulate = Color(0.92,0.92,0.892,1)
+
+[node name="芒草62" parent="." instance=ExtResource("p3")]
+position = Vector2(1426, 1661)
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.84,0.84,0.815,1)
+
+[node name="芒草63" parent="." instance=ExtResource("p3")]
+position = Vector2(533, 1680)
+scale = Vector2(0.15, 0.15)
+modulate = Color(0.95,0.95,0.921,1)
+
+[node name="芒草64" parent="." instance=ExtResource("p3")]
+position = Vector2(256, 1706)
+scale = Vector2(0.29, 0.29)
+modulate = Color(0.86,0.86,0.834,1)
+
+[node name="芒草65" parent="." instance=ExtResource("p3")]
+position = Vector2(896, 1844)
+scale = Vector2(-0.24, 0.24)
+modulate = Color(0.91,0.91,0.883,1)
+
+[node name="芒草66" parent="." instance=ExtResource("p3")]
+position = Vector2(995, 2025)
+scale = Vector2(0.29, 0.29)
+modulate = Color(0.83,0.83,0.805,1)
+
+[node name="芒草67" parent="." instance=ExtResource("p3")]
+position = Vector2(427, 2068)
+scale = Vector2(0.31, 0.31)
+modulate = Color(0.8,0.8,0.776,1)
+
+[node name="芒草68" parent="." instance=ExtResource("p3")]
+position = Vector2(482, 2087)
+scale = Vector2(-0.16, 0.16)
+modulate = Color(0.91,0.91,0.883,1)
+
+[node name="芒草69" parent="." instance=ExtResource("p3")]
+position = Vector2(598, 2221)
+scale = Vector2(0.21, 0.21)
+modulate = Color(0.94,0.94,0.912,1)
+
+[node name="芒草70" parent="." instance=ExtResource("p3")]
+position = Vector2(935, 2185)
+scale = Vector2(0.27, 0.27)
+modulate = Color(0.95,0.95,0.921,1)
+
+[node name="木牌" type="Node2D" parent="."]
+position = Vector2(952,1131)
+script = ExtResource("post")
+footprints = Array[Rect2]([Rect2(-10,-8,20,20)])
+cover = Rect2(-46,-136,92,136)
+
+[node name="路口" type="Marker2D" parent="."]
+position = Vector2(757,2090)

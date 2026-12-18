@@ -4,6 +4,11 @@ const Ui = preload("res://共用/介面主題.gd")
 const Quest = preload("res://任務紀錄.gd")
 const WIDTH := 264
 const ROW := 55
+const PULSE_TIME := .42
+const SWITCH_AT := 1.18
+const REVEAL_END := SWITCH_AT + .32
+# 只延後右側文字。任務本、背包和場景在拾取當下就讀到新進度。
+var _transitions: Dictionary[String, float] = {}
 var book: Quest
 var ids: Array[String] = []
 var exploring := false
@@ -21,8 +26,14 @@ func setup(data: Quest) -> void:
 func set_exploring(value: bool) -> void:
 	exploring = value
 	visible = exploring and not ids.is_empty()
+	if not visible and not _transitions.is_empty():
+		_transitions.clear()
+		queue_redraw()
+	set_process(not _transitions.is_empty())
 
-func _refresh(_id := "", _event := "") -> void:
+func _refresh(changed_id := "", event := "") -> void:
+	if event == "更新" and visible and changed_id in ids:
+		_transitions[changed_id] = 0.0
 	ids.clear()
 	for kind in ["主線","支線","委託","隱藏"]:
 		for id in book.entries:
@@ -30,9 +41,47 @@ func _refresh(_id := "", _event := "") -> void:
 				ids.append(id)
 				break
 		if ids.size() == 2: break
+	for id in _transitions.keys():
+		if id not in ids:
+			_transitions.erase(id)
 	size.y = ROW * ids.size() + 6
 	set_exploring(exploring)
 	queue_redraw()
+
+func _process(delta: float) -> void:
+	for id in _transitions.keys():
+		_transitions[id] += delta
+		if _transitions[id] >= REVEAL_END:
+			_transitions.erase(id)
+	set_process(not _transitions.is_empty())
+	queue_redraw()
+
+func _goal(id: String) -> String:
+	var step: int = book.entries[id].step
+	if _transitions.get(id, REVEAL_END) < SWITCH_AT:
+		step -= 1
+	return book.definitions[id].steps[step][0]
+
+# 兩道柔光沿目標上緣掠過，範圍限在完成的這一行。
+func _completion(y: int, age: float, alpha: float) -> void:
+	var mark := Vector2(19, y + 42)
+	var gold := Color("#f5d69a")
+	var t := fmod(age, PULSE_TIME) / PULSE_TIME
+	var light := sin(t * PI) if age < 2.0 * PULSE_TIME else 0.0
+	if light > 0:
+		var x := lerpf(32.0, 251.0, t)
+		var l := maxf(10, x - 72)
+		var r := minf(WIDTH, x + 65)
+		var clear := Color(gold, 0)
+		var lit := Color(gold, .29 * light)
+		draw_polygon(PackedVector2Array([Vector2(l,y+28), Vector2(x,y+28), Vector2(r,y+28),
+			Vector2(r,y+54), Vector2(x,y+54), Vector2(l,y+54)]), PackedColorArray([clear,lit,clear,clear,lit,clear]))
+		draw_line(Vector2(33,y+28), Vector2(250,y+28), Color(gold,.68 * light), 1.4)
+		draw_line(Vector2(x-7,y+28),Vector2(x+7,y+28), Color(Color.WHITE,light),1.5,true)
+		draw_circle(mark, 8.0, Color(gold,.23 * light))
+		draw_arc(mark, 6.0 + 7.0 * t, 0, TAU, 24, Color(gold,.6 * light), 1.0, true)
+	draw_polyline(PackedVector2Array([mark + Vector2(-5,0), mark + Vector2(-1,4), mark + Vector2(6,-5)]),
+		Color(gold.lerp(Color.WHITE,light), alpha), 2.0, true)
 
 func _draw() -> void:
 	var font := get_theme_default_font()
@@ -51,7 +100,6 @@ func _draw() -> void:
 	for i in ids.size():
 		var id := ids[i]
 		var spec: Dictionary = book.definitions[id]
-		var goal: String = spec.steps[book.entries[id].step][0]
 		var y := 3 + i * ROW
 		var p := Vector2(19,y+15)
 		draw_polyline(PackedVector2Array([p+Vector2.UP*7,p+Vector2.RIGHT*5,p+Vector2.DOWN*7,p+Vector2.LEFT*5,p+Vector2.UP*8]),gold,1.3,true)
@@ -60,8 +108,17 @@ func _draw() -> void:
 		_line(heading,Vector2(70,y+21),id,18,Ui.BAG_TEXT)
 		if i == 0: _line(font,Vector2(229,y+19),"[ J ]",12,Ui.BAG_MUTED)
 		draw_line(Vector2(33,y+28),Vector2(250,y+28),Color(gold,.35))
-		_line(font,Vector2(33,y+47),goal,13,Color("#e0dbd1"))
+		var age: float = _transitions.get(id, REVEAL_END)
+		var pos := Vector2(33, y + 47)
+		var ink := Color("#e0dbd1")
+		if age < SWITCH_AT:
+			ink = Color("#ffe6af", 1.0 - smoothstep(SWITCH_AT - .22, SWITCH_AT, age))
+			_completion(y, age, ink.a)
+		elif age < REVEAL_END:
+			ink.a = smoothstep(SWITCH_AT, REVEAL_END, age)
+			pos.y += 4 * (1.0 - ink.a)
+		_line(font, pos, _goal(id), 13, ink)
 
 func _line(font: Font, pos: Vector2, text: String, pt: int, ink: Color) -> void:
-	draw_string_outline(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,3,Color(0,0,0,.64))
+	draw_string_outline(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,3,Color(0,0,0,.64 * ink.a))
 	draw_string(font,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,ink)

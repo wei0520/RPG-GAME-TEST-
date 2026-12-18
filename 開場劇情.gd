@@ -94,7 +94,6 @@ func _ready() -> void:
 	_waking.people = people
 	_waking.name = "WakingRoom"
 	_waking.hide()
-	_waking.exit_requested.connect(_close_story)
 	add_child(_waking)
 	_waking.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_caption = Label.new()

@@ -1,0 +1,176 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
+
+[ext_resource type="Shader" path="res://外庭/草邊.gdshader" id="edge"]
+
+[sub_resource type="ShaderMaterial" id="edge0"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(464, 75)
+shader_parameter/widths = Vector4(26, 0, 63, 53)
+
+[sub_resource type="ShaderMaterial" id="edge1"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(189, 93)
+shader_parameter/widths = Vector4(53, 0, 17, 47)
+
+[sub_resource type="ShaderMaterial" id="edge2"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(174, 86)
+shader_parameter/widths = Vector4(41, 0, 45, 46)
+
+[sub_resource type="ShaderMaterial" id="edge3"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(223, 110)
+shader_parameter/widths = Vector4(11, 0, 22, 52)
+
+[sub_resource type="ShaderMaterial" id="edge4"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(297, 97)
+shader_parameter/widths = Vector4(9, 0, 0, 47)
+
+[sub_resource type="ShaderMaterial" id="edge5"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(94, 126)
+shader_parameter/widths = Vector4(45, 28, 0, 22)
+
+[sub_resource type="ShaderMaterial" id="edge6"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(273, 60)
+shader_parameter/widths = Vector4(28, 0, 35, 40)
+
+[sub_resource type="ShaderMaterial" id="edge7"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(91, 229)
+shader_parameter/widths = Vector4(0, 4, 42, 25)
+
+[sub_resource type="ShaderMaterial" id="edge8"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(488, 129)
+shader_parameter/widths = Vector4(72, 48, 54, 56)
+
+[sub_resource type="ShaderMaterial" id="edge9"]
+shader = ExtResource("edge")
+shader_parameter/span = Vector2(169, 68)
+shader_parameter/widths = Vector4(28, 0, 25, 16)
+
+[node name="孤兒院" type="Node2D"]
+script = ExtResource("script")
+footprints = Array[Rect2]([Rect2(-834, -352, 1672, 356), Rect2(320, -27, 225, 241)])
+
+[node name="後牆草影" type="Sprite2D" parent="."]
+material = SubResource("edge0")
+position = Vector2(-752, -1)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(82, 351, 464, 75)
+region_filter_clip_enabled = true
+
+[node name="牆角" type="Sprite2D" parent="."]
+material = SubResource("edge1")
+position = Vector2(-359, -2)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(920, 350, 189, 93)
+region_filter_clip_enabled = true
+
+[node name="牆角二" type="Sprite2D" parent="."]
+material = SubResource("edge2")
+position = Vector2(-206, -2)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1400, 350, 174, 86)
+region_filter_clip_enabled = true
+
+[node name="東牆草影" type="Sprite2D" parent="."]
+material = SubResource("edge3")
+position = Vector2(54, -2)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(888, 350, 223, 110)
+region_filter_clip_enabled = true
+
+[node name="外牆東" type="Sprite2D" parent="."]
+material = SubResource("edge4")
+position = Vector2(541, 1)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1375, 353, 297, 97)
+region_filter_clip_enabled = true
+
+[node name="翼廊西" type="Sprite2D" parent="."]
+material = SubResource("edge5")
+position = Vector2(272, 99)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1106, 451, 94, 126)
+region_filter_clip_enabled = true
+
+[node name="翼廊前" type="Sprite2D" parent="."]
+material = SubResource("edge6")
+position = Vector2(308, 193)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1142, 545, 273, 60)
+region_filter_clip_enabled = true
+
+[node name="翼廊東" type="Sprite2D" parent="."]
+material = SubResource("edge7")
+position = Vector2(530, 2)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1364, 354, 91, 229)
+region_filter_clip_enabled = true
+
+[node name="庭前晨光" type="Sprite2D" parent="."]
+material = SubResource("edge8")
+position = Vector2(-575, 21)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(259, 373, 488, 129)
+region_filter_clip_enabled = true
+
+[node name="台階" type="Sprite2D" parent="."]
+material = SubResource("edge9")
+position = Vector2(-86, -3)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(748, 349, 169, 68)
+region_filter_clip_enabled = true
+
+[node name="牆腳轉角" type="Sprite2D" parent="."]
+material = SubResource("edge2")
+position = Vector2(178, -1)
+texture = ExtResource("ink")
+centered = false
+region_enabled = true
+region_rect = Rect2(1410, 351, 174, 86)
+region_filter_clip_enabled = true
+flip_h = true
+
+[node name="外牆與屋頂" type="Polygon2D" parent="."]
+texture = ExtResource("ink")
+polygon = PackedVector2Array(-812, -151, -779, -231, -737, -283, -668, -283, -668, -301, -670, -302, -669, -310, -659, -314, -658, -329, -647, -330, -647, -313, -642, -313, -642, -330, -632, -330, -632, -314, -622, -313, -623, -302, -628, -299, -627, -283, 374, -283, 450, -352, 522, -283, 838, -283, 838, 6, 558, 6, 555, 58, 537, 62, 537, 210, 343, 210, 320, 51, 319, 4, 55, 4, 59, 44, -60, 44, -53, 4, -790, 4, -795, -150)
+uv = PackedVector2Array(22, 201, 55, 121, 97, 69, 166, 69, 166, 51, 164, 50, 165, 42, 175, 38, 176, 23, 187, 22, 187, 39, 192, 39, 192, 22, 202, 22, 202, 38, 212, 39, 211, 50, 206, 53, 207, 69, 1208, 69, 1284, 0, 1356, 69, 1672, 69, 1672, 358, 1392, 358, 1389, 410, 1371, 414, 1371, 562, 1177, 562, 1154, 403, 1153, 356, 889, 356, 893, 396, 774, 396, 781, 356, 44, 356, 39, 202)
+
+[node name="長椅後方牆基" type="Polygon2D" parent="."]
+texture = ExtResource("ink")
+polygon = PackedVector2Array(-282, -17, -141, -17, -141, 5, -282, 5)
+uv = PackedVector2Array(980, 335, 1114, 335, 1114, 357, 980, 357)
+
+[node name="門口" type="Marker2D" parent="."]
+position = Vector2(0, 0)
+
+[node name="煙囪" type="Marker2D" parent="."]
+position = Vector2(-649, -316)
