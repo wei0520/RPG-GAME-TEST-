@@ -2,6 +2,8 @@
 extends "res://外庭/庭院物件.gd"
 
 
+@export var fork := false
+
 func _draw() -> void:
 	# 以木板下端為原點。上牌朝向上坡，下牌以鐵砧和下坡箭頭指路。
 	draw_colored_polygon([Vector2(-9,1),Vector2(5,5),Vector2(79,-35),Vector2(65,-36)],Color("28251e6a"))
@@ -26,8 +28,12 @@ func _draw() -> void:
 			draw_circle(Vector2(n*31,-2),.8,Color("d3b481"))
 		var paint := Color("e2d3b5")
 		var way := -1 if i==0 else 1
-		draw_line(Vector2(14,way*-7),Vector2(14,way*6),paint,2.4)
-		draw_polyline([Vector2(8,0),Vector2(14,way*6),Vector2(20,0)],paint,2.4)
+		if fork and i == 1:
+			draw_line(Vector2(19,-6),Vector2(9,5),paint,2.6)
+			draw_polyline([Vector2(9,-3),Vector2(9,5),Vector2(17,5)],paint,2.6)
+		else:
+			draw_line(Vector2(14,way*-7),Vector2(14,way*6),paint,2.4)
+			draw_polyline([Vector2(8,0),Vector2(14,way*6),Vector2(20,0)],paint,2.4)
 		if i==0:
 			draw_polyline([Vector2(-22,0),Vector2(-13,-7),Vector2(-4,0)],paint,2.4)
 			draw_rect(Rect2(-19,0,12,6),paint)

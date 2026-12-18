@@ -49,7 +49,12 @@ class Room:
 	const ENTER := "[{interact}] 回到孤兒院"
 	const READ_SIGN := "[{interact}] 查看路牌"
 	const SIGN := "上坡回孤兒院。下坡到水井，往西南走就是鐵匠鋪。"
-	const HILL_END := "前方通往村裡的水井，暫未開放。"
+	const FORK := "西南往鐵匠鋪，東邊是木橋。沿北坡回孤兒院。"
+	const EAST_END := "前方的林道暫未開放。"
+	const STORE := "雜貨店・暫未開放"
+	const SOUTH_END := "村外的道路暫未開放。"
+	const SMITHY := "鐵匠鋪・暫未開放"
+	const FORGE := "鐵匠鋪・鍛爐"
 	const EAST := "木欄擋住了去路。"
 	const YARD_ERROR := "外庭載入失敗，請再試一次。"
 

@@ -2,12 +2,15 @@
 extends Node2D
 
 # 在物件原點附近設定腳底阻擋範圍。每次讀取配置時連同位置一起換算。
+const BuildingPlan = preload("res://共用/建築格局.gd")
+@export var building: BuildingPlan
 @export var footprints: Array[Rect2] = []
 @export var cover := Rect2()
 @export var fade_radius := 0.0
 
 func add_barriers(paths, unit: float, parent_space := Transform2D.IDENTITY) -> void:
-	for shape in footprints:
+	var shapes := building.sections + building.canopies if building else footprints
+	for shape in shapes:
 		var box := (parent_space * transform) * shape
 		paths._block(Rect2(box.position * unit, box.size * unit))
 

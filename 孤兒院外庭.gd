@@ -1,10 +1,11 @@
 extends Node2D
 
 const Paths = preload("res://共用/步行路網.gd")
+const Bridge = preload("res://外庭/木橋.gd")
 const Prop = preload("res://外庭/庭院物件.gd")
 const LAYOUT := "res://外庭/外庭配置.tscn"
 const UNIT := .68
-const EXTENT := Vector2(1672,2320) * UNIT
+const EXTENT := Vector2(3456,5376) * UNIT
 
 var grid: Paths
 var layout: Node2D
@@ -12,6 +13,15 @@ var landing: Vector2
 var steps: Vector2
 var sign_at: Vector2
 var path_end: Vector2
+var fork_at: Vector2
+var well_at: Vector2
+var shop_door: Vector2
+var forge_at: Vector2
+var store_door: Vector2
+var bridge: Vector2
+var _east: Node2D
+var _street: Node2D
+var _square: Node2D
 var _hill: Node2D
 var _chimney: Vector2
 var _branches: Vector2
@@ -31,6 +41,9 @@ func build(scene: PackedScene) -> void:
 	add_child(layout)
 	_road = layout.get_node("石板")
 	_hill = layout.get_node("下坡村道")
+	_square = layout.get_node("水井廣場")
+	_street = layout.get_node("鐵匠鋪前街")
+	_east = layout.get_node("東村溪岸")
 	rebuild_paths()
 	_make_grass()
 	var light := ColorRect.new()
@@ -53,19 +66,27 @@ func _anchor(path: NodePath) -> Vector2:
 
 func rebuild_paths() -> void:
 	grid = Paths.new()
-	grid.walkable = Rect2(Vector2(46,349) * UNIT,Vector2(1569,1748) * UNIT)
+	grid.walkable = Rect2(Vector2(46,349) * UNIT,Vector2(3224,4760) * UNIT)
 	_occluders.clear()
-	for region in [layout, _hill]:
-		var basis: Transform2D = _hill.transform if region == _hill else Transform2D.IDENTITY
+	for region in [layout, _hill, _square, _street, _east]:
+		var basis: Transform2D = region.transform if region != layout else Transform2D.IDENTITY
 		for prop in region.get_children():
 			if prop is Prop and prop.visible:
 				prop.add_barriers(grid, UNIT, basis)
 				if prop.cover.has_area():
 					_occluders.append(prop)
-	grid._build_paths()
+	grid._build_paths(420.0)
 	landing = _anchor("孤兒院/門口") * UNIT
 	steps = _anchor("石階/階口") * UNIT
 	sign_at = layout.to_local(_hill.get_node("木牌").global_position) * UNIT
+	fork_at = layout.to_local(_square.get_node("木牌").global_position) * UNIT
+	well_at = layout.to_local(_square.get_node("水井").global_position) * UNIT
+	var shop := _street.get_node("鐵匠鋪") as Prop
+	shop_door = layout.to_local(shop.to_global(shop.building.entrance)) * UNIT
+	forge_at = _anchor("鐵匠鋪前街/鐵匠鋪/爐前") * UNIT
+	var store := _east.get_node("雜貨店") as Prop
+	store_door = layout.to_local(store.to_global(store.building.entrance)) * UNIT
+	bridge = layout.to_local(_east.get_node("山溪").global_position) * UNIT
 	path_end = _anchor("下坡村道/路口") * UNIT
 	_chimney = _anchor("孤兒院/煙囪")
 	var tree := layout.get_node_or_null("老樹") as Node2D
@@ -79,13 +100,24 @@ func entrance() -> Vector2:
 func destination(point: Vector2) -> Vector2:
 	if Rect2(-50,-94,100,127).has_point((point - landing) / UNIT):
 		return landing
+	if Rect2(-39,-113,78,125).has_point((point-store_door)/UNIT):
+		return store_door + Vector2(0,40)*UNIT
+	if hits_shop(point):
+		return shop_door + Vector2(0, 40)*UNIT
+	if hits_forge(point):
+		return forge_at
 	if hits_sign(point):
-		return sign_at + Vector2(-39,15) * UNIT
+		return sign_for(point) + Vector2(-39,15) * UNIT
+	if Rect2(-58,-83,128,92).has_point((point-well_at)/UNIT):
+		return well_at + Vector2(0,35) * UNIT
 	return point
 
 
 func on_stone(at: Vector2) -> bool:
-	if at_door(at) or at_steps(at):
+	var path := (at-shop_door) / UNIT
+	if path.y >= 0 and path.y < 114 and absf(path.x - path.y*.48) < 46:
+		return true
+	if at_door(at) or at_steps(at) or ((at-well_at)/UNIT/Vector2(155,96)).length() < 1.0:
 		return true
 	var p := _road.transform.affine_inverse() * (at / UNIT + Vector2(0,22))
 	var cell := _road.local_to_map(p)
@@ -108,31 +140,76 @@ func at_steps(at: Vector2) -> bool:
 	return offset.y >= -36 and offset.y <= 204 and absf(offset.x) < 73
 
 
+func sign_for(at: Vector2) -> Vector2:
+	return fork_at if at.distance_squared_to(fork_at) < at.distance_squared_to(sign_at) else sign_at
+
+
 func hits_sign(point: Vector2) -> bool:
-	return Rect2(-43,-103,91,110).has_point((point-sign_at)/UNIT)
+	return Rect2(-43,-103,91,110).has_point((point-sign_for(point))/UNIT)
 
 
 func near_sign(at: Vector2) -> bool:
-	return at.distance_to(sign_at) <= 52.0
+	return at.distance_to(sign_for(at)) <= 52.0
+
+
+func hits_shop(point: Vector2) -> bool:
+	return Rect2(-39,-113,78,125).has_point((point-shop_door)/UNIT)
+
+
+func hits_forge(point: Vector2) -> bool:
+	return Rect2(-85,-175,170,143).has_point((point-forge_at)/UNIT)
+
+
+func at_shop(at: Vector2) -> bool:
+	var local := (at-shop_door)/UNIT
+	return absf(local.x) <= 52 and local.y >= -8 and local.y <= 60
+
+
+func at_forge(at: Vector2) -> bool:
+	return at.distance_to(forge_at) < 46
 
 
 func at_edge(at: Vector2) -> bool:
-	return at.y > path_end.y - 34 and absf(at.x - path_end.x) < 91
+	return at.y > 5048 * UNIT and absf(at.x - 972 * UNIT) < 105
+
+
+func at_bridge(at: Vector2) -> bool:
+	var offset := (at-bridge)/UNIT
+	return absf(offset.x) <= Bridge.WIDTH and absf(offset.y+16) <= Bridge.EDGE
+
+
+func at_store(at: Vector2) -> bool:
+	var local := (at-store_door)/UNIT
+	return absf(local.x) <= 52 and local.y >= -8 and local.y <= 60
+
+
+func at_east_end(at: Vector2) -> bool:
+	return at.x > 3208*UNIT and absf(at.y-3025*UNIT) < 92
 
 
 func camera(viewport: Vector2, focus: Vector2, zoom: float) -> void:
 	zoom = maxf(zoom, maxf(viewport.x/EXTENT.x, viewport.y/EXTENT.y))
 	var half := viewport * .5 / zoom
 	scale = Vector2.ONE * zoom
-	position = (viewport * .5 - focus.clamp(half, EXTENT - half) * zoom).round()
+	# 過了山坡才向東放開鏡頭，保留孤兒院東牆原有的畫面邊界。
+	var limit := EXTENT - half
+	limit.x = lerpf(maxf(half.x,1672*UNIT-half.x),limit.x,smoothstep(1770,2350,focus.y/UNIT))
+	position = (viewport * .5 - focus.clamp(half, limit) * zoom).round()
 	# 同一張連續地圖。走近坡頂再顯示下坡場景，離開後只保留路網與物件狀態。
-	_hill.visible = (viewport.y-position.y) / zoom >= 680.0 * UNIT
+	var bottom := (viewport.y-position.y) / zoom / UNIT
+	var top := -position.y / zoom / UNIT
+	_hill.visible = bottom >= 680.0 and top < 2760.0
+	_square.visible = bottom >= 2100.0
+	_street.visible = bottom >= 3600.0
+	_east.visible = bottom >= 1610 and (viewport.x-position.x)/zoom/UNIT > 800
+
 
 func follow(at: Vector2) -> void:
 	var local := at / UNIT
-	var slope := _hill.transform.affine_inverse() * local
 	for prop in _occluders:
-		prop.follow(slope if prop.get_parent() == _hill else local)
+		var region := prop.get_parent() as Node2D
+		if region.visible:
+			prop.follow(local if region == layout else region.transform.affine_inverse() * local)
 
 
 func _process(delta: float) -> void:
@@ -159,7 +236,18 @@ func _make_grass() -> void:
 			Vector3(335,1380,89),Vector3(1210,1445,65),Vector3(735,1502,75),
 			Vector3(317,1670,138),Vector3(1093,1633,83),Vector3(1335,1851,130),
 			Vector3(488,1893,56),Vector3(867,1885,99),Vector3(370,2053,145),
-			Vector3(1132,1991,136),Vector3(945,2164,78)]:
+			Vector3(1132,1991,136),Vector3(945,2164,78),
+			Vector3(957,2380,61),Vector3(598,2540,93),Vector3(1087,2651,51),
+			Vector3(487,2846,75),Vector3(1050,2972,120),Vector3(577,3071,58),
+			Vector3(937,3110,36),Vector3(1321,3270,91),Vector3(723,3485,97),
+			Vector3(217,3842,66),Vector3(594,3820,83),Vector3(342,4023,100),
+			Vector3(968,4199,85),Vector3(1236,4401,122),Vector3(689,4380,41),
+			Vector3(145,4672,56),Vector3(759,4853,53),Vector3(1058,4824,86),
+			Vector3(389,4932,105),Vector3(498,5101,64),Vector3(1349,5045,97),
+			Vector3(1854,3062,46),Vector3(2034,3379,75),Vector3(2248,3022,68),
+			Vector3(2820,3277,65),Vector3(2996,3009,83),Vector3(2124,3728,49),
+			Vector3(1903,4055,85),Vector3(1543,4586,39),Vector3(1869,4632,61),
+			Vector3(1938,4795,81),Vector3(1661,4994,139)]:
 		for i in 14:
 			var base := Vector2(patch.x + rng.randf_range(-patch.z,patch.z),patch.y+rng.randf_range(-11,11))
 			for blade in 5:

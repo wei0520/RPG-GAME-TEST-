@@ -366,7 +366,7 @@ func fade_room_sound() -> void:
 
 
 func _play_step(level: float) -> void:
-	if _outside:
+	if _outside and not _yard.at_bridge(_player):
 		var stone := _yard.on_stone(_player)
 		_footfall.stream = preload("res://素材/孤兒院/石徑.wav") if stone else preload("res://素材/孤兒院/草地.wav")
 	else:
@@ -606,7 +606,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if _outside:
 		var yard_point: Vector2 = _yard.transform.affine_inverse() * event.position
-		if _yard.hits_sign(yard_point) and _yard.near_sign(_player):
+		if _yard.hits_sign(yard_point) and _yard.near_sign(_player) and _yard.sign_for(yard_point) == _yard.sign_for(_player):
 			_read_sign()
 			accept_event()
 			return
@@ -670,9 +670,9 @@ func _gui_input(event: InputEvent) -> void:
 
 func _read_sign() -> void:
 	_waypoints.clear()
-	_gait.rest(_yard.sign_at - _player)
+	_gait.rest(_yard.sign_for(_player) - _player)
 	_actor.queue_redraw()
-	_notify(Copy.Room.SIGN)
+	_notify(Copy.Room.FORK if _yard.sign_for(_player) == _yard.fork_at else Copy.Room.SIGN)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -931,12 +931,20 @@ func _draw_traveler() -> void:
 				_actor.draw_circle(_waypoints[-1],7,Color(1,.93,.7,.8),false,1.2,true)
 			if _yard.at_door(_player):
 				_draw_hint(_yard.landing - Vector2(0,73), Controls.hint(Copy.Room.ENTER))
-			elif _player.x > 1578 * Yard.UNIT:
+			elif _yard.at_store(_player):
+				_draw_hint(_yard.store_door - Vector2(0,88), Copy.Room.STORE)
+			elif _yard.at_east_end(_player):
+				_draw_hint(_player - Vector2(28,37), Copy.Room.EAST_END)
+			elif _player.x > 1578 * Yard.UNIT and _player.y < 900 * Yard.UNIT:
 				_draw_hint(_player - Vector2(28,37), Copy.Room.EAST)
 			elif _yard.near_sign(_player):
-				_draw_hint(_yard.sign_at - Vector2(0,85),Controls.hint(Copy.Room.READ_SIGN))
+				_draw_hint(_yard.sign_for(_player) - Vector2(0,85),Controls.hint(Copy.Room.READ_SIGN))
+			elif _yard.at_shop(_player):
+				_draw_hint(_yard.shop_door - Vector2(0,88),Copy.Room.SMITHY)
+			elif _yard.at_forge(_player):
+				_draw_hint(_player - Vector2(0,44),Copy.Room.FORGE)
 			elif _yard.at_edge(_player):
-				_draw_hint(_player - Vector2(0,37),Copy.Room.HILL_END)
+				_draw_hint(_player - Vector2(0,37),Copy.Room.SOUTH_END)
 		return
 	if people.loadout.quests.at_step(Quest.KNIVES,0):
 		_actor.draw_texture_rect(Icons.icon(Icons.KNIVES), Rect2(KNIFE_POS - Vector2(16,16),Vector2(32,32)),false)

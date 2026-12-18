@@ -21,6 +21,9 @@
 
 [ext_resource type="PackedScene" path="res://外庭/東籬.tscn" id="east"]
 
+[ext_resource type="PackedScene" path="res://外庭/東村溪岸.tscn" id="east_bank"]
+[ext_resource type="PackedScene" path="res://外庭/鐵匠鋪前街.tscn" id="street"]
+[ext_resource type="PackedScene" path="res://外庭/水井廣場.tscn" id="square"]
 [ext_resource type="PackedScene" path="res://外庭/下坡村道.tscn" id="hill"]
 
 [node name="外庭配置" type="Node2D"]
@@ -59,6 +62,12 @@ position = Vector2(928, 811)
 position = Vector2(788, 915)
 
 [node name="下坡村道" parent="." instance=ExtResource("hill")]
+
+[node name="水井廣場" parent="." instance=ExtResource("square")]
+
+[node name="鐵匠鋪前街" parent="." instance=ExtResource("street")]
+
+[node name="東村溪岸" parent="." instance=ExtResource("east_bank")]
 
 [node name="石階" parent="." instance=ExtResource("a10")]
 position = Vector2(792, 801)

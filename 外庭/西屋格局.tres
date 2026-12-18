@@ -1,0 +1,10 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://共用/建築格局.gd" id="plan"]
+
+[resource]
+script = ExtResource("plan")
+sections = Array[Rect2]([Rect2(-144,-168,288,168)])
+entrance = Vector2(68,0)
+windows = PackedVector2Array(-65,0)
+chimney_axes = PackedFloat32Array(-89)
