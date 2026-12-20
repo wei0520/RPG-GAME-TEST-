@@ -58,7 +58,8 @@ func add_barriers(paths, unit: float, parent_space := Transform2D.IDENTITY) -> v
 		var depth := RAIL
 		var stop := 880.0 if dir < 0 else float(END)
 		while depth < stop:
-			var next := minf(depth+72, stop)
+			# 沿彎岸縮短取樣段，避免轉彎處的矩形伸入岸上小徑。
+			var next := minf(depth+36, stop)
 			var low := INF
 			var high := -INF
 			for h in 5:

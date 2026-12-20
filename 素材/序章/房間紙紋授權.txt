@@ -6,6 +6,13 @@ https://static.opengameart.org/OGA-BY-3.0.txt
 
 本作從原圖集中選取圖塊，調整繪製比例、明暗與飽和度，重組家具和床被遮擋。
 
+布簾、壁鏡  ·  Curtains, Mirrors（Objects/Wall Items）
+布簾原作 Lanea Zimmerman (Sharm)、BlueCarrot16，擴充與配色 Eliza Wyatt (DeathsDarling)。
+壁鏡原作 Eliza Wyatt (DeathsDarling)。
+遊戲取用單片布簾與橢圓壁鏡，調整尺寸、色調，加入風動與角色倒影。
+https://github.com/ElizaWy/LPC/blob/f07f7f5892e67c932c68f70bb04472f2c64e46bc/Objects/Wall%20Items/Credits.txt
+https://opengameart.org/content/lpc-upholstery
+
 單人床  ·  Single Beds B
 Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
 https://opengameart.org/content/lpc-upholstery
@@ -28,6 +35,16 @@ https://opengameart.org/content/lpc-interior-castle-tiles
 辦公椅、藤紋地毯與書信  ·  Chair Office, Swirling Vine, Loose Paper
 Eliza Wyatt (DeathsDarling)
 https://github.com/ElizaWy/LPC/tree/main/Objects
+
+菱織毯  ·  Diamond Rug, tiling
+Eliza Wyatt (DeathsDarling)
+https://github.com/ElizaWy/LPC/blob/f07f7f5892e67c932c68f70bb04472f2c64e46bc/Objects/Furniture/Rugs/Credits.txt
+
+木背椅  ·  Chair, Dining B
+Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling)
+https://opengameart.org/content/lpc-upholstery
+https://github.com/ElizaWy/LPC/blob/f07f7f5892e67c932c68f70bb04472f2c64e46bc/Objects/Furniture/Seating/Credits.txt
+以上兩組採 OGA-BY 3.0。遊戲取用菱紋平鋪、調色並加上織邊，椅座和椅背重新組合為教室木椅。
 
 餐具  ·  Dishes A
 Richard Kettering (Jetrel), BlueCarrot16, Eliza Wyatt (DeathsDarling)

@@ -430,7 +430,7 @@ position = Vector2(463, 4931)
 scale = Vector2(0.8, 0.8)
 
 [node name="雛菊5" parent="." instance=ExtResource("p8")]
-position = Vector2(1421, 4632)
+position = Vector2(1396, 4661)
 scale = Vector2(0.87, 0.87)
 
 [node name="雛菊6" parent="." instance=ExtResource("p8")]

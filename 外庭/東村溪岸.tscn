@@ -17,6 +17,7 @@
 [ext_resource type="Shader" path="res://外庭/山溪.gdshader" id="water"]
 [ext_resource type="Shader" path="res://外庭/草木陰影.gdshader" id="shadow"]
 [ext_resource type="Script" path="res://外庭/路邊碎石.gd" id="chip"]
+[ext_resource type="Script" path="res://外庭/指路木牌.gd" id="post"]
 [ext_resource type="Script" path="res://外庭/街邊短籬.gd" id="fence"]
 [ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
 [ext_resource type="Script" path="res://外庭/溪岸.gd" id="river"]
@@ -300,7 +301,7 @@ scale = Vector2(-0.39, 0.39)
 modulate = Color(0.91,0.91,0.90,1)
 
 [node name="灌木16" parent="." instance=ExtResource("p2")]
-position = Vector2(2177, 4563)
+position = Vector2(2224, 4570)
 scale = Vector2(0.26, 0.26)
 modulate = Color(0.94,0.94,0.93,1)
 
@@ -596,7 +597,7 @@ position = Vector2(2044, 3753)
 scale = Vector2(0.62, 0.62)
 
 [node name="小石5" parent="." instance=ExtResource("p7")]
-position = Vector2(1477, 4610)
+position = Vector2(1495, 4625)
 scale = Vector2(0.67, 0.67)
 
 [node name="小石6" parent="." instance=ExtResource("p7")]
@@ -650,3 +651,153 @@ scale = Vector2(0.8, 0.8)
 [node name="野花6" parent="." instance=ExtResource("p9")]
 position = Vector2(1625, 4917)
 scale = Vector2(0.77, 0.77)
+
+[node name="木牌" type="Node2D" parent="."]
+position = Vector2(1954,3121)
+script = ExtResource("post")
+crossing = 2
+footprints = Array[Rect2]([Rect2(-10,-8,20,20)])
+cover = Rect2(-46,-136,92,136)
+
+[node name="上游林線" type="Node2D" parent="山溪"]
+position = Vector2(0,-1600)
+
+[node name="溪源0" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(-430,-69)
+scale = Vector2(1.15,1.15)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源1" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(-80,-151)
+scale = Vector2(-1.22,1.22)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源2" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(556,-104)
+scale = Vector2(1.18,1.18)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源3" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(246,-103)
+scale = Vector2(0.63,0.63)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源4" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(-610,-18)
+scale = Vector2(0.48,0.48)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源5" parent="山溪/上游林線" instance=ExtResource("p5")]
+position = Vector2(332,11)
+scale = Vector2(-0.71,0.71)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源6" parent="山溪/上游林線" instance=ExtResource("p5")]
+position = Vector2(-132,80)
+scale = Vector2(1.04,1.04)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源7" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(-610,219)
+scale = Vector2(0.92,0.92)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源8" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(98,37)
+scale = Vector2(0.37,0.37)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源9" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(268,145)
+scale = Vector2(-0.92,0.92)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源10" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(-355,124)
+scale = Vector2(0.44,0.44)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源11" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(580,114)
+scale = Vector2(0.52,0.52)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源12" parent="山溪/上游林線" instance=ExtResource("p4")]
+position = Vector2(127,129)
+scale = Vector2(0.21,0.21)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源13" parent="山溪/上游林線" instance=ExtResource("p3")]
+position = Vector2(-255,132)
+scale = Vector2(0.22,0.22)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源14" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(688,333)
+scale = Vector2(-1.18,1.18)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源15" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(476,256)
+scale = Vector2(0.47,0.47)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源16" parent="山溪/上游林線" instance=ExtResource("p4")]
+position = Vector2(-526,318)
+scale = Vector2(0.44,0.44)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源17" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(-644,314)
+scale = Vector2(0.46,0.46)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源18" parent="山溪/上游林線" instance=ExtResource("p5")]
+position = Vector2(823,547)
+scale = Vector2(-0.8,0.8)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源19" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(443,623)
+scale = Vector2(0.99,0.99)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源20" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(211,466)
+scale = Vector2(0.34,0.34)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源21" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(508,646)
+scale = Vector2(0.51,0.51)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源22" parent="山溪/上游林線" instance=ExtResource("p3")]
+position = Vector2(206,234)
+scale = Vector2(0.27,0.27)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源23" parent="山溪/上游林線" instance=ExtResource("p3")]
+position = Vector2(677,379)
+scale = Vector2(0.24,0.24)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源24" parent="山溪/上游林線" instance=ExtResource("p3")]
+position = Vector2(-526,439)
+scale = Vector2(0.33,0.33)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源25" parent="山溪/上游林線" instance=ExtResource("p1")]
+position = Vector2(-329,523)
+scale = Vector2(-1.02,1.02)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源26" parent="山溪/上游林線" instance=ExtResource("p2")]
+position = Vector2(-393,553)
+scale = Vector2(0.42,0.42)
+modulate = Color(0.87,0.90,0.89,1)
+
+[node name="溪源27" parent="山溪/上游林線" instance=ExtResource("p4")]
+position = Vector2(370,521)
+scale = Vector2(0.32,0.32)
+modulate = Color(0.87,0.90,0.89,1)

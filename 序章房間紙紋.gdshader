@@ -5,6 +5,7 @@ uniform sampler2D paper_texture : filter_linear, repeat_disable;
 uniform sampler2D wood_texture : filter_linear_mipmap, repeat_enable;
 uniform vec2 room_size;
 uniform vec2 ember_origin = vec2(-1.);
+uniform vec2 lamp_origin = vec2(-1.);
 uniform int cover_count = 0;
 uniform vec4 covers[8];
 uniform vec2 hall_edges;
@@ -54,22 +55,27 @@ float distance_from_bed(vec2 p, vec2 origin) {
 }
 
 void fragment() {
-	vec2 p = paper_position;
+	// 木紋、窗影以全院原點對齊，內廊與橫廊之間不重置格距。
+	const float cell = 4.0 / 3.0;
+	vec2 p = (floor((paper_position + room_origin) / cell) + .5) * cell - room_origin;
 	vec2 texture_size = vec2(textureSize(paper_texture, 0));
 	vec2 uv = fract((p + room_origin + (texture_size - room_size) * .5) / texture_size);
 	float fibers = paper_tone(uv) - paper_tone(uv + vec2(5.0, 3.0) / texture_size);
-	float grain = clamp(fibers * .30, -.013, .013);
+	float grain = clamp(fibers * .30, -.013, .013) * .48;
 
 	// 木紋按房間座標平鋪，床面與牆面不受地板投影影響。
-	float bed_distance = distance_from_bed(p, bed_bounds.xy);
+	float bed_distance = 1000.;
 	if (bed_bounds.z > 0.0) {
+		bed_distance = distance_from_bed(p, bed_bounds.xy);
 		bed_distance = min(bed_distance, min(distance_from_bed(p, other_beds.xy), distance_from_bed(p, other_beds.zw)));
 	}
 	float depth = p.y - window_sill.y;
 	bool doorway = p.x > passage.x && p.x < passage.y;
 	float boards = (doorway ? 1.0 : smoothstep(0.0, 2.0, depth)) * smoothstep(0.0, 2.0, bed_distance);
-	vec2 floor_uv = (p + room_origin - vec2(0.0, window_sill.y)) / vec2(415., 271.);
-	float wood = dot(texture(wood_texture, floor_uv).rgb, vec3(.30, .59, .11)) - .385;
+	vec2 floor_scale = vec2(415., 271.);
+	vec2 floor_uv = (p + room_origin - vec2(0.0, window_sill.y)) / floor_scale;
+	vec3 timber = textureGrad(wood_texture, floor_uv, dFdx(paper_position)/floor_scale, dFdy(paper_position)/floor_scale).rgb;
+	float wood = dot(timber, vec3(.30, .59, .11)) - .385;
 
 	// 窗格的影子沿地板向左延伸，離窗越遠邊界越柔。
 	float across = p.x - window_sill.x + depth * .68;
@@ -80,10 +86,11 @@ void fragment() {
 	float patch = smoothstep(40.0, 54.0, depth) * (1.0 - smoothstep(165.0, 192.0, depth));
 	float edge_distance = min(p.x, room_size.x - p.x);
 	float sun = has_window ? beam * patch * mix(.19, 1.0, panes) * boards * smoothstep(.0, 31., edge_distance) : 0.0;
-	float pixel = max(.44, fwidth(p.x) * .65);
+	sun = mix(sun, floor(sun*7. + .5)/7., .55);
+	float pixel = max(.44, fwidth(paper_position.x) * .65);
 	float dust = 0.0;
 	if (sun > .01) {
-		dust = drifting_dust(p, pixel) * sun;
+		dust = drifting_dust(paper_position, pixel) * sun;
 		// 緩慢掠過的雲影，窗格與木紋都維持在原位。
 		sun *= 1.0 + .021 * sin(TIME * .34 + across * .018) + .009 * sin(TIME * .58 - depth * .029);
 	}
@@ -95,7 +102,13 @@ void fragment() {
 		wood *= 1.0 - smoothstep(-1.0, 1.0, min(margin.x, margin.y));
 	}
 	float tone = wood * wood_strength * (.36 + .43 * sun + .14 * spill) * boards + grain;
-	float lift = max(tone, 0.0) + .12 * sun + .058 * halo + .06 * spill + .16 * dust;
+	float lift = max(tone, 0.0) + .202 * sun + .135 * halo + .104 * spill + .16 * dust;
+	if (bed_bounds.z > 0.) {
+		// 被面高於地板，窗格投影往窗邊收。木紋與塵點只留在原本的地面層。
+		float cloth = 1. - smoothstep(-4., 1., distance_from_bed(p, other_beds.zw));
+		float reflected = smoothstep(-57.,-36.,across - 12.) * smoothstep(41.,66.,depth);
+		lift += .093*cloth*reflected;
+	}
 
 	vec2 edge = abs(p / room_size * 2.0 - 1.0);
 	float corners = .30 * smoothstep(.7, 1.0, edge.x) + .30 * smoothstep(.72, 1.0, edge.y);
@@ -111,8 +124,10 @@ void fragment() {
 	if (doorway && depth < .0) {
 		corners *= .34;
 	}
-	float contact = .57 * (1.0 - smoothstep(0.0, 16.0, bed_distance)) * boards;
-	float shadow = clamp(corners + contact + max(-tone, 0.0) * 7.0, 0.0, .92);
+	float plaster = doorway ? 0. : (1. - smoothstep(-41.,-37.,depth)) * (1. - halo);
+	float feet = 1. - smoothstep(0., 9., bed_distance);
+	float shadow = clamp(.72*corners + .30*feet*boards + max(-tone,0.)*3.6
+		+ plaster*(.13 + .055*(paper_tone(uv)-.5)), 0., .86);
 	// 用同一個世界座標計算明暗，門洞兩邊不會在鏡頭經過時突然變色。
 	float distance_to_player = distance(p + room_origin, traveler_position);
 	float falloff = .58 * smoothstep(158., 464., distance_to_player) * exploring;
@@ -126,14 +141,21 @@ void fragment() {
 		shadow = mix(shadow, 1.0, dim);
 		lift *= 1.0 - dim;
 	}
-	// 廚房爐口的暖光只落在爐台及前方的一小塊地板。
-	vec3 tint = COLOR.rgb;
+	// 室內局部光源只影響附近陳設，保持遠處和接鄰空間的原色。
+	vec3 tint = COLOR.rgb * mix(vec3(.91,.89,.84),vec3(1.,.886,.653),sun);
+	float warmth = 0.;
 	if (ember_origin.x > 0.) {
 		vec2 d = (p - ember_origin) / vec2(27., 13.);
 		float ember = exp(-dot(d,d));
 		vec2 spread = (p - ember_origin - vec2(2., 30.)) / vec2(57., 41.);
-		float warmth = (.14 * ember + .032 * exp(-dot(spread,spread))) * (1. - falloff);
-		tint = mix(tint, vec3(1.,.56,.26), warmth / max(.0001, lift + warmth));
+		warmth = .19 * ember + .067 * exp(-dot(spread,spread));
+	} else if (lamp_origin.x > 0.) {
+		vec2 pool = (p - lamp_origin - vec2(-4.,13.)) / vec2(31.,16.);
+		warmth = .105 * exp(-dot(pool,pool));
+	}
+	if (warmth > .001) {
+		warmth *= (1. - falloff)*(1. - shadow);
+		tint = mix(tint, vec3(1.,.64,.32), warmth / max(.0001, lift + warmth));
 		lift += warmth;
 	}
 	float alpha = shadow + lift * (1.0 - shadow);

@@ -64,22 +64,42 @@ func _build_paths(link_limit := 0.0) -> void:
 	_link_limit_squared = link_limit * link_limit
 	# 牆角和桌角只連線一次。0、1 留作每次點地的起點與目的地。
 	var index := 2
+	var cells := {}
 	for obstacle in obstacles:
 		for corner in Arena.corners_of(obstacle.grow(1.0)):
 			if clear_path(corner, corner):
-				_link_point(index, corner)
+				if link_limit > 0.0:
+					_link_local(index, corner, link_limit, cells)
+				else:
+					_link_point(index, corner)
 				index += 1
 
 
+# 格寬等於連線上限，只需檢查同格與周圍八格。負座標也一律向下取整。
+func _link_local(id: int, point: Vector2, width: float, cells: Dictionary) -> void:
+	var cell := Vector2i((point / width).floor())
+	_graph.add_point(id, point)
+	for y in range(cell.y - 1, cell.y + 2):
+		for x in range(cell.x - 1, cell.x + 2):
+			var key := Vector2i(x,y)
+			if not cells.has(key):
+				continue
+			for other: int in cells[key]:
+				var end := _graph.get_point_position(other)
+				if point.distance_squared_to(end) <= _link_limit_squared and clear_path(point,end):
+					_graph.connect_points(id, other)
+	if not cells.has(cell):
+		cells[cell] = []
+	cells[cell].append(id)
+
+
+# 動態起訖點與室內路網維持全距離連線。
 func _link_point(id: int, point: Vector2) -> void:
 	_graph.add_point(id, point)
 	for other in _graph.get_point_ids():
 		if other == id:
 			continue
 		var end := _graph.get_point_position(other)
-		# 村道的固定節點先連附近轉角。玩家起點與目的地仍可直連所有看得見的點。
-		if id >= 2 and _link_limit_squared > 0 and point.distance_squared_to(end) > _link_limit_squared:
-			continue
 		if clear_path(point, end):
 			_graph.connect_points(id, other)
 

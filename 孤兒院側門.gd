@@ -15,7 +15,7 @@ func face_hit(point: Vector2) -> bool:
 
 
 # 走廊側的立柱與隔牆右緣共線，室內側的牆線沿斜角接入門框。
-const WALL_INK := Color("494949")
+const WALL_INK := Color("795f48")
 const POST_X := -19.0
 const HINGE := Vector2(-18, -38)
 
@@ -26,7 +26,7 @@ func prompt_anchor() -> Vector2:
 
 func _draw() -> void:
 	var swing := smoothstep(0.0, 1.0, amount)
-	var wall := Color("0a0a0a")
+	var wall := Color("1b1410")
 	draw_colored_polygon(PackedVector2Array([Vector2(-8,-53), Vector2(8,-53),
 		Vector2(8,-24), Vector2(-21,-24), Vector2(-21,-41)]), wall)
 	draw_colored_polygon(PackedVector2Array([Vector2(-21,17), Vector2(8,17),
@@ -40,14 +40,14 @@ func _draw() -> void:
 	# 地板接續兩側，只有門楣下方留一小段陰影。
 	for i in 5:
 		var y := -38 + 11 * i
-		draw_rect(Rect2(-20,y,28,11), Color("171615") if i % 2 == 0 else Color("141313"))
-		draw_line(Vector2(-20,y), Vector2(8,y), Color("101010"))
-		draw_line(Vector2(-16+i,y+2), Vector2(5-i,y+2), Color("1e1d1b"))
+		draw_rect(Rect2(-20,y,28,11), Color("4e3d32") if i % 2 == 0 else Color("49382d"))
+		draw_line(Vector2(-20,y), Vector2(8,y), Color("30251c"))
+		draw_line(Vector2(-16+i,y+2), Vector2(5-i,y+2), Color("64513b"))
 	for i in 4:
 		draw_rect(Rect2(-20,-38+i*3,28,3), Color(0,0,0,.58-i*.14))
 	draw_rect(Rect2(-18,-38,23,55), Color(0,0,0,.88 * (1.0 - swing)))
 	draw_rect(Rect2(-21,17,29,3), SHADE)
-	draw_line(Vector2(POST_X,18),Vector2(5,18), Color("66635e"))
+	draw_line(Vector2(POST_X,18),Vector2(5,18), Color("846950"))
 	for x in [POST_X, 5.0]:
 		var opacity := 1.0 - .84 * swing
 		draw_rect(Rect2(x-1,-40,3,58), Color(SHADE, opacity))

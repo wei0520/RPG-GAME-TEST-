@@ -5,10 +5,10 @@ const House = preload("res://孤兒院.gd")
 const REACH := 24.0
 const OPEN_TIME := .21
 const SHUT_TIME := .36
-const DARK := Color("#101010")
-const EDGE := Color("#67635c")
-const SHADE := Color("191818")
-const STEEL := Color("#bab7ae")
+const DARK := Color("#1d1612")
+const EDGE := Color("#997957")
+const SHADE := Color("30251f")
+const STEEL := Color("#c6b693")
 
 var gap: Rect2
 var passage: Rect2
@@ -96,41 +96,41 @@ func _draw() -> void:
 	var w := half_span * 2
 	draw_rect(Rect2(-half_span, -h, w, depth), Color(0, 0, 0, .83 - .72 * swing))
 	# 內側門檻比外緣深，打開時仍能看出門框的厚度。
-	draw_rect(Rect2(-half_span, h - 4, w, 6), Color("211f1e"))
-	draw_line(Vector2(-half_span, h - 4), Vector2(half_span, h - 4), Color("383531"))
+	draw_rect(Rect2(-half_span, h - 4, w, 6), Color("372a22"))
+	draw_line(Vector2(-half_span, h - 4), Vector2(half_span, h - 4), Color("604734"))
 	for x: float in [-half_span, half_span]:
 		draw_rect(Rect2(x - 2, -h - 2, 4, depth + 4), SHADE)
-		draw_line(Vector2(x, -h - 2), Vector2(x, h + 2), Color("464340"), 1.25)
-		draw_rect(Rect2(x - 2, h - 5, 4, 7), Color("2f2c29"))
-	draw_rect(Rect2(-half_span - 2, h, w + 4, 2), Color("3b3834"))
+		draw_line(Vector2(x, -h - 2), Vector2(x, h + 2), Color("674d39"), 1.25)
+		draw_rect(Rect2(x - 2, h - 5, 4, 7), Color("4b3828"))
+	draw_rect(Rect2(-half_span - 2, h, w + 4, 2), Color("624731"))
 	draw_line(Vector2(-half_span, h), Vector2(half_span, h), EDGE)
 	_draw_leaf(Vector2(2 - half_span, -h), w - 4, depth, swing)
 	_draw_lintel(-half_span, half_span, -h - 1)
 
 
 func _draw_lintel(a: float, b: float, y: float) -> void:
-	draw_rect(Rect2(a - 2, y - 2, b - a + 4, 4), Color("242220"))
-	draw_rect(Rect2(a - 1, y - 1, b - a + 2, 2), Color("43403c"))
+	draw_rect(Rect2(a - 2, y - 2, b - a + 4, 4), Color("30241e"))
+	draw_rect(Rect2(a - 1, y - 1, b - a + 2, 2), Color("77593d"))
 	draw_line(Vector2(a - 1, y - 1), Vector2(b + 1, y - 1), EDGE)
 	draw_line(Vector2(a, y + 2), Vector2(b, y + 2), DARK, 2)
 
 
 func _draw_panel(y: float, h: float, shade: float) -> void:
 	# 內凹鑲板只有下緣吃光，留下深色頂邊與不等長的木紋。
-	draw_rect(Rect2(3,y,22,h), Color("24201f").darkened(shade))
-	draw_rect(Rect2(4,y+1,20,h-1), Color("635d55").darkened(shade))
-	draw_rect(Rect2(4,y+1,19,h-2), Color("302c2a").darkened(shade))
-	draw_rect(Rect2(5,y+2,18,h-3), Color("443e39").darkened(shade))
-	draw_rect(Rect2(5,y+2,5,h-3), Color("49443f").darkened(shade))
-	draw_rect(Rect2(17,y+2,6,h-3), Color("403c39").darkened(shade))
+	draw_rect(Rect2(3,y,22,h), Color("321f16").darkened(shade))
+	draw_rect(Rect2(4,y+1,20,h-1), Color("9f7950").darkened(shade))
+	draw_rect(Rect2(4,y+1,19,h-2), Color("392719").darkened(shade))
+	draw_rect(Rect2(5,y+2,18,h-3), Color("69492e").darkened(shade))
+	draw_rect(Rect2(5,y+2,5,h-3), Color("725134").darkened(shade))
+	draw_rect(Rect2(17,y+2,6,h-3), Color("61432b").darkened(shade))
 	for x in [10,17]:
-		draw_line(Vector2(x,y+2), Vector2(x,y+h-1), Color("36322f").darkened(shade), .8)
-	var glint := Color("554f49").darkened(shade)
+		draw_line(Vector2(x,y+2), Vector2(x,y+h-1), Color("4d3522").darkened(shade), .8)
+	var glint := Color("876641").darkened(shade)
 	draw_line(Vector2(7,y+3), Vector2(7.5,y+h*.55), glint)
 	draw_line(Vector2(14,y+h*.57), Vector2(13.5,y+h-2), glint)
 	if h > 20:
 		draw_line(Vector2(21,y+6), Vector2(20,y+14), glint)
-		draw_rect(Rect2(12,y+8,1,3), Color("332f2c").darkened(shade))
+		draw_rect(Rect2(12,y+8,1,3), Color("452e1c").darkened(shade))
 
 
 # 正面和側面共用門扇，轉至接近平行時留一道暗邊貼著鉸鏈。
@@ -140,20 +140,20 @@ func _draw_leaf(hinge: Vector2, width: float, height: float, swing: float) -> vo
 	var axis := Vector2(width / 28.0 * cos(angle), -.30 * sin(angle) * (1.0 - .70 * swing))
 	var shade := .54 * swing
 	var far := hinge + axis * 28
-	draw_rect(Rect2(far, Vector2(2.1 * swing, height)), Color("292724"))
+	draw_rect(Rect2(far, Vector2(2.1 * swing, height)), Color("3c2b1d"))
 	draw_set_transform_matrix(Transform2D(axis, Vector2.DOWN * height / 55.0, hinge))
-	draw_rect(Rect2(0,0,28,55), Color("534d47").darkened(shade))
+	draw_rect(Rect2(0,0,28,55), Color("805d3b").darkened(shade))
 	draw_rect(Rect2(0,0,28,55), DARK, false, 1.3)
 	_draw_panel(4, 26, shade)
 	_draw_panel(36, 15, shade)
 	draw_line(Vector2(1.5,2),Vector2(1.5,49), EDGE.darkened(shade))
-	draw_line(Vector2(3,31),Vector2(22,31), Color("655e56").darkened(shade))
-	draw_line(Vector2(4,34),Vector2(23,34), Color("39332f").darkened(shade))
+	draw_line(Vector2(3,31),Vector2(22,31), Color("97724b").darkened(shade))
+	draw_line(Vector2(4,34),Vector2(23,34), Color("472f21").darkened(shade))
 	draw_rect(Rect2(1,1,26,2),Color(0,0,0,.25))
 	# 把手與鎖的大小不隨門板寬度伸縮。
 	var hardware := Vector2(cos(angle), axis.y)
 	draw_set_transform_matrix(Transform2D(hardware, Vector2.DOWN, hinge + axis * 24 - hardware * 24 + Vector2.DOWN * (height - 55) * .54))
-	var metal := Color("c4b89f").darkened(shade)
+	var metal := Color("d7b576").darkened(shade)
 	draw_rect(Rect2(22,27,4,8), SHADE)
 	draw_rect(Rect2(23,28,2,5), EDGE.darkened(shade))
 	draw_circle(Vector2(24,30), 2.25, DARK)
@@ -170,6 +170,6 @@ func _draw_leaf(hinge: Vector2, width: float, height: float, swing: float) -> vo
 	draw_set_transform(hinge)
 	for y in [8.0, height - 11.0]:
 		draw_rect(Rect2(-2,y,3,5), DARK)
-		draw_rect(Rect2(-1,y,1,4), Color("504e4b"))
+		draw_rect(Rect2(-1,y,1,4), Color("796a55"))
 		draw_line(Vector2(-2,y),Vector2(1,y), EDGE)
 	draw_set_transform(Vector2.ZERO)

@@ -12,7 +12,7 @@ shader_parameter/widths = Vector4(43, 16, 7, 28)
 
 [node name="雨水桶" type="Node2D"]
 script = ExtResource("script")
-footprints = Array[Rect2]([Rect2(-24, -72, 52, 75)])
+footprints = Array[Rect2]([Rect2(-22, -28, 47, 31)])
 cover = Rect2(-33, -85, 66, 86)
 
 [node name="桶邊" type="Sprite2D" parent="."]

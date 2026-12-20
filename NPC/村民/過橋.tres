@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://NPC/角色資料.gd" id="profile"]
+[ext_resource type="Script" path="res://NPC/村民/日常.gd" id="walker"]
+
+[resource]
+script = ExtResource("profile")
+id = "村民_過橋"
+scene_motion = ExtResource("walker")
+routine = {
+"序章清晨": {
+"場景": "村莊",
+"區域": "溪畔",
+"停留": Vector2(102, 136),
+"活動": "過橋",
+"步速": 106.0,
+"動線": PackedVector2Array(102,136,374,151,689,149,888,142,1032,87),
+"停留秒數": PackedFloat32Array(6.7,0,0,0,9.4)
+}
+}

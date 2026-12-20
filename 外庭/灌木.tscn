@@ -10,7 +10,7 @@ shader = ExtResource("penumbra")
 
 [node name="灌木" type="Node2D"]
 script = ExtResource("prop")
-footprints = Array[Rect2]([Rect2(-247,-50,494,59)])
+footprints = Array[Rect2]([Rect2(-178,-43,366,49)])
 cover = Rect2(-341,-374,682,373)
 
 [node name="落影" type="Polygon2D" parent="."]

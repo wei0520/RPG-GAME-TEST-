@@ -52,6 +52,14 @@ func _run() -> void:
 		quit(1)
 		return
 	var yard := room._yard
+	_check(yard.paths_ready() and yard._path_task == -1, "解鎖操作前已取回背景路網")
+	_check(yard._air.visible, "院門可見落葉和炊煙")
+	yard.camera(room.size, yard.shop_door, Room.WALK_ZOOM)
+	_check(not yard._air.visible, "南街不重繪坡上的飄葉")
+	yard.camera(room.size, room._player, Room.WALK_ZOOM)
+	_check(yard._air.visible, "回院門恢復飄葉")
+	_check(is_equal_approx(room._birds.volume_db, Room.OUTDOOR_BIRDS_DB), "出門後鳥鳴音量")
+	_check_residents(yard)
 	_check_layout(yard)
 	_check_houses(yard)
 	_check_smithy(yard)
@@ -81,6 +89,9 @@ func _run() -> void:
 	room._unhandled_key_input(key)
 	await _wait_for_gate(room)
 	_check(not room._outside and room._active and room._player == Room.House.GATE_STEP, "回屋落點")
+	_check(is_equal_approx(room._birds.volume_db, Room.BIRDS_DB), "回屋後鳥鳴回到室內音量")
+	room._play_step(-45)
+	_check(room._footfall.playing and room._footfall.stream in Room.Footfalls, "回屋後仍有木地板腳步聲")
 	_check(not yard.is_processing() and room._actor.get_parent() == room._cabin, "外庭停止更新")
 	_check(room._ground.nearby.is_empty() and gear.drops.size() == 1, "室內看不到外庭物品")
 	_check(gear.quests.at_step(id,1) and gear.silver == 50 and gear.item_at(cell).amount == 2, "任務、錢包、背包保留")
@@ -114,15 +125,19 @@ func _check_layout(yard: Yard) -> void:
 	house.position.x -= 100
 	yard.rebuild_paths()
 	yard.follow(yard.entrance())
-	var road := yard.layout.get_node("石板") as TileMapLayer
-	var point := Vector2(830,496)
-	var cell := road.local_to_map(point)
-	var tile := road.get_cell_atlas_coords(cell)
-	var at := (point-Vector2(0,22))*Yard.UNIT
-	_check(yard.on_stone(at), "石板路音效")
-	road.erase_cell(cell)
-	_check(not yard.on_stone(at), "移除石板後改為草地腳步聲")
-	road.set_cell(cell,0,tile)
+	# 井沿外角可貼近，井身及右側木桶不可穿越。
+	for offset: Vector2 in [Vector2(-60,-73),Vector2(-59,-9)]:
+		var p := yard.well_at + offset*Yard.UNIT
+		_check(yard.grid.clear_path(p,p), "井沿外角可走 " + str(offset))
+	for offset: Vector2 in [Vector2(0,-42),Vector2(54,-20)]:
+		var p := yard.well_at + offset*Yard.UNIT
+		_check(not yard.grid.clear_path(p,p), "水井及提桶阻擋 " + str(offset))
+	var start := yard.well_at + Vector2(-100,-42)*Yard.UNIT
+	var edge := yard.well_at + Vector2(-62,-42)*Yard.UNIT
+	var route := yard.click_route(start,edge)
+	_check(not yard.grid.clear_path(edge,edge) and not route.is_empty() and
+			yard.grid.clear_path(start,route[-1]) and route[-1].distance_to(edge) <= Yard.Paths.HALF_WIDTH+.01,
+			"點到井邊碰撞範圍時，停在來路一側且不繞往背面")
 
 
 func _check_slope(room: Room, key: InputEventKey) -> void:
@@ -131,8 +146,20 @@ func _check_slope(room: Room, key: InputEventKey) -> void:
 	_check(not yard.near_sign(start), "外庭看不到路牌提示")
 	_check(yard.grid.clear_path(yard.steps,Vector2(792,1090)*Yard.UNIT), "石階上下貫通")
 	_check(not yard.grid.clear_path(Vector2(650,720)*Yard.UNIT,Vector2(650,1110)*Yard.UNIT), "不能從院牆直下山坡")
-	_check(yard.on_stone(Vector2(790,969)*Yard.UNIT) and not yard.on_stone(Vector2(792,1080)*Yard.UNIT), "踏出石階切換腳步聲")
+	for at: Vector2 in [yard.steps,Vector2(735,546)*Yard.UNIT, yard.well_at, yard.bridge]:
+		room._player = at
+		room._play_step(-40)
+		_check(not room._footfall.playing, "戶外石階、草地、井邊及橋面無腳步聲 " + str(at))
 	# 模擬連續往下按，實際走過舊版封鎖點。
+	# 木牌邊擦過時會側移，正面往前仍須停下。
+	room._player = yard.sign_at + Vector2(14,8)
+	for i in 20:
+		room._walk(Vector2(0,-2))
+	_check(room._player.y < yard.sign_at.y - 25, "直走可擦過木牌邊角")
+	room._player = yard.sign_at + Vector2(0,8)
+	for i in 20:
+		room._walk(Vector2(0,-2))
+	_check(room._player.x == yard.sign_at.x and room._player.y > yard.sign_at.y, "正面不穿過木牌")
 	room._player = yard.steps
 	for i in 50:
 		room._walk(Vector2(0,4))
@@ -153,6 +180,8 @@ func _check_slope(room: Room, key: InputEventKey) -> void:
 	room._gui_input(click)
 	_check(room._notice.visible, "點擊也能閱讀路牌")
 	_check(not yard.grid.clear_path(room._player,yard.sign_at), "路牌阻擋碰撞")
+	_check_routes(yard)
+	_check_farm(room)
 	var across := Vector2(210,0) * Yard.UNIT
 	_check(yard.grid.clear_path(yard.bridge-across,yard.bridge+across), "木橋連接兩岸")
 	# 從任一側點向對岸，路線必須穿過橋面，不能抄近路走入水中。
@@ -178,9 +207,9 @@ func _check_slope(room: Room, key: InputEventKey) -> void:
 	var door := yard.destination(yard.shop_door-Vector2(0,40))
 	var forge := yard.destination(yard.forge_at-Vector2(0,80))
 	var south := Vector2(970,5080)*Yard.UNIT
-	_check(not yard.grid.clear_path(north,apron) and yard.on_stone(apron), "點井走到石板前，不能穿過井口")
+	_check(not yard.grid.clear_path(north,apron) and yard.grid.clear_path(apron,apron), "點井走到石板前，不能穿過井口")
 	_check(not yard.grid.clear_path(Vector2(1310,2760)*Yard.UNIT,Vector2(1310,2580)*Yard.UNIT), "民宅未開放")
-	for target in [yard.path_end, north, apron, fork, east, crossing, woods, riverside, store, forge, door, street, bend, south, yard.landing, start]:
+	for target in [yard.path_end, north, apron, fork, east, yard.destination(yard.bridge_sign), crossing, woods, riverside, store, forge, door, street, bend, south, yard.landing, start]:
 		var path := yard.grid.route(room._player,target)
 		_check(not path.is_empty(), "坡底、院門與出發點互相可達")
 		room._waypoints = path
@@ -206,10 +235,20 @@ func _check_slope(room: Room, key: InputEventKey) -> void:
 			_check(room._notice.visible and room._notice.text.contains("西南"), "點木牌顯示鐵匠鋪方向")
 		elif target == east:
 			_check(not yard.at_bridge(room._player) and not yard.at_east_end(room._player), "舊東路封鎖點已移除")
+		elif target == yard.destination(yard.bridge_sign):
+			_check(yard.near_sign(room._player), "橋頭路牌可走近")
+			room._notice.hide()
+			room._unhandled_key_input(key)
+			_check(room._notice.visible and room._notice.text.contains("雜貨店"), "按 E 顯示溪畔小路方向")
+			room._notice.hide()
+			click.position = yard.transform * (yard.bridge_sign - Vector2(0,36))
+			room._gui_input(click)
+			_check(room._notice.visible and room._notice.text.contains("過橋"), "點橋頭木牌顯示林道方向")
+			room._notice.hide()
 		elif target == crossing:
-			_check(yard.at_bridge(room._player), "橋面切換木板腳步")
+			_check(yard.at_bridge(room._player), "到達木橋")
 			room._play_step(-50)
-			_check(room._footfall.stream in Room.Footfalls, "橋面腳步音效")
+			_check(not room._footfall.playing, "過橋時保持無腳步聲")
 			for dir in [Vector2.UP,Vector2.DOWN]:
 				_check(not yard.grid.clear_path(crossing, crossing+dir*95), "欄杆阻擋落水")
 		elif target == woods:
@@ -234,7 +273,7 @@ func _check_slope(room: Room, key: InputEventKey) -> void:
 			room._gui_input(click)
 			_check(not room._waypoints.is_empty() and room._waypoints[-1].is_equal_approx(door), "點門走到踏石")
 		elif target == door:
-			_check(yard.at_shop(room._player) and yard.on_stone(room._player), "踏石與鐵匠鋪門口判定")
+			_check(yard.at_shop(room._player), "鐵匠鋪門口判定")
 			room._unhandled_key_input(key)
 			var gear := room.people.loadout
 			_check(not room._crossing and gear.quests.at_step(gear.quests.KNIVES,1), "未開放時不能進屋或推進任務")
@@ -297,3 +336,133 @@ func _check_smithy(yard: Yard) -> void:
 	_check(shop.get_node("外觀").z_index == 1, "屋後角色不被屋頂擋住")
 	yard.camera(Vector2(1280,720),yard.entrance(),1.6)
 	_check(not shop.is_visible_in_tree(), "回到外庭不繪製鐵匠鋪")
+
+
+func _check_farm(room: Room) -> void:
+	var yard := room._yard
+	var farmhouse := yard.layout.get_node("西北農田/農舍") as Yard.Prop
+	var plan := farmhouse.building
+	var home := plan.indoor_sections(2)[0]
+	var shed := plan.covered_sections(2)[0]
+	_check(shed.end.x == home.position.x and shed.position.y > home.position.y, "柴棚接西牆，不屬於室內")
+	_check(plan.windows[0].x < plan.entrance.x and plan.windows[1].x > plan.entrance.x, "農舍正門在兩窗之間")
+	_check(plan.chimney_axes[0] == farmhouse.get_node("煙囪").position.x, "主屋煙囪軸線一致")
+	var behind := yard.farm_door - Vector2(0,240)*Yard.UNIT
+	yard.camera(room.size,behind,1.6)
+	yard.follow(behind)
+	_check(yard.grid.clear_path(behind,behind) and farmhouse.get_node("外觀").z_index == 1, "農舍後方可通行，角色透出屋頂")
+	yard.follow(room._player)
+	var doorstep := yard.destination(yard.farm_door-Vector2(0,41))
+	_check(yard.at_farm(doorstep) and not yard.grid.clear_path(doorstep,yard.farm_door-Vector2(0,55)), "點農舍正門停在門外")
+	for p: Vector2 in [Vector2(-1830,1800),Vector2(-1120,1838),Vector2(-100,554),Vector2(-368,3780)]:
+		_check(not yard.grid.clear_path(p*Yard.UNIT,p*Yard.UNIT), "田畦與西側邊界不可穿越")
+	var from := room._player
+	for p: Vector2 in [Vector2(1002,1490),Vector2(643,1456),Vector2(201,1524),Vector2(-244,1465),
+			Vector2(-704,1515),Vector2(-1098,1466),Vector2(-1478,1455),Vector2(-1490,1350),
+			Vector2(-1526,1620),Vector2(-1516,1945),Vector2(-1530,2260),Vector2(-1485,2521),
+			Vector2(-1220,2634),Vector2(-843,2615),Vector2(-580,2616),Vector2(-200,2760),
+			Vector2(106,2825),Vector2(416,2841),Vector2(716,2825),Vector2(805,2855)]:
+		var target := p*Yard.UNIT
+		var route := yard.grid.route(from,target)
+		_check(not route.is_empty() and route[-1].distance_to(target) < .1, "可走通農舍環線 %s" % p)
+		for step in route:
+			_check(yard.grid.clear_path(from,step), "田間路不穿牆 %s" % step)
+			from = step
+		yard.camera(room.size,target,1.6)
+		_check(Rect2(Vector2.ZERO,room.size).has_point(yard.transform*target), "西側鏡頭跟隨角色")
+	_check(not yard.grid.route(from,yard.landing).is_empty(), "可從井邊回到孤兒院")
+	yard.camera(room.size,yard.store_door,1.6)
+	_check(not farmhouse.is_visible_in_tree(), "到東村不繪製農田")
+	yard.camera(room.size,room._player,1.6)
+
+
+# 依場景中的路徑逐段取樣。兩端接進牆腳的鋪面與地圖邊界外的延伸線不屬於通道。
+func _check_routes(yard: Yard) -> void:
+	var roads := 0
+	var probes := 0
+	for region in yard.layout.get_children():
+		for line in region.get_children():
+			if not line is Line2D or line.points.size() < 3:
+				continue
+			roads += 1
+			var trail := Curve2D.new()
+			for p in line.points:
+				trail.add_point(yard.to_local(line.to_global(p)))
+			var length := trail.get_baked_length()
+			for along in range(24,int(length)-24,5):
+				var p := trail.sample_baked(along)
+				if not yard.grid.walkable.grow(-18).has_point(p):
+					continue
+				var n := trail.sample_baked_with_rotation(along).y*18.
+				_check(yard.grid.clear_path(p-n,p+n), "%s 路肩受阻 %s" % [line.name,p/Yard.UNIT])
+				probes += 1
+	# 木橋是單獨繪製的橋面，連接兩段東行道路，另驗左右橋頭。
+	var reach := int((Yard.Bridge.WIDTH+14.)*Yard.UNIT)
+	for dx in range(-reach,reach+1,5):
+		var p := yard.bridge + Vector2(dx,0)
+		_check(yard.grid.clear_path(p-Vector2(0,18),p+Vector2(0,18)), "橋面淨寬不足")
+		probes += 1
+	print("village roads: ",roads," + bridge, samples: ",probes)
+	_check(roads >= 12 and probes > 2000, "涵蓋村莊各區道路")
+	for viewport: Vector2 in [Vector2(1280,720),Vector2(1920,810),Vector2(1024,768)]:
+		var zoom := minf(viewport.x/Room.VIEW_SIZE.x,viewport.y/Room.VIEW_SIZE.y)*Room.WALK_ZOOM
+		for y in range(350,5109,93):
+			for x in range(-2438,3270,89):
+				var p := Vector2(x,y)*Yard.UNIT
+				if not yard.grid.clear_path(p,p):
+					continue
+				yard.camera(viewport,p-Vector2(0,39),zoom)
+				var feet := yard.transform*p
+				var screen := Rect2(Vector2.ZERO,viewport).grow(-10.*zoom)
+				_check(screen.has_point(feet) and screen.has_point(feet-Vector2(0,40)*zoom), "鏡頭裁到角色 %s %s" % [viewport,p])
+
+
+func _check_residents(yard: Yard) -> void:
+	var group := yard.residents.actors
+	_check(group.size() == 3, "三位村民分開建立")
+	var view := Rect2(-2600,0,6100,5400)
+	var away := Vector2(824,495)
+	for actor: Yard.Walker in group.values():
+		var label := actor.activity
+		_check(actor.talk.is_empty() and actor.quest_id.is_empty() and actor.profile.collision_box == Rect2(), label+"沒有虛構事件或固定路障")
+		var start := actor.at
+		var yielded := false
+		for i in 14:
+			actor.advance(1./30.,start,yard.grid,Yard.UNIT,view)
+			yielded = yielded or actor.at.distance_to(start)>13.
+			_check(yard.grid.clear_path(start*Yard.UNIT,actor.at*Yard.UNIT),label+"讓路不穿牆")
+		_check(yielded,label+"能側身避讓")
+		var reached := false
+		var returned := false
+		var crossed := false
+		var carried := false
+		var safe := true
+		var direction_ok := true
+		var obstacle := yard.bridge/Yard.UNIT if label == "過橋" else away
+		var clearance := INF
+		for i in 2700:
+			var before := actor.at
+			actor.advance(1./30.,obstacle,yard.grid,Yard.UNIT,view)
+			clearance = minf(clearance,actor.at.distance_to(obstacle))
+			safe = safe and yard.grid.clear_path(before*Yard.UNIT,actor.at*Yard.UNIT)
+			if absf(actor.at.x-before.x) > .02:
+				direction_ok = direction_ok and actor.facing*(actor.at.x-before.x)>0.
+				if label == "取水":
+					carried = carried or actor.filled
+					safe = safe and (actor.filled == (actor.at.x>before.x))
+			crossed = crossed or yard.at_bridge(actor.at*Yard.UNIT)
+			if actor.index == actor.route.size()-1:
+				reached = true
+			if reached and actor.index == 0:
+				returned = true
+				break
+		_check(reached and returned,label+"完整往返")
+		_check(safe and direction_ok,label+"無穿越障礙或倒退走")
+		if label == "取水":
+			_check(carried and not actor.filled,"提滿桶離井，帶空桶回井")
+		if label == "過橋":
+			_check(crossed and clearance >= 24.,"主角停在橋中央，村民仍能側身過橋往返")
+		actor.advance(.04,away,yard.grid,Yard.UNIT,Rect2(0,0,40,40))
+		_check(not actor.visible,label+"鏡頭外不繪製")
+		actor.advance(.04,away,yard.grid,Yard.UNIT,view)
+		_check(actor.visible,label+"鏡頭返回時重新顯示")

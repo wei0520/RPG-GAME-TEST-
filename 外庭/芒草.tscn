@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
+[ext_resource type="Script" path="res://外庭/芒草.gd" id="prop"]
 [ext_resource type="Texture2D" path="res://素材/村莊/岩坡草木.png" id="atlas"]
 
 [ext_resource type="Shader" path="res://外庭/草木陰影.gdshader" id="penumbra"]

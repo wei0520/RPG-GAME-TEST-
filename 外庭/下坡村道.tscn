@@ -36,7 +36,7 @@ script = ExtResource("chip")
 
 [node name="坡緣" type="Node2D" parent="."]
 script = ExtResource("prop")
-footprints = Array[Rect2]([Rect2(0,889,718,177),Rect2(866,891,810,177),Rect2(0,1010,145,1120),Rect2(1500,1010,185,1120),Rect2(0,2110,640,240),Rect2(855,2110,850,240)])
+footprints = Array[Rect2]([Rect2(0,889,718,177),Rect2(866,891,810,177),Rect2(0,1010,145,390),Rect2(0,1660,145,470),Rect2(1500,1010,185,1120),Rect2(0,2110,640,240),Rect2(907,2110,798,240)])
 
 [node name="岩壁1" parent="." instance=ExtResource("p5")]
 position = Vector2(20, 1045)
@@ -94,7 +94,7 @@ scale = Vector2(-0.41, 0.41)
 modulate = Color(0.66,0.66,0.640,1)
 
 [node name="岩壁12" parent="." instance=ExtResource("p5")]
-position = Vector2(50, 1580)
+position = Vector2(50, 1742)
 scale = Vector2(-0.52, 0.52)
 modulate = Color(0.81,0.81,0.786,1)
 
@@ -204,7 +204,7 @@ scale = Vector2(1.22, 1.22)
 modulate = Color(0.92,0.92,0.892,1)
 
 [node name="溪石34" parent="." instance=ExtResource("p6")]
-position = Vector2(755, 1440)
+position = Vector2(747, 1359)
 scale = Vector2(1.05, 1.05)
 modulate = Color(0.97,0.97,0.941,1)
 
@@ -234,17 +234,17 @@ scale = Vector2(0.83, 0.83)
 modulate = Color(0.93,0.93,0.902,1)
 
 [node name="灌木40" parent="." instance=ExtResource("p2")]
-position = Vector2(466, 1500)
+position = Vector2(440, 1347)
 scale = Vector2(0.22, 0.22)
 modulate = Color(0.76,0.76,0.737,1)
 
 [node name="老樹41" parent="." instance=ExtResource("p1")]
-position = Vector2(485, 1605)
+position = Vector2(465, 1818)
 scale = Vector2(1.11, 1.11)
 modulate = Color(0.92,0.92,0.892,1)
 
 [node name="灌木42" parent="." instance=ExtResource("p2")]
-position = Vector2(340, 1658)
+position = Vector2(351, 1760)
 scale = Vector2(-0.25, 0.25)
 modulate = Color(0.83,0.83,0.805,1)
 
@@ -329,12 +329,12 @@ scale = Vector2(0.235, 0.235)
 modulate = Color(0.97,0.97,0.941,1)
 
 [node name="芒草59" parent="." instance=ExtResource("p3")]
-position = Vector2(718, 1487)
+position = Vector2(699, 1550)
 scale = Vector2(0.24, 0.24)
 modulate = Color(0.85,0.85,0.825,1)
 
 [node name="芒草60" parent="." instance=ExtResource("p3")]
-position = Vector2(657, 1482)
+position = Vector2(641, 1556)
 scale = Vector2(0.13, 0.13)
 modulate = Color(0.91,0.91,0.883,1)
 

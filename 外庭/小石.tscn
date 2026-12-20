@@ -12,7 +12,7 @@ shader_parameter/widths = Vector4(35, 52, 40, 45)
 
 [node name="小石" type="Node2D"]
 script = ExtResource("script")
-footprints = Array[Rect2]([Rect2(-20, -21, 50, 24)])
+footprints = Array[Rect2]([Rect2(-13, -13, 34, 15)])
 
 [node name="草間石頭" type="Sprite2D" parent="."]
 material = SubResource("edge0")

@@ -43,6 +43,7 @@ const MIRROR := Rect2(HOME_ORIGIN + House.MIRROR.position, House.MIRROR.size)
 const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRROR.size.x * .5, House.WALL_BASE + 9)
 const MOVE_SPEED := 176.0
 const BIRDS_DB := -27.0
+const OUTDOOR_BIRDS_DB := -18.0
 const STEP_TRIM_DB := -6.0
 const HINT_SIZE := 16
 const HINT_SCALE := .65
@@ -256,12 +257,13 @@ func _cross_gate() -> void:
 		_birds_fade.kill()
 	if not _birds.playing:
 		_birds.play()
-	_birds_fade = create_tween()
-	_birds_fade.tween_property(_birds,"volume_db", BIRDS_DB if _outside else -18.0,.55).set_delay(.28)
+	_birds_fade = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_birds_fade.tween_property(_birds,"volume_db", BIRDS_DB if _outside else OUTDOOR_BIRDS_DB,.88).set_delay(.20)
 	var fade := create_tween().set_trans(Tween.TRANS_SINE)
 	fade.tween_property(_curtain,"modulate:a",1.0,.47)
-	fade.tween_interval(.18)
 	await fade.finished
+	# 黑幕原有的停留時間同時用來組裝場景及建立路網。
+	var hold := get_tree().create_timer(.18, false)
 	if not _yard and _loading_yard:
 		while ResourceLoader.load_threaded_get_status(Yard.LAYOUT) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await get_tree().process_frame
@@ -269,12 +271,19 @@ func _cross_gate() -> void:
 		_loading_yard = false
 		if outdoor:
 			_yard = Yard.new()
+			_yard.hide()
+			_yard.process_mode = Node.PROCESS_MODE_DISABLED
 			add_child(_yard)
 			move_child(_yard,_cabin.get_index()+1)
-			_yard.build(outdoor)
+			_yard.build(outdoor, true)
+			while not _yard.paths_ready():
+				await get_tree().process_frame
+	if hold.time_left > 0.0:
+		await hold.timeout
 	if _yard:
 		_swap_area()
 	else:
+		_birds_fade.kill()
 		_birds.volume_db = BIRDS_DB
 		_notify(Copy.Room.YARD_ERROR)
 	var reveal := create_tween().set_trans(Tween.TRANS_SINE)
@@ -289,6 +298,7 @@ func _cross_gate() -> void:
 
 func _swap_area() -> void:
 	_outside = not _outside
+	_footfall.stop()
 	_cabin.visible = not _outside
 	_cabin.process_mode = Node.PROCESS_MODE_DISABLED if _outside else Node.PROCESS_MODE_INHERIT
 	_yard.visible = _outside
@@ -366,11 +376,9 @@ func fade_room_sound() -> void:
 
 
 func _play_step(level: float) -> void:
-	if _outside and not _yard.at_bridge(_player):
-		var stone := _yard.on_stone(_player)
-		_footfall.stream = preload("res://素材/孤兒院/石徑.wav") if stone else preload("res://素材/孤兒院/草地.wav")
-	else:
-		_footfall.stream = Footfalls[1] if _footfall.stream == Footfalls[0] else Footfalls[0]
+	if _outside:
+		return
+	_footfall.stream = Footfalls[1] if _footfall.stream == Footfalls[0] else Footfalls[0]
 	_footfall.pitch_scale = 1.03 if _footfall.stream == Footfalls[0] else .97
 	_footfall.volume_db = level + STEP_TRIM_DB
 	_footfall.play()
@@ -610,7 +618,7 @@ func _gui_input(event: InputEvent) -> void:
 			_read_sign()
 			accept_event()
 			return
-		var path := _yard.grid.route(_player, _yard.destination(yard_point))
+		var path := _yard.click_route(_player, yard_point)
 		if not path.is_empty():
 			_waypoints = path
 			_actor.queue_redraw()
@@ -670,9 +678,13 @@ func _gui_input(event: InputEvent) -> void:
 
 func _read_sign() -> void:
 	_waypoints.clear()
-	_gait.rest(_yard.sign_for(_player) - _player)
+	var post := _yard.sign_for(_player)
+	_gait.rest(post - _player)
 	_actor.queue_redraw()
-	_notify(Copy.Room.FORK if _yard.sign_for(_player) == _yard.fork_at else Copy.Room.SIGN)
+	if post == _yard.bridge_sign:
+		_notify(Copy.Room.BRIDGE_SIGN)
+	else:
+		_notify(Copy.Room.FORK if post == _yard.fork_at else Copy.Room.SIGN)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -765,14 +777,20 @@ func _process(delta: float) -> void:
 			_waypoints.remove_at(0)
 			_actor.queue_redraw()
 
-	for section in _doors:
-		_doors[section].advance(delta)
+	if not _outside:
+		for section in _doors:
+			_doors[section].advance(delta)
 	_bag_model.player = _player
 	var displacement := _player - previous
 	var was_moving := _gait.weight > 0.0
 	if _gait.advance(displacement, delta):
 		_play_step(-15)
 	if _outside:
+		# 從樹木較多的北坡走進街區時，鳥鳴逐漸退到背景。
+		var street := smoothstep(_yard.well_at.y, _yard.shop_door.y, _player.y)
+		var birds_db := OUTDOOR_BIRDS_DB - street * 3.5
+		if absf(_birds.volume_db - birds_db) > .02:
+			_birds.volume_db = lerpf(_birds.volume_db, birds_db, 1.0 - exp(-2.5 * delta))
 		if was_moving or previous != _player:
 			_yard.follow(_player)
 			_actor.queue_redraw()
@@ -848,7 +866,7 @@ func _walk(step: Vector2) -> void:
 	if _clear_walk(_player, target):
 		_player = target
 		return
-	var aligned := _player if _outside else House.align_at_jamb(_player, step)
+	var aligned := _yard.skim_corner(_player, step) if _outside else House.align_at_jamb(_player, step)
 	if aligned != _player and _clear_walk(_player, aligned):
 		_player = aligned
 		return
@@ -931,6 +949,8 @@ func _draw_traveler() -> void:
 				_actor.draw_circle(_waypoints[-1],7,Color(1,.93,.7,.8),false,1.2,true)
 			if _yard.at_door(_player):
 				_draw_hint(_yard.landing - Vector2(0,73), Controls.hint(Copy.Room.ENTER))
+			elif _yard.at_farm(_player):
+				_draw_hint(_yard.farm_door - Vector2(0,88), Copy.Room.FARM)
 			elif _yard.at_store(_player):
 				_draw_hint(_yard.store_door - Vector2(0,88), Copy.Room.STORE)
 			elif _yard.at_east_end(_player):
@@ -1044,18 +1064,18 @@ func _draw_thresholds() -> void:
 		var x := wall.position.x
 		var low := wall.position.y
 		var high := wall.end.y
-		_trim.draw_rect(Rect2(x - 8, low, 16, high - low), Color("#0a0a0a"))
+		_trim.draw_rect(Rect2(x - 8, low, 16, high - low), Color("#1b1410"))
 		for edge: float in [x - 5, x + 5]:
-			_trim.draw_line(Vector2(edge, low), Vector2(edge, high), Color("#494949"), 1.25, true)
-		_trim.draw_line(Vector2(x, low), Vector2(x, high), Color("#1a1a1a"), 4)
+			_trim.draw_line(Vector2(edge, low), Vector2(edge, high), Color("#795f48"), 1.25, true)
+		_trim.draw_line(Vector2(x, low), Vector2(x, high), Color("#36291f"), 4)
 	for section: String in House.OPENINGS:
 		var rect: Rect2 = House.OPENINGS[section]
 		if section == House.CLASSROOM:
 			for edge: float in [rect.position.x, rect.end.x]:
-				_trim.draw_rect(Rect2(edge - 6, rect.position.y, 12, rect.size.y), Color("#101010"))
-				_trim.draw_line(Vector2(edge, rect.position.y), Vector2(edge, rect.end.y), Color("#494949"), 1.3)
+				_trim.draw_rect(Rect2(edge - 6, rect.position.y, 12, rect.size.y), Color("#1b1410"))
+				_trim.draw_line(Vector2(edge, rect.position.y), Vector2(edge, rect.end.y), Color("#795f48"), 1.3)
 	var gate := House.GATE
 	for i in 3:
 		var tread := Rect2(gate.position + Vector2(2 - i * 2, 14 + i * 12), Vector2(gate.size.x - 4 + 4 * i, 12))
-		_trim.draw_rect(tread, Color("#343434").darkened(i * .22))
+		_trim.draw_rect(tread, Color("#51483d").darkened(i * .22))
 		_trim.draw_line(tread.position, Vector2(tread.end.x, tread.position.y), Color(Ui.ROOM_LIGHT, .63 - i * .16), 1.3)

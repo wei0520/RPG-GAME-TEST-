@@ -2,10 +2,12 @@
 extends "res://外庭/庭院物件.gd"
 
 
-@export var fork := false
+enum Crossing { HILL, WELL, BRIDGE }
+@export var crossing := Crossing.HILL
+
 
 func _draw() -> void:
-	# 以木板下端為原點。上牌朝向上坡，下牌以鐵砧和下坡箭頭指路。
+	# 以木板下端為原點。木橋以橋拱指路，提籃與雜貨店的招牌呼應。
 	draw_colored_polygon([Vector2(-9,1),Vector2(5,5),Vector2(79,-35),Vector2(65,-36)],Color("28251e6a"))
 	draw_rect(Rect2(-8,-98,16,98),Color("2d2721"))
 	draw_rect(Rect2(-6,-100,11,98),Color("674e38"))
@@ -28,13 +30,25 @@ func _draw() -> void:
 			draw_circle(Vector2(n*31,-2),.8,Color("d3b481"))
 		var paint := Color("e2d3b5")
 		var way := -1 if i==0 else 1
-		if fork and i == 1:
+		if i == 0 and crossing != Crossing.HILL:
+			draw_line(Vector2(6,0),Vector2(22,0),paint,2.5)
+			draw_polyline([Vector2(15,-6),Vector2(22,0),Vector2(15,6)],paint,2.5)
+		elif crossing == Crossing.WELL and i == 1:
 			draw_line(Vector2(19,-6),Vector2(9,5),paint,2.6)
 			draw_polyline([Vector2(9,-3),Vector2(9,5),Vector2(17,5)],paint,2.6)
 		else:
 			draw_line(Vector2(14,way*-7),Vector2(14,way*6),paint,2.4)
 			draw_polyline([Vector2(8,0),Vector2(14,way*6),Vector2(20,0)],paint,2.4)
-		if i==0:
+		if i == 0 and crossing != Crossing.HILL:
+			draw_polyline([Vector2(-25,5),Vector2(-20,-2),Vector2(-9,-2),Vector2(-4,5)],paint,3)
+			draw_line(Vector2(-24,-6),Vector2(-5,-6),paint,1.7)
+			for x in [-22,-7]:
+				draw_line(Vector2(x,-7),Vector2(x,1),paint,2)
+		elif i == 1 and crossing == Crossing.BRIDGE:
+			draw_polyline([Vector2(-20,-1),Vector2(-17,-6),Vector2(-12,-6),Vector2(-9,-1)],paint,2)
+			draw_colored_polygon([Vector2(-24,-1),Vector2(-5,-1),Vector2(-9,6),Vector2(-20,6)],paint)
+			draw_line(Vector2(-21,2),Vector2(-8,2),Color("735943"),1)
+		elif i==0:
 			draw_polyline([Vector2(-22,0),Vector2(-13,-7),Vector2(-4,0)],paint,2.4)
 			draw_rect(Rect2(-19,0,12,6),paint)
 			draw_rect(Rect2(-14,2,3,4),Color("644a33"))
