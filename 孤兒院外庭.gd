@@ -3,27 +3,17 @@ extends Node2D
 const Paths = preload("res://共用/步行路網.gd")
 const Bridge = preload("res://外庭/木橋.gd")
 const Prop = preload("res://外庭/庭院物件.gd")
-const Roster = preload("res://NPC/場景名冊.gd")
-const Walker = preload("res://NPC/村民/日常.gd")
-const RESIDENTS := [
-	preload("res://NPC/村民/取水.tres"),
-	preload("res://NPC/村民/理菜.tres"),
-	preload("res://NPC/村民/過橋.tres"),
-]
-const NEIGHBORHOODS := {
-	"井畔": Rect2(880,2750,490,118),
-	"菜畦": Rect2(-1390,1940,560,122),
-	"溪畔": Rect2(1960,3000,1100,240),
-}
+# 先在主執行緒載入街區腳本與著色器片段。場景仍在出門前背景讀取。
+const TreeShape = preload("res://外庭/樹形.gd")
+const CliffShape = preload("res://外庭/岩層.gd")
+const Smith = preload("res://NPC/003_班伯特/打鐵.gd")
+const BuildingInk = preload("res://外庭/建築筆觸.gdshaderinc")
 const LAYOUT := "res://外庭/外庭配置.tscn"
 const UNIT := .68
 const WEST := -2688.0
 const EXTENT := Vector2(3456,5376) * UNIT
 
-var residents := Roster.new()
 var _visible_area := Rect2()
-var _hero := Vector2.ZERO
-var _village_tick := 0.0
 var grid: Paths
 var layout: Node2D
 var landing: Vector2
@@ -71,7 +61,6 @@ func build(scene: PackedScene, background_paths := false) -> void:
 	_east = layout.get_node("東村溪岸")
 	rebuild_paths(background_paths)
 	_make_grass()
-	_populate()
 	var light := ColorRect.new()
 	light.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	light.position.x = WEST * UNIT
@@ -84,18 +73,6 @@ func build(scene: PackedScene, background_paths := false) -> void:
 	_air.z_index = 3
 	_air.draw.connect(_draw_air)
 	add_child(_air)
-
-
-func _populate() -> void:
-	var layers := {}
-	for key in NEIGHBORHOODS:
-		var layer := Node2D.new()
-		layer.name = key
-		layer.position = NEIGHBORHOODS[key].position * UNIT
-		layer.scale = Vector2.ONE * UNIT
-		add_child(layer)
-		layers[key] = layer
-	residents.populate(RESIDENTS,"村莊",Walker.PERIOD,NEIGHBORHOODS,layers)
 
 
 func _anchor(path: NodePath) -> Vector2:
@@ -292,7 +269,6 @@ func camera(viewport: Vector2, focus: Vector2, zoom: float) -> void:
 
 func follow(at: Vector2) -> void:
 	var local := at / UNIT
-	_hero = local
 	for prop in _occluders:
 		var region := prop.get_parent() as Node2D
 		if region.visible:
@@ -300,11 +276,6 @@ func follow(at: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	_village_tick += minf(delta,.1)
-	if _village_tick >= 1.0/30.0:
-		for walker: Walker in residents.actors.values():
-			walker.advance(_village_tick,_hero,grid,UNIT,_visible_area)
-		_village_tick = 0.
 	_time += delta
 	_sun.set_shader_parameter("breeze", _time)
 	_wind.set_shader_parameter("breeze", _time)

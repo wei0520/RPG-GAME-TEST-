@@ -357,19 +357,31 @@ func _blackboard() -> void:
 
 
 func _kitchen_wall() -> void:
-	_shelf(Rect2(202, 28, 78, 85), true)
+	# 食器櫃半開半閉，與餐廳的整排碗櫃區隔。
+	draw_rect(Rect2(198,34,82,78),Color("21181398"))
+	_prop(CABINET, Rect2(32,101,32,69), Rect2(202,31,36,76), .99)
+	_prop(CABINET, Rect2(64,5,32,69), Rect2(238,31,39,76), 1.26)
+	draw_rect(Rect2(200,29,79,3),Color("644732"))
+	draw_rect(Rect2(201,29,77,1),Color("a38765"))
 	_wood(Rect2(129, 44, 66, 4), .23, 1.0)
 	for x in [135, 158, 183]:
 		_line(Vector2(x,46),Vector2(x,55),.14,2.5)
 		draw_circle(Vector2(x,46),1.3,Color("#ad9c87"))
-	_prop(KITCHEN, Rect2(160,41,13,23), Rect2(124,49,23,40), 1.45)
-	_prop(KITCHEN, Rect2(173,41,9,14), Rect2(152,49,16,25), 1.53)
-	_prop(KITCHEN, Rect2(184,41,8,19), Rect2(178,49,14,33), 1.68)
+	_prop(KITCHEN, Rect2(160,41,13,23), Rect2(126,49,19,34), 1.69)
+	_prop(KITCHEN, Rect2(173,41,9,14), Rect2(152,49,13,21), 1.78)
+	_prop(KITCHEN, Rect2(184,41,8,19), Rect2(178,49,12,29), 1.8)
+	_line(Vector2(129,74),Vector2(132,71),.55,1.)
+	_line(Vector2(133,80),Vector2(138,80),.38,1.)
 
 
 func _hearth() -> void:
 	# 以原圖集的石造壁爐作為灶口，餘燼置於鍋底。
 	_prop(HEARTH, Rect2(7,113,82,76), Rect2(-1,-85,94,121), .92)
+	draw_rect(Rect2(22,-39,48,44),Color("201713bd"))
+	for i in 4:
+		draw_rect(Rect2(22,-36+10*i,48,1),Color("100d0b85"))
+		for x in [32,54]:
+			draw_rect(Rect2(x+8*(i%2),-35+10*i,1,9),Color("17120f8e"))
 	_prop(EMBERS, Rect2(0,128,32,32), Rect2(23,-10,46,34), 1.15)
 	_line(Vector2(23,-27),Vector2(69,-27),.13,2.8)
 	_line(Vector2(23,-28),Vector2(69,-28),.48,.85)
@@ -379,6 +391,8 @@ func _hearth() -> void:
 
 func _kitchen_counter() -> void:
 	_prop(COUNTER, Rect2(64,140,128,46), Rect2(0,-9,148,53), 1.13)
+	for x in [19,67,120]:
+		draw_rect(Rect2(x-14,7,25,3), Color("211a1448"))
 	_prop(KITCHEN, Rect2(128,65,31,28), Rect2(5,-26,39,35), .92)
 	_prop(DISHES, Rect2(3,37,27,22), Rect2(55,-7,24,17), .66)
 	_prop(KITCHEN, Rect2(132,37,24,22), Rect2(106,-14,29,24), .95)
@@ -392,9 +406,8 @@ func _prep_table() -> void:
 	var board := Rect2(center - Vector2(27,15), Vector2(54,30))
 	_wood(board, .34, 2)
 	_prop(KITCHEN, Rect2(66,71,28,19), board.grow(-1), 1.03)
-	for i in 5:
-		var p := center + Vector2(-14 + 5*i, -7 + 2*sin(i))
-		_line(p, p + Vector2(6+i,10-i), .34,.8)
+	for cut: Vector4 in [Vector4(-19,-6,-13,2),Vector4(-15,-4,-10,3),Vector4(6,1,15,9)]:
+		draw_line(center+Vector2(cut.x,cut.y),center+Vector2(cut.z,cut.w),Color("452f206e"),1.)
 
 
 # 餐桌與長凳都依原尺寸繪製，長木料只延伸中間，端面和榫腳保持原來的比例。

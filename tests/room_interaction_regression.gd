@@ -17,6 +17,16 @@ func _run() -> void:
 	game.free()
 	room.size = Vector2(1280, 720)
 	root.add_child(room)
+	var start := room._player
+	for section in Room.Wing.MATS:
+		var mat: Rect2 = Room.Wing.MATS[section]
+		room._player = Room.House.PLANS[section].area.position + mat.get_center() - Vector2(0,16)
+		room._play_step(-45)
+		_check(room._footfall.stream in Room.RugSteps, section+"踏上地毯")
+		room._player.x += mat.size.x*.5 + 1.
+		room._play_step(-45)
+		_check(room._footfall.stream in Room.Footfalls, section+"離開地毯")
+	room._player = start
 	var npc = room._roster.actors["001"]
 	_check(npc.SHEET.get_size() == Vector2(640, 60), "崔絲動作圖集包含二十格")
 	for frame_index in 8:

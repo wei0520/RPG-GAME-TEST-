@@ -13,16 +13,28 @@ void fragment(){
 	float weight = smoothstep(0.,16.,min(margin.x,margin.y));
 	// 交界借用同一小片草，避免在圖磚邊緣拉伸草葉。
 	vec2 span = vec2(159.,129.);
-	vec2 sample_pos = abs(mod(mat2(vec2(.94,.34),vec2(-.34,.94))*yard + vec2(36.,58.),2.*span) - span);
+	vec2 plot = floor(yard*.50)*2.+1.;
+	vec2 sample_pos = abs(mod(mat2(vec2(.94,.34),vec2(-.34,.94))*plot + vec2(36.,58.),2.*span) - span);
 	vec3 base = texture(TEXTURE,(vec2(1213.,588.)+sample_pos)*TEXTURE_PIXEL_SIZE).rgb;
 	vec3 grass = mix(base, COLOR.rgb, .52*weight);
 	// 用較大尺度的草色打散規律斜紋，避免道路兩側出現平行的亮帶。
-	vec2 patch_pos = abs(mod(yard * .21 + vec2(71., 23.), 2.*span) - span);
+	vec2 patch_pos = abs(mod(plot * .21 + vec2(71., 23.), 2.*span) - span);
 	float patch_tone = texture(TEXTURE,(vec2(1213.,588.)+patch_pos)*TEXTURE_PIXEL_SIZE).g;
 	float sun = smoothstep(.37,.61,patch_tone);
 	float fleck = smoothstep(.47,.62, grass.g*.5 + base.g*.67);
 	grass += vec3(.061,.051,.025)*sun*fleck;
 	float d = .25+.46*sun+.13*sin(yard.x*.013+yard.y*.031)+.10*sin(yard.y*.022-yard.x*.009);
 	grass *= mix(vec3(.90,.915,.94),vec3(1.065,1.052,1.02),d);
+	// 草色沿碎斑成片變化。低窪處偏冷，枯草露出少量土色。
+	vec2 fold = abs(mod(plot.yx*.073 + vec2(13.,46.),2.*span) - span);
+	float hollow = texture(TEXTURE,(vec2(1213.,588.)+fold)*TEXTURE_PIXEL_SIZE).g;
+	float patch = (hollow-.42)*.72 + (patch_tone-.42)*.56 + (base.r-.44)*.21;
+	float field = .47*sin(plot.x*.011+plot.y*.009+1.8*sin(plot.y*.013))
+		+.31*cos(plot.y*.018-plot.x*.008)+.22*sin(plot.x*.027-plot.y*.021);
+	patch += field*.11;
+	grass *= mix(vec3(.77,.86,.91),vec3(1.),smoothstep(-.14,-.01,patch));
+	grass *= mix(vec3(1.),vec3(1.15,1.075,.94),smoothstep(.02,.16,patch));
+	float lum = dot(grass,vec3(.26,.61,.13));
+	grass += (floor(lum*23.+.5)/23.-lum)*.55;
 	COLOR = vec4(grass,1.);
 }

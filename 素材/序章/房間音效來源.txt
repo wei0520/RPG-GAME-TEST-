@@ -4,6 +4,7 @@
 https://creativecommons.org/publicdomain/zero/1.0/
 
 木地板腳步一.ogg、木地板腳步二.ogg
+地毯腳步一.ogg、地毯腳步二.ogg 由對應木地板音檔低通、縮短尾音，混合合成的布料摩擦聲製作。
 TinyWorlds 的「Different steps on wood, stone, leaves, gravel and mud」
 使用 wood01.ogg 與 wood02.ogg。
 https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud

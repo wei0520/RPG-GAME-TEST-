@@ -28,6 +28,8 @@ const Actor = preload("res://NPC/場景人物.gd")
 const Flow = preload("res://NPC/對話流程.gd")
 const Birds = preload("res://素材/序章/窗外鳥鳴.ogg")
 const Footfalls = [preload("res://素材/序章/木地板腳步一.ogg"), preload("res://素材/序章/木地板腳步二.ogg")]
+const RugSteps = [preload("res://素材/序章/地毯腳步一.ogg"), preload("res://素材/序章/地毯腳步二.ogg")]
+var _step_side := 0
 const HOME_ORIGIN := House.HOME.position
 const ROOM_SIZE := House.HOME.size
 const HOME_CENTER := HOME_ORIGIN + ROOM_SIZE * .5
@@ -378,8 +380,14 @@ func fade_room_sound() -> void:
 func _play_step(level: float) -> void:
 	if _outside:
 		return
-	_footfall.stream = Footfalls[1] if _footfall.stream == Footfalls[0] else Footfalls[0]
-	_footfall.pitch_scale = 1.03 if _footfall.stream == Footfalls[0] else .97
+	var feet := _player + Vector2(0,16)
+	var section := House.location(feet)
+	var rug := Wing.MATS.has(section) and (Wing.MATS[section] as Rect2).has_point(feet - House.PLANS[section].area.position)
+	_footfall.stream = RugSteps[_step_side] if rug else Footfalls[_step_side]
+	_footfall.pitch_scale = 1.03 if _step_side == 0 else .97
+	_step_side = 1 - _step_side
+	if rug:
+		level -= 4.
 	_footfall.volume_db = level + STEP_TRIM_DB
 	_footfall.play()
 

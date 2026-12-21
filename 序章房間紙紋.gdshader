@@ -148,7 +148,14 @@ void fragment() {
 		vec2 d = (p - ember_origin) / vec2(27., 13.);
 		float ember = exp(-dot(d,d));
 		vec2 spread = (p - ember_origin - vec2(2., 30.)) / vec2(57., 41.);
-		warmth = .19 * ember + .067 * exp(-dot(spread,spread));
+		float flame = .96 + .09*sin(4.8*TIME) + .055*sin(8.7*TIME);
+		warmth = (.24 * ember + .095 * exp(-dot(spread,spread))) * flame;
+		vec2 steam = floor(p - ember_origin + vec2(0.,26.));
+		if (abs(steam.x)<16. && steam.y<0. && steam.y>-31.) {
+			float curl = steam.x + 2.5*sin(steam.y*.24 + TIME*2.);
+			float mist = exp(-.13*curl*curl)+.65*exp(-.25*(curl-6.)*(curl-6.));
+			lift += .14*mist*(1.+steam.y/31.)*(.72+.28*sin(TIME*3.+steam.y*.36));
+		}
 	} else if (lamp_origin.x > 0.) {
 		vec2 pool = (p - lamp_origin - vec2(-4.,13.)) / vec2(31.,16.);
 		warmth = .105 * exp(-dot(pool,pool));

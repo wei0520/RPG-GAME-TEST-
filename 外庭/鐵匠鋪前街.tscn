@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://外庭/路邊碎石.gd" id="chip"]
 [ext_resource type="Script" path="res://外庭/鋪前石徑.gd" id="paving"]
 [ext_resource type="Script" path="res://外庭/爐煙.gd" id="smoke"]
+[ext_resource type="Script" path="res://NPC/003_班伯特/打鐵.gd" id="smith"]
 [ext_resource type="Script" path="res://外庭/街邊短籬.gd" id="fence"]
 [ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
 [ext_resource type="Resource" path="res://外庭/鐵匠鋪格局.tres" id="plan"]
@@ -100,6 +101,18 @@ position = Vector2(148,44)
 [node name="爐火與炊煙" type="Node2D" parent="鐵匠鋪"]
 script = ExtResource("smoke")
 
+[node name="班伯特" type="Node2D" parent="鐵匠鋪"]
+position = Vector2(119, -30.3)
+scale = Vector2(1.3, 1.3)
+script = ExtResource("smith")
+
+[node name="鐵砧前景" type="Polygon2D" parent="鐵匠鋪"]
+texture_filter = 2
+material = SubResource("forge")
+texture = ExtResource("ink")
+polygon = PackedVector2Array(89, -58.4, 110, -58.4, 112, -60.4, 166, -60.4, 166, -3, 95, -3, 95, -29, 108, -29, 110, -34, 118, -36, 118, -43, 114, -48, 100, -52, 89, -56)
+uv = PackedVector2Array(931.9048, 720.9524, 981.9048, 720.9524, 986.6667, 716.1905, 1115.2381, 716.1905, 1115.2381, 852.8571, 946.1905, 852.8571, 946.1905, 790.9524, 977.1429, 790.9524, 981.9048, 779.0476, 1000.9524, 774.2857, 1000.9524, 757.619, 991.4286, 745.7143, 958.0952, 736.1905, 931.9048, 726.6667)
+
 [node name="木欄1" type="Node2D" parent="."]
 position = Vector2(485,4911)
 scale = Vector2(0.91,0.91)
@@ -123,26 +136,31 @@ cover = Rect2(-132,-67,264,67)
 
 [node name="老樹1" parent="." instance=ExtResource("p1")]
 position = Vector2(100, 4111)
+form = 1
 scale = Vector2(0.98, 0.98)
 modulate = Color(0.86,0.86,0.84,1)
 
 [node name="老樹2" parent="." instance=ExtResource("p1")]
 position = Vector2(1279, 4259)
+form = 4
 scale = Vector2(-1.18, 1.18)
 modulate = Color(0.89,0.89,0.87,1)
 
 [node name="老樹3" parent="." instance=ExtResource("p1")]
 position = Vector2(1218, 5128)
+form = 2
 scale = Vector2(0.99, 0.99)
 modulate = Color(0.92,0.92,0.91,1)
 
 [node name="老樹4" parent="." instance=ExtResource("p1")]
 position = Vector2(33, 5028)
+form = 3
 scale = Vector2(-1.08, 1.08)
 modulate = Color(0.96,0.96,0.94,1)
 
 [node name="老樹5" parent="." instance=ExtResource("p1")]
 position = Vector2(562, 5358)
+form = 1
 scale = Vector2(0.94, 0.94)
 modulate = Color(0.86,0.86,0.84,1)
 
@@ -198,11 +216,13 @@ modulate = Color(0.86,0.86,0.84,1)
 
 [node name="芒草2" parent="." instance=ExtResource("p3")]
 position = Vector2(269, 3911)
+bloom = 1
 scale = Vector2(-0.22, 0.22)
 modulate = Color(0.89,0.89,0.87,1)
 
 [node name="芒草3" parent="." instance=ExtResource("p3")]
 position = Vector2(487, 4053)
+bloom = 2
 scale = Vector2(0.27, 0.27)
 modulate = Color(0.92,0.92,0.91,1)
 
@@ -248,11 +268,13 @@ modulate = Color(0.92,0.92,0.91,1)
 
 [node name="芒草12" parent="." instance=ExtResource("p3")]
 position = Vector2(113, 4583)
+bloom = 1
 scale = Vector2(0.15, 0.15)
 modulate = Color(0.96,0.96,0.94,1)
 
 [node name="芒草13" parent="." instance=ExtResource("p3")]
 position = Vector2(199, 4610)
+bloom = 2
 scale = Vector2(-0.13, 0.13)
 modulate = Color(0.86,0.86,0.84,1)
 
@@ -278,16 +300,19 @@ modulate = Color(0.86,0.86,0.84,1)
 
 [node name="芒草18" parent="." instance=ExtResource("p3")]
 position = Vector2(159, 4800)
+bloom = 2
 scale = Vector2(0.24, 0.24)
 modulate = Color(0.89,0.89,0.87,1)
 
 [node name="芒草19" parent="." instance=ExtResource("p3")]
 position = Vector2(231, 4828)
+bloom = 1
 scale = Vector2(-0.18, 0.18)
 modulate = Color(0.92,0.92,0.91,1)
 
 [node name="芒草20" parent="." instance=ExtResource("p3")]
 position = Vector2(385, 4923)
+bloom = 2
 scale = Vector2(0.16, 0.16)
 modulate = Color(0.96,0.96,0.94,1)
 
@@ -308,11 +333,13 @@ modulate = Color(0.92,0.92,0.91,1)
 
 [node name="芒草24" parent="." instance=ExtResource("p3")]
 position = Vector2(1174, 4937)
+bloom = 2
 scale = Vector2(0.16, 0.16)
 modulate = Color(0.96,0.96,0.94,1)
 
 [node name="芒草25" parent="." instance=ExtResource("p3")]
 position = Vector2(1220, 5126)
+bloom = 1
 scale = Vector2(0.21, 0.21)
 modulate = Color(0.86,0.86,0.84,1)
 
@@ -418,7 +445,7 @@ position = Vector2(319, 4014)
 scale = Vector2(0.72, 0.72)
 
 [node name="雛菊2" parent="." instance=ExtResource("p8")]
-position = Vector2(726, 4257)
+position = Vector2(365, 4029)
 scale = Vector2(0.72, 0.72)
 
 [node name="雛菊3" parent="." instance=ExtResource("p8")]
@@ -446,11 +473,11 @@ position = Vector2(82, 4610)
 scale = Vector2(0.62, 0.62)
 
 [node name="野花3" parent="." instance=ExtResource("p9")]
-position = Vector2(694, 4631)
+position = Vector2(279, 4857)
 scale = Vector2(0.67, 0.67)
 
 [node name="野花4" parent="." instance=ExtResource("p9")]
-position = Vector2(1051, 4665)
+position = Vector2(1361, 4684)
 scale = Vector2(0.82, 0.82)
 
 [node name="野花5" parent="." instance=ExtResource("p9")]

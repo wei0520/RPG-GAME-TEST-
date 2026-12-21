@@ -1,8 +1,9 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
+[ext_resource type="Script" path="res://外庭/樹形.gd" id="script"]
+[ext_resource type="Texture2D" path="res://素材/村莊/井畔圖集.png" id="square"]
 [ext_resource type="Texture2D" path="res://素材/孤兒院/庭院老樹.png" id="ink"]
-[ext_resource type="Shader" path="res://外庭/樹冠.gdshader" id="canopy"]
+[ext_resource type="Shader" path="res://外庭/葉簇.gdshader" id="canopy"]
 
 [ext_resource type="Shader" path="res://外庭/老樹落影.gdshader" id="cast"]
 
@@ -15,6 +16,7 @@ shader = ExtResource("canopy")
 
 [node name="老樹" type="Node2D"]
 script = ExtResource("script")
+square_atlas = ExtResource("square")
 footprints = Array[Rect2]([Rect2(-35, -37, 68, 42), Rect2(-53, -20, 100, 20)])
 cover = Rect2(-192,-395,404,393)
 fade_radius = 89.0

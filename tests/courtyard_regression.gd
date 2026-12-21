@@ -2,6 +2,8 @@ extends SceneTree
 
 const Room = preload("res://序章木屋.gd")
 const Yard = preload("res://孤兒院外庭.gd")
+const SceneActor = preload("res://NPC/場景人物.gd")
+const TreeShape = Yard.TreeShape
 const Gear = preload("res://裝備配置.gd")
 var failed := 0
 
@@ -59,7 +61,8 @@ func _run() -> void:
 	yard.camera(room.size, room._player, Room.WALK_ZOOM)
 	_check(yard._air.visible, "回院門恢復飄葉")
 	_check(is_equal_approx(room._birds.volume_db, Room.OUTDOOR_BIRDS_DB), "出門後鳥鳴音量")
-	_check_residents(yard)
+	for child in yard.find_children("*","",true,false):
+		_check(not child is SceneActor, "村莊不載入活動村民 " + child.name)
 	_check_layout(yard)
 	_check_houses(yard)
 	_check_smithy(yard)
@@ -105,6 +108,17 @@ func _run() -> void:
 
 
 func _check_layout(yard: Yard) -> void:
+	var forms := {}
+	for plant in yard.layout.find_children("老樹*", "Node2D", true, false):
+		if not plant is TreeShape:
+			continue
+		var art := plant.get_node("外觀") as Polygon2D
+		var shadow := plant.get_node("樹影") as Polygon2D
+		_check(art.texture == shadow.texture and art.uv == shadow.uv and art.polygon.size() == shadow.polygon.size(), "樹冠與投影使用相同輪廓")
+		var base := yard.layout.to_local((plant as TreeShape).global_position) * Yard.UNIT - Vector2(0,14)
+		_check(not yard.grid.clear_path(base,base), "樹根阻擋 " + str(plant.get_path()))
+		forms[(plant as TreeShape).form] = true
+	_check(forms.size() == 5, "院樹與四種村道樹形皆已載入")
 	var tree := yard.layout.get_node("老樹") as Node2D
 	var trunk := tree.position
 	var shift := Vector2(445,-60)
@@ -415,54 +429,3 @@ func _check_routes(yard: Yard) -> void:
 				var feet := yard.transform*p
 				var screen := Rect2(Vector2.ZERO,viewport).grow(-10.*zoom)
 				_check(screen.has_point(feet) and screen.has_point(feet-Vector2(0,40)*zoom), "鏡頭裁到角色 %s %s" % [viewport,p])
-
-
-func _check_residents(yard: Yard) -> void:
-	var group := yard.residents.actors
-	_check(group.size() == 3, "三位村民分開建立")
-	var view := Rect2(-2600,0,6100,5400)
-	var away := Vector2(824,495)
-	for actor: Yard.Walker in group.values():
-		var label := actor.activity
-		_check(actor.talk.is_empty() and actor.quest_id.is_empty() and actor.profile.collision_box == Rect2(), label+"沒有虛構事件或固定路障")
-		var start := actor.at
-		var yielded := false
-		for i in 14:
-			actor.advance(1./30.,start,yard.grid,Yard.UNIT,view)
-			yielded = yielded or actor.at.distance_to(start)>13.
-			_check(yard.grid.clear_path(start*Yard.UNIT,actor.at*Yard.UNIT),label+"讓路不穿牆")
-		_check(yielded,label+"能側身避讓")
-		var reached := false
-		var returned := false
-		var crossed := false
-		var carried := false
-		var safe := true
-		var direction_ok := true
-		var obstacle := yard.bridge/Yard.UNIT if label == "過橋" else away
-		var clearance := INF
-		for i in 2700:
-			var before := actor.at
-			actor.advance(1./30.,obstacle,yard.grid,Yard.UNIT,view)
-			clearance = minf(clearance,actor.at.distance_to(obstacle))
-			safe = safe and yard.grid.clear_path(before*Yard.UNIT,actor.at*Yard.UNIT)
-			if absf(actor.at.x-before.x) > .02:
-				direction_ok = direction_ok and actor.facing*(actor.at.x-before.x)>0.
-				if label == "取水":
-					carried = carried or actor.filled
-					safe = safe and (actor.filled == (actor.at.x>before.x))
-			crossed = crossed or yard.at_bridge(actor.at*Yard.UNIT)
-			if actor.index == actor.route.size()-1:
-				reached = true
-			if reached and actor.index == 0:
-				returned = true
-				break
-		_check(reached and returned,label+"完整往返")
-		_check(safe and direction_ok,label+"無穿越障礙或倒退走")
-		if label == "取水":
-			_check(carried and not actor.filled,"提滿桶離井，帶空桶回井")
-		if label == "過橋":
-			_check(crossed and clearance >= 24.,"主角停在橋中央，村民仍能側身過橋往返")
-		actor.advance(.04,away,yard.grid,Yard.UNIT,Rect2(0,0,40,40))
-		_check(not actor.visible,label+"鏡頭外不繪製")
-		actor.advance(.04,away,yard.grid,Yard.UNIT,view)
-		_check(actor.visible,label+"鏡頭返回時重新顯示")
