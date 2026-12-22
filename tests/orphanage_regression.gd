@@ -5,6 +5,13 @@ const House = preload("res://孤兒院.gd")
 const Director = preload("res://NPC/002_赫爾歐伯斯/場景動作.gd")
 const Game = preload("res://遊戲流程.gd")
 
+class WalkRoom extends Room:
+	var input := Vector2.ZERO
+
+	func _direction() -> Vector2:
+		return input
+
+
 var room: Room
 var failures := 0
 var crossed: Array[String] = []
@@ -16,6 +23,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_check_gait()
+	_check_walk_speed()
 	room = Room.new()
 	var game := Game.new()
 	room.theme = game._make_theme()
@@ -417,6 +425,51 @@ func _check_gait() -> void:
 		_check(gait.weight == 0.0, "停止後雙腳著地")
 		gait.advance(Vector2.LEFT * step, dt)
 		_check(gait.facing.x < 0 and gait.facing.y > 0, "轉向經過斜側身")
+
+
+func _check_walk_speed() -> void:
+	var walker := WalkRoom.new()
+	var game := Game.new()
+	walker.theme = game._make_theme()
+	game.free()
+	walker.size = Vector2(1280, 720)
+	root.add_child(walker)
+	walker.set_active(true)
+	walker._seated = false
+	walker._dismount = 1.0
+	walker._walk_released = true
+	var start := Vector2(910, 565)
+	var gear := walker.people.loadout
+	gear.life.started = true
+	gear.receive_gifts({"bread": 6})
+	for fps in [5, 10, 15, 20, 30, 60]:
+		var dt := 1.0 / float(fps)
+		walker._player = start
+		walker.input = Vector2.RIGHT
+		for i in fps:
+			walker._process(dt)
+		var walked := walker._player.x - start.x
+		_check(absf(walked - Room.MOVE_SPEED) < .02, "鍵盤走速 %d FPS %f" % [fps, walked])
+		walker.input = Vector2.ZERO
+		walker._player = start
+		walker._waypoints = PackedVector2Array([start, start + Vector2(31, 0), start + Vector2(31, 27), start + Vector2(200, 27)])
+		for i in fps:
+			walker._process(dt)
+		_check(walker._player.distance_to(start + Vector2(149, 27)) < .02, "點擊轉彎不丟距離 %d FPS" % fps)
+		walker._waypoints.clear()
+		walker.input = Vector2.RIGHT
+		walker._player = start
+		_check(gear.life.begin(walker._bag_model, gear.BAG_START), "開始進食")
+		gear.life.meal_time = 1.55
+		for i in fps:
+			walker._process(dt)
+		_check(absf(walker._player.x - start.x - Room.MOVE_SPEED * .775) < .02, "進食剩 0.45 秒 %d FPS" % fps)
+		print("FPS ", fps, " walk ", walked, " meal ", walker._player.x - start.x)
+		walker._player = Room.DOOR.get_center() - Vector2(70, 0)
+		for i in fps:
+			walker._process(dt)
+		_check(House.location(walker._player) == House.BEDROOM, "不可穿過關門 %d FPS" % fps)
+	walker.free()
 
 
 func _wait_for_door() -> void:

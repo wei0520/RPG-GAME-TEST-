@@ -61,7 +61,10 @@ var _level: Label
 var _legend := Panel.new()
 var _ranges: Array[Label] = []
 var _effect: Label
+const EATING_HINT := "進食中，右鍵點食物取消"
+var _meal_cell := -1
 var _last_food := -1
+var _resource_state: Array = []
 var _in_combat := false
 var _flash := 0.0
 var _previous_hp := 0.0
@@ -378,9 +381,21 @@ func _refresh_satiety() -> void:
 
 
 func _food_changed() -> void:
-	if visible:
-		_card.hide()
-		_refresh()
+	if not visible: return
+	var previous := _meal_cell
+	_meal_cell = _gear.life.meal_cell
+	if previous >= 0 and _meal_cell < 0 and _message.text == EATING_HINT:
+		_message.hide()
+	if previous >= 0 and previous < _cells.size():
+		_refresh_cell(previous)
+		_refresh_count()
+		if _preview == previous:
+			_card.hide()
+			_select(previous)
+	if _meal_cell >= 0:
+		_refresh_cell(_meal_cell)
+	_actions.update_menu(_model)
+	_refresh_profile()
 
 
 func _notification(what: int) -> void:
@@ -394,6 +409,7 @@ func _notification(what: int) -> void:
 func _create_cell(parent: Control, cell: int, at: Vector2) -> void:
 	var in_bag := cell >= Gear.BAG_START
 	var button := Button.new()
+	button.mouse_filter = Control.MOUSE_FILTER_PASS if in_bag else Control.MOUSE_FILTER_STOP
 	button.name = "Bag%d" % (cell - Gear.BAG_START + 1) if in_bag else "Equipment%d" % cell
 	button.theme_type_variation = &"FieldCommand"
 	button.position = at
@@ -423,17 +439,24 @@ func _create_cell(parent: Control, cell: int, at: Vector2) -> void:
 	button.set_drag_forwarding(_drag.bind(cell), _can_drop.bind(cell), _drop.bind(cell))
 
 
+func _refresh_cell(cell: int) -> void:
+	var item := _gear.item_at(cell)
+	_cell_names[cell].text = Gear.SLOT_NAMES[cell] if cell < Gear.BAG_START else (
+		str(item.amount) if item != null and item.amount > 1 else "")
+	_cell_names[cell].modulate = Color.WHITE if item != null else Ui.BAG_MUTED
+	_cells[cell].queue_redraw()
+
+
+func _refresh_count() -> void:
+	_bag_count.text = "%d / %d" % [_gear.bag_used(), _gear.bag_capacity()]
+
+
 func _refresh() -> void:
 	var gear := _model.loadout
-	for cell in range(_cells.size()):
-		var item := gear.item_at(cell)
-		var in_bag := cell >= Gear.BAG_START
-		_cell_names[cell].text = Gear.SLOT_NAMES[cell] if not in_bag else (
-			str(item.amount) if item != null and item.amount > 1 else "")
-		_cell_names[cell].modulate = Color.WHITE if item != null else Ui.BAG_MUTED
-		_cells[cell].mouse_filter = Control.MOUSE_FILTER_PASS if in_bag else Control.MOUSE_FILTER_STOP
-		_cells[cell].queue_redraw()
-	_bag_count.text = "%d / %d" % [gear.bag_used(), gear.bag_capacity()]
+	_meal_cell = gear.life.meal_cell
+	for cell in _cells.size():
+		_refresh_cell(cell)
+	_refresh_count()
 	var balances := [gear.gold, gear.silver, gear.copper]
 	for i in _wallet.size():
 		_wallet[i].text = str(balances[i])
@@ -450,7 +473,7 @@ func _refresh_profile() -> void:
 	var strength := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.strength_points)
 	var intelligence := Encounter.STARTING_ATTRIBUTE + Encounter.effective_investment(_model.intelligence_points)
 	_set_stat(&"strength", Encounter.fmt_skill_value(strength), _model.equipment_strength_bonus + _gear.life.bonus(&"strength"))
-	_profile_values[&"agility"].text = Encounter.fmt_skill_value(_model.agility + _gear.life.bonus(&"agility"))
+	_profile_values[&"agility"].text = Encounter.fmt_skill_value(_model.effective_agility())
 	_set_stat(&"intelligence", Encounter.fmt_skill_value(intelligence), _model.equipment_intelligence_bonus + _gear.life.bonus(&"intelligence"))
 	var physical := _model.base_physical_attack()
 	var magic := _model.base_magic_attack()
@@ -458,14 +481,21 @@ func _refresh_profile() -> void:
 	_set_stat(&"magic", Encounter.fmt_skill_value(magic), _model.panel_magic_attack() - magic)
 	_profile_values[&"move_speed"].text = Copy.UNITS % Encounter.fmt_skill_value(Encounter.PLAYER_MOVE_SPEED * _gear.life.speed_rate() / Encounter.Arena.UNIT)
 	_profile_values[&"move_cost"].text = Encounter.fmt_skill_value(_model.player_move_cost_per_unit())
-	var can_dodge := _model.weapon in [Encounter.Weapon.BOW, Encounter.Weapon.STAFF]
-	_profile_values[&"dodge"].text = "%d%%" % roundi(Encounter.DODGE_CHANCE * 100.0) if can_dodge else "—"
 	_equipment_health_bonus = _model.loadout.equipped_stats().get(Gear.Stat.MAX_HEALTH, 0.0)
 	refresh_resources()
 
 
 func refresh_resources() -> void:
 	_refresh_satiety()
+	# 背包開啟時世界仍在運行，數值沒變就略過格式化和介面寫入。
+	var chance := _model.dodge_chance()
+	var state := [_model.health, _model.max_health, _equipment_health_bonus, _model.mana,
+		_model.max_mana, _model.charge, _model.durability,
+		_model.weapon, _model.dodge_unbalanced, chance]
+	if state == _resource_state: return
+	_resource_state = state
+	var can_dodge := _model.weapon in [Encounter.Weapon.BOW, Encounter.Weapon.STAFF]
+	_profile_values[&"dodge"].text = Encounter.fmt_skill_value(chance * 100.0) + ("％ ↓" if _model.dodge_unbalanced else "%") if can_dodge else "—"
 	var health := "%s / %s" % [Encounter.fmt(_model.health), Encounter.fmt(_model.max_health)]
 	_set_stat(&"health", health, _equipment_health_bonus)
 	_profile_values[&"mana"].text = "%s / %s" % [Encounter.fmt_available_points(_model.mana), Encounter.fmt(_model.max_mana)]
@@ -568,10 +598,9 @@ func _cell_input(event: InputEvent, cell: int) -> void:
 		_notice(Copy.LOCKED)
 		return
 	if Controls.secondary(event):
-		var full := _gear.first_bag_space() < 0
 		var anchor := _cells[cell].get_global_rect()
 		anchor.position -= global_position
-		_actions.open_menu(cell, item, anchor, full, _model.in_battle)
+		_actions.open_menu(cell, item, anchor, _model)
 	else:
 		_perform_action(&"use", cell, item, 1)
 
@@ -579,29 +608,21 @@ func _cell_input(event: InputEvent, cell: int) -> void:
 func _perform_action(action: StringName, cell: int, item: Gear.Item, amount: int) -> void:
 	if not visible or _gear.item_at(cell) != item:
 		return
-	if _model.defeated or (_model.in_battle and action == &"use") or cell == _gear.life.meal_cell:
-		_notice(Copy.LOCKED)
+	var reason := _actions.blocked_reason(_model, action, cell)
+	if not reason.is_empty():
+		_notice(reason)
 		return
 	match action:
 		&"use":
 			if item.slot != Gear.Slot.BAG_ONLY:
 				var target := _gear.equip_target(item) if cell >= Gear.BAG_START else _gear.first_bag_space()
-				if target < 0:
-					_notice(Copy.BAG_FULL)
-				else:
-					_move_item(cell, target)
-				return
-			if _gear.life.meal != null:
-				_notice("正在進食")
-				return
-			if item.eat_seconds > 0 and _gear.life.satiety + item.nutrition > _gear.life.LIMIT:
-				_notice("你已經吃不下了。")
+				_move_item(cell, target)
 				return
 			if not _model.use_item(cell):
 				_notice(Copy.NOT_USABLE)
 				return
 			if item.eat_seconds > 0:
-				_notice("進食中，右鍵點食物取消")
+				_notice(EATING_HINT)
 				return
 			_notice(Copy.USED % item.title)
 		&"split":
@@ -609,13 +630,9 @@ func _perform_action(action: StringName, cell: int, item: Gear.Item, amount: int
 			if target < 0:
 				_notice(Copy.BAG_FULL if _gear.first_bag_space() < 0 else Copy.INVALID_AMOUNT)
 				return
-			_selected = target
-			_cells[target].grab_focus()
-			_scroll.ensure_control_visible(_cells[target])
+			_focus_change(cell, target)
+			return
 		&"discard":
-			if not item.can_drop:
-				_notice("這件物品不能丟棄。")
-				return
 			if not is_instance_valid(ground) or not ground.discard(cell, amount):
 				_notice("此處沒有空間可放下物品")
 				return
@@ -623,8 +640,13 @@ func _perform_action(action: StringName, cell: int, item: Gear.Item, amount: int
 		_:
 			return
 	_card.hide()
-	_refresh()
-	equipment_changed.emit()
+	if action == &"use":
+		_refresh()
+		equipment_changed.emit()
+	else:
+		_refresh_cell(cell)
+		_refresh_count()
+		_select(cell)
 
 
 func _drag(_at: Vector2, cell: int) -> Variant:
@@ -674,11 +696,23 @@ func _drop(_at: Vector2, data: Variant, target: int) -> void:
 func _move_item(source: int, target: int) -> void:
 	if not _model.move_equipment(source, target):
 		return
-	_selected = target
+	_focus_change(source, target)
+
+
+func _focus_change(source: int, target: int) -> void:
 	_card.hide()
-	_refresh()
+	if source < Gear.BAG_START or target < Gear.BAG_START:
+		_selected = target
+		_refresh()
+		equipment_changed.emit()
+	else:
+		_refresh_cell(source)
+		_refresh_cell(target)
+		_refresh_count()
+		_select(target)
 	_cells[target].grab_focus()
-	equipment_changed.emit()
+	if target >= Gear.BAG_START:
+		_scroll.ensure_control_visible(_cells[target])
 
 
 func _item_kind(item: Gear.Item) -> String:

@@ -10,6 +10,7 @@ signal dismissed(cell: int)
 var _cell := -1
 var _item: Gear.Item
 var _panel: Panel
+var _buttons: Dictionary[StringName, Button] = {}
 var _quantity: LineEdit
 var _confirm: Button
 var _summary: Label
@@ -47,6 +48,7 @@ func dismiss() -> void:
 
 
 func _surface(dimensions: Vector2, at: Vector2, modal: bool) -> void:
+	_buttons.clear()
 	if is_instance_valid(_panel):
 		_panel.hide()
 		_panel.queue_free()
@@ -86,7 +88,51 @@ func _rule(y: float) -> void:
 	_panel.add_child(rule)
 
 
-func open_menu(cell: int, item: Gear.Item, anchor: Rect2, full: bool, battle := false) -> void:
+# 選單顯示與實際執行共用同一套限制，確認時仍須重查即時狀態。
+const Copy = preload("res://文字/物品欄文字.gd")
+const Encounter = preload("res://戰鬥與讀條.gd")
+
+
+static func blocked_reason(model: Encounter, action: StringName, cell: int) -> String:
+	var gear := model.loadout
+	var item := gear.item_at(cell)
+	if item == null or model.defeated or cell == gear.life.meal_cell:
+		return Copy.LOCKED
+	var equipped := cell < Gear.BAG_START
+	match action:
+		&"use":
+			if model.in_battle: return "戰鬥中無法使用道具或換裝"
+			if equipped: return Copy.BAG_FULL if gear.first_bag_space() < 0 else ""
+			if item.slot != Gear.Slot.BAG_ONLY:
+				return "" if gear.equip_target(item) >= 0 else "這件物品無法裝備"
+			if not item.can_use: return Copy.NOT_USABLE
+			if gear.life.meal != null: return "正在進食"
+			if item.eat_seconds > 0:
+				if not gear.life.started: return Copy.NOT_USABLE
+				if gear.life.satiety + item.nutrition > gear.life.LIMIT: return "你已經吃不下了。"
+			elif not item.use_effect.is_valid(): return Copy.NOT_USABLE
+		&"split":
+			if equipped or item.slot != Gear.Slot.BAG_ONLY or item.amount < 2: return "至少需要兩個可堆疊的物品"
+			if gear.first_bag_space() < 0: return Copy.BAG_FULL
+		&"discard":
+			if equipped: return "請先卸下裝備"
+			if not item.can_drop: return "這件物品不能丟棄。"
+		_: return Copy.LOCKED
+	return ""
+
+
+func update_menu(model: Encounter) -> void:
+	if not visible: return
+	for key in _buttons:
+		var button := _buttons[key]
+		var reason := blocked_reason(model, key, _cell)
+		button.disabled = not reason.is_empty()
+		button.tooltip_text = reason
+		if key == &"split":
+			button.text = "拆分（背包已滿）" if reason == Copy.BAG_FULL else "拆分"
+
+
+func open_menu(cell: int, item: Gear.Item, anchor: Rect2, model: Encounter) -> void:
 	_cell = cell
 	_item = item
 	_original = item.amount
@@ -105,16 +151,11 @@ func open_menu(cell: int, item: Gear.Item, anchor: Rect2, full: bool, battle := 
 	if item.slot != Gear.Slot.BAG_ONLY:
 		verb = "卸下" if equipped else "裝備"
 	var use := _button(verb, Vector2(10, 51), Vector2(176, 36), _send.bind(&"use", 1), "Use")
-	use.disabled = battle or (full and equipped)
 	var split := _button("拆分", Vector2(10, 92), Vector2(176, 36), _ask.bind(&"split"), "Split")
-	split.disabled = full or item.amount < 2 or item.slot != Gear.Slot.BAG_ONLY
-	if full and item.amount > 1:
-		split.text = "拆分（背包已滿）"
 	var discard := _button("丟棄", Vector2(10, 133), Vector2(176, 36), _ask.bind(&"discard"), "Discard")
-	discard.disabled = equipped
 	discard.add_theme_color_override("font_color", Color("#e9ac94"))
-	if equipped:
-		discard.tooltip_text = "請先卸下裝備"
+	_buttons.assign({&"use": use, &"split": split, &"discard": discard})
+	update_menu(model)
 	for b in [use, split, discard]:
 		if not b.disabled:
 			b.grab_focus()
@@ -166,12 +207,15 @@ func _ask(action: StringName) -> void:
 
 
 func _adjust(delta: int) -> void:
-	_quantity.text = str(clampi(_quantity.text.to_int() + delta, 1, _limit))
+	var current := _quantity.text.to_int() if _quantity.text.is_valid_int() else 0
+	_quantity.text = str(clampi(clampi(current, 0, _limit) + delta, 1, _limit))
 	_update_summary(_quantity.text)
 
 
 func _update_summary(value: String) -> void:
-	var n := value.to_int()
+	var n := value.to_int() if value.is_valid_int() else 0
+	_panel.get_node("Less").disabled = n == 1
+	_panel.get_node("More").disabled = n == _limit
 	_confirm.disabled = value != str(n) or n < 1 or n > _limit
 	if _action == &"split":
 		_summary.hide()

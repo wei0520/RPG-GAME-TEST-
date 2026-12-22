@@ -57,7 +57,10 @@ class Item extends RefCounted:
 		return other != null and slot == Slot.BAG_ONLY and other.slot == slot \
 			and item_id != &"" and item_id == other.item_id \
 			and can_sell == other.can_sell and can_drop == other.can_drop \
-			and can_use == other.can_use and can_equip == other.can_equip
+			and can_use == other.can_use and can_equip == other.can_equip \
+			and nutrition == other.nutrition and eat_seconds == other.eat_seconds \
+			and restore_mp == other.restore_mp and food_buffs == other.food_buffs \
+			and stats == other.stats and use_effect == other.use_effect
 
 	func copy_stack(count: int) -> Item:
 		var part := Item.new(title, slot, stats.duplicate(), weapon_id, durability)
@@ -84,6 +87,7 @@ var copper := 0
 var _starter_issued := false
 var life := preload("res://生存狀態.gd").new()
 var quests := preload("res://任務紀錄.gd").new()
+var drop_revision := 0
 var drops: Array[Drop] = []
 var _next_drop := 1
 
@@ -296,13 +300,18 @@ func drop(cell: int, count: int, scene: StringName, origin: Vector2, at: Vector2
 	entry.born = life.now
 	entry.expires = entry.born + 300.0
 	drops.append(entry)
+	drop_revision += 1
 	return entry
 
 
 func expire_drops() -> void:
-	for i in range(drops.size() - 1, -1, -1):
-		if drops[i].expires <= life.now + life.EPS:
-			drops.remove_at(i)
+	# 所有物品的有效期相同，依丟棄時間附加，首筆未到期即可略過整批。
+	if drops.is_empty() or drops[0].expires > life.now + life.EPS: return
+	var expired := 1
+	while expired < drops.size() and drops[expired].expires <= life.now + life.EPS:
+		expired += 1
+	drops = drops.slice(expired)
+	drop_revision += 1
 
 
 func pickup(entry: Drop, count: int, scene: StringName, at: Vector2) -> int:
@@ -318,6 +327,7 @@ func pickup(entry: Drop, count: int, scene: StringName, at: Vector2) -> int:
 	if take <= 0: return 0
 	var all := take == item.amount
 	if store(item if all else item.copy_stack(take)) < 0: return 0
+	drop_revision += 1
 	if all: drops.erase(entry)
 	else: item.amount -= take
 	return take

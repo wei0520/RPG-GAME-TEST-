@@ -429,13 +429,21 @@ static func move_cost_per_unit(base_cost: float, effective_agility := STARTING_A
 	return Calc.move_cost_per_unit(base_cost, effective_agility, weapon_weight, talent_multiplier)
 
 
+func effective_agility() -> float:
+	return agility + loadout.life.bonus(&"agility")
+
+
+func dodge_chance() -> float:
+	return Calc.dodge_chance(effective_agility(), dodge_unbalanced)
+
+
 func player_move_cost_per_unit() -> float:
 	var weight := 1.0
 	match weapon:
 		Weapon.GREATSWORD: weight = Rules.SWORD_MOVE_WEIGHT
 		Weapon.BOW: weight = Rules.BOW_MOVE_WEIGHT
 		Weapon.STAFF: weight = Rules.STAFF_MOVE_WEIGHT
-	return move_cost_per_unit(Rules.PLAYER_BASE_MOVE_COST, agility + loadout.life.bonus(&"agility"), weight,
+	return move_cost_per_unit(Rules.PLAYER_BASE_MOVE_COST, effective_agility(), weight,
 		move_talent_multiplier) * loadout.life.move_rate()
 
 
@@ -800,7 +808,7 @@ func _resolve_enemy_attack(skill: Skills.MonsterAttack) -> void:
 			match guard_mode:
 				Defense.DODGE:
 					end_counter()
-					var result := Calc.roll_dodge(dodge_unbalanced, skill, _rng)
+					var result := Calc.roll_dodge(dodge_chance(), skill, _rng)
 					if result != Calc.DodgeResult.FAILED:
 						dodge_unbalanced = false
 						received = 0.0

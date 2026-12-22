@@ -12,6 +12,11 @@ var bag: Control
 var marks := Node2D.new()
 var nearby: Array[Gear.Drop] = []
 var _signature := ""
+var _last_player := Vector2.INF
+var _last_area: StringName
+var _next_scan := 0.0
+var _revision := -1
+var _animate_until := 0.0
 var _menu := Panel.new()
 var _scroll := ScrollContainer.new()
 var _footer: Label
@@ -180,7 +185,7 @@ func _paint() -> void:
 
 func _process(delta: float) -> void:
 	if model == null: return
-	_update()
+	_update(false)
 	if model.health < _last_hp:
 		_fade = .35
 	_last_hp = model.health
@@ -195,40 +200,55 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-2.0 * i), Color(.75, .11, .06, _fade * (1.0 - i / 12.0)), false, 2.0)
 
 
-func _update() -> void:
+func _update(force := true) -> void:
 	var life := model.loadout.life
 	if model.defeated or bag.visible or not visible:
 		close()
 	_follow_feedback(life.now)
 	_notice.visible = life.now < _until and not bag.visible
+	# 人物靜止時只定期重查門與障礙物。實際按鍵、換區、到期或移動均立即重查。
+	var scan := force or model.player != _last_player or area != _last_area \
+		or _revision != model.loadout.drop_revision or life.now >= _next_scan
+	if scan:
+		_last_player = model.player
+		_last_area = area
+		_revision = model.loadout.drop_revision
+		_next_scan = life.now + .1
+		_scan()
+	if life.now < _animate_until:
+		marks.queue_redraw()
+	_hint.visible = not nearby.is_empty() and not _menu.visible and not bag.visible and not model.defeated
+	if (_menu.visible or _hint.visible) and not nearby.is_empty():
+		_follow_item()
+
+
+func _scan() -> void:
 	nearby.clear()
 	var key := ""
-	var animating := false
+	_animate_until = 0.0
 	var count := 0
 	for entry in model.loadout.drops:
 		if entry.scene != area: continue
 		count += 1
-		if life.now - entry.born < .55: animating = true
-		if model.player.distance_to(entry.at) <= UNIT and _clear(model.player, entry.at):
+		_animate_until = maxf(_animate_until, entry.born + .55)
+		if model.player.distance_squared_to(entry.at) <= UNIT * UNIT and _clear(model.player, entry.at):
 			nearby.append(entry)
 			key += "%d/%d " % [entry.id, entry.item.amount]
-	if animating or count != _last_scene_count:
+	if count != _last_scene_count:
 		marks.queue_redraw()
 	_last_scene_count = count
 	if nearby.is_empty(): close()
-	if key != _signature:
+	var contents_changed := key != _signature
+	if contents_changed:
 		_signature = key
 		if _menu.visible: _rebuild()
 		if _amount.visible and not nearby.any(func(d): return d.id == _requested):
 			_amount.dismiss()
-	_hint.visible = not nearby.is_empty() and not _menu.visible and not bag.visible and not model.defeated
-	if _hint.visible:
+	if contents_changed and not nearby.is_empty():
 		var target := nearby[0].item
 		_hint.text = Controls.hint("[{pickup}] 拾取　") + ("%s × %d" % [target.title, target.amount] if nearby.size() == 1 else "附近 %d 組物品" % nearby.size())
 
 		_hint.reset_size()
-	if not nearby.is_empty():
-		_follow_item()
 
 
 func _follow_item() -> void:
@@ -277,9 +297,10 @@ func _input(event: InputEvent) -> void:
 	elif Controls.matches(event, &"pickup"):
 		_update()
 		if nearby.is_empty(): return
-		if _menu.visible or nearby.size() == 1:
-			for entry in nearby.duplicate():
-				_take(entry, entry.item.amount)
+		if _menu.visible:
+			_take_all()
+		elif nearby.size() == 1:
+			_take(nearby[0], nearby[0].item.amount)
 		else:
 			_menu.show()
 			_rebuild()
@@ -325,6 +346,23 @@ func _take_amount(_action: StringName, id: int, item: Gear.Item, amount: int) ->
 		if entry.id == id and entry.item == item:
 			_take(entry, amount)
 			return
+
+
+# 更新整批物品後才重建一次清單，保留放不下的數量與原到期時間。
+func _take_all() -> void:
+	var total := 0
+	var full := false
+	for entry in nearby:
+		var count := entry.item.amount
+		var taken := model.loadout.pickup(entry, count, area, model.player)
+		total += taken
+		if taken < count: full = true
+	if total > 0:
+		notify("拾取 %d 件物品" % total + ("　背包已滿" if full else ""))
+		marks.queue_redraw()
+	else:
+		notify("背包已滿")
+	_update()
 
 
 func _take(entry: Gear.Drop, amount: int) -> void:

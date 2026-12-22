@@ -25,6 +25,17 @@ func _run() -> void:
 	room.people = game.people
 	game._replace_view("creation", room)
 	var director = room._roster.actors["002"]
+	var full := Game.People.new()
+	for i in full.loadout.bag_capacity():
+		full.loadout.store(Gear.Item.new("測試", Gear.Slot.HEAD))
+	var flow := Room.Flow.new(director.profile, full, "旅人", "送行")
+	while not flow.line.has("贈禮"):
+		if not flow.options().is_empty(): flow.answer(0)
+		elif not flow.advance(): break
+	_check(not flow.advance() and not flow.quest_notice.is_empty() and full.gifts.is_empty()
+		and not full.completed("002", "送行"), "滿包不會漏發贈禮或完成送行")
+	full.loadout.remove_from_bag(Gear.BAG_START, 1)
+	_check(flow.advance() and full.loadout.silver == 50 and full.loadout.item_at(Gear.BAG_START).amount == 3, "騰出空間可領取整份贈禮")
 	director.player_entered()
 	director._process(2.0)
 	room._seated = false

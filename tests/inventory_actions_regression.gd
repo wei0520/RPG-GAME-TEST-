@@ -64,6 +64,19 @@ func _run() -> void:
 	var gear := game.people.loadout
 	var cell := bag._cells[FIRST]
 	var item := gear.item_at(FIRST)
+	var equipment_updates := [0]
+	bag.equipment_changed.connect(func(): equipment_updates[0] += 1)
+	gear.life.satiety = 130
+	item.can_drop = false
+	_click(cell, MOUSE_BUTTON_RIGHT)
+	var use := ui._panel.get_node("Use") as Button
+	_check(use.disabled and use.tooltip_text == "你已經吃不下了。", "過飽時先提示無法進食")
+	_check(ui._panel.get_node("Discard").disabled, "禁止丟棄的物品不開放丟棄")
+	gear.life.satiety = 100
+	gear.life.changed.emit()
+	_check(not use.disabled, "飽食度變化後即時更新選單")
+	_key(KEY_ESCAPE)
+	item.can_drop = true
 	game.encounter.health = 50
 	_double_click(cell)
 	_check(item.amount == 3 and game.encounter.health == 50 and gear.life.meal == item, "雙擊開始進食，完成前不消耗")
@@ -78,9 +91,13 @@ func _run() -> void:
 	_click(cell, MOUSE_BUTTON_RIGHT)
 	_click(ui._panel.get_node("Split"))
 	_check(not ui._summary.visible and ui._quantity.text == "1" and ui._limit == 2, "三個預設拆一個")
+	_check(ui._panel.get_node("Less").disabled, "最小數量停用減號")
+	_enter(ui, "1a")
+	_check(ui._confirm.disabled, "拒絕混合文字的數量")
 	_enter(ui, "3")
 	_check(ui._confirm.disabled, "不能拆完整疊")
 	_enter(ui, "2")
+	_check(ui._panel.get_node("More").disabled, "最大數量停用加號")
 	_click(ui._confirm)
 	await process_frame
 	_check(item.amount == 1 and gear.item_at(FIRST + 1).amount == 2, "手動數量與空格")
@@ -94,6 +111,8 @@ func _run() -> void:
 	_click(ui._panel.get_node("Discard"))
 	_click(ui._confirm)
 	_check(item.amount == 2 and gear.silver == 50, "確認後僅丟棄指定數量")
+	_check(equipment_updates[0] == 0, "拆分、合併與丟棄不觸發裝備更新")
+	_check(bag._cell_names[FIRST].text == "2" and bag._cell_names[FIRST + 1].text == "", "局部更新格子數量")
 	for i in 9:
 		gear.store(Gear.Item.new("帽子", Gear.Slot.HEAD))
 	bag._refresh()
@@ -121,6 +140,26 @@ func _run() -> void:
 	_check(gear.drops.size() == 1 and ground._menu.visible, "雙擊拾取指定組")
 	_key(KEY_G)
 	_check(gear.drops.is_empty() and gear.item_at(FIRST).amount == 3, "再次按 G 全部拾取")
+	for i in 3:
+		_check(ground.discard(FIRST, 1), "建立多組地面物品")
+	_key(KEY_G)
+	_key(KEY_G)
+	_check(gear.drops.is_empty() and gear.item_at(FIRST).amount == 3 and not ground._menu.visible, "批次全取不遺失")
+	var better := gear.item_at(FIRST).copy_stack(1)
+	better.nutrition += 1
+	_check(not gear.item_at(FIRST).stacks_with(better), "同名但效果不同的食物不可合併")
+	game._toggle_inventory()
+	await process_frame
+	game.encounter.in_battle = true
+	_click(cell, MOUSE_BUTTON_RIGHT)
+	_check(ui._panel.get_node("Use").disabled, "戰鬥中停用右鍵使用")
+	_key(KEY_ESCAPE)
+	_double_click(cell)
+	_check(gear.life.meal == null, "戰鬥中雙擊也不能進食")
+	game.encounter.in_battle = false
+	_double_click(cell)
+	gear.life.advance(game.encounter, 2.0)
+	_check(bag.visible and bag._cell_names[FIRST].text == "2" and not bag._message.visible, "進食完成後保留背包、更新數量並移除過期提示")
 	game.queue_free()
 	await create_timer(.4).timeout
 	print("Inventory actions regression: %d failed" % failed)

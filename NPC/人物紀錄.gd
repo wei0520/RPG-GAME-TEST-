@@ -17,10 +17,10 @@ func claimed(id: String, event: String, index: int) -> bool:
 	return _claimed.has([id, event, index])
 
 
-func grant_once(id: String, event: String, index: int, items: Dictionary) -> void:
+func grant_once(id: String, event: String, index: int, items: Dictionary) -> bool:
 	var key := [id, event, index]
-	if _claimed.has(key) or not loadout.receive_gifts(items):
-		return
+	if _claimed.has(key): return true
+	if not loadout.receive_gifts(items): return false
 	_claimed[key] = true
 	for item in items:
 		var amount := int(items[item])
@@ -28,6 +28,7 @@ func grant_once(id: String, event: String, index: int, items: Dictionary) -> voi
 			var item_id := StringName(item)
 			gifts[item_id] = gifts.get(item_id, 0) + amount
 			received.emit(item_id, amount)
+	return true
 
 # 以角色 ID 隔開交情、單次事件、對話選擇。轉換場景時沿用，同一角色可跨場景回想。
 var _people: Dictionary = {}

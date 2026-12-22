@@ -44,6 +44,7 @@ const DOOR: Rect2 = House.OPENINGS[House.BEDROOM]
 const MIRROR := Rect2(HOME_ORIGIN + House.MIRROR.position, House.MIRROR.size)
 const MIRROR_STEP := HOME_ORIGIN + Vector2(House.MIRROR.position.x + House.MIRROR.size.x * .5, House.WALL_BASE + 9)
 const MOVE_SPEED := 176.0
+const MAX_WALK_STEP := 1.0 / 30.0
 const BIRDS_DB := -27.0
 const OUTDOOR_BIRDS_DB := -18.0
 const STEP_TRIM_DB := -6.0
@@ -744,6 +745,12 @@ func _direction() -> Vector2:
 
 
 func _process(delta: float) -> void:
+	# 保留這一幀實際進食的秒數，避免吃完的瞬間整幀都用全速。
+	var life := people.loadout.life
+	var eating := 0.0
+	if _active and life.meal != null:
+		eating = clampf(life.meal.eat_seconds - life.meal_time, 0.0, delta)
+	var rate := life.speed_rate()
 	if _active or _bag.visible:
 		_bag_model.player = _player
 		people.loadout.life.advance(_bag_model, delta)
@@ -763,25 +770,41 @@ func _process(delta: float) -> void:
 		_leave_bed()
 	if _dismount < 1.0:
 		return
+	# 完整使用遊戲時間，分小步處理門、床和碰撞。觸發互動後立即停步。
+	var count := maxi(1, ceili(delta / MAX_WALK_STEP))
+	var dt := delta / count
+	for i in count:
+		var slow := minf(dt, eating)
+		_move_step(direction, dt, MOVE_SPEED * (dt - slow * (1.0 - rate)))
+		eating -= slow
+		if not _active:
+			break
+
+
+func _move_step(direction: Vector2, delta: float, distance: float) -> void:
 	var previous := _player
-	var distance := MOVE_SPEED * minf(delta, .05) * people.loadout.life.speed_rate()
 	if direction != Vector2.ZERO:
 		if not _waypoints.is_empty():
 			_waypoints.clear()
 			_arrival = Arrival.FLOOR
 			_actor.queue_redraw()
 		_walk(direction.normalized() * distance)
-	elif not _waypoints.is_empty():
-		var next := _waypoints[0]
-		var target := _player.move_toward(next, distance)
-		var barrier := _blocking_door(_player, target) if not _outside else null
-		if barrier == null:
+	else:
+		# 抵達轉角後，將本步剩餘距離用於下一段路。
+		while distance > 0.0 and not _waypoints.is_empty():
+			var next := _waypoints[0]
+			var target := _player.move_toward(next, distance)
+			var barrier := _blocking_door(_player, target) if not _outside else null
+			if barrier != null:
+				if not barrier.open_requested:
+					_waypoints.clear()
+					_arrival = Arrival.FLOOR
+					_actor.queue_redraw()
+				break
+			distance -= _player.distance_to(target)
 			_player = target
-		elif not barrier.open_requested:
-			_waypoints.clear()
-			_arrival = Arrival.FLOOR
-			_actor.queue_redraw()
-		if not _waypoints.is_empty() and _player == next:
+			if _player != next:
+				break
 			_waypoints.remove_at(0)
 			_actor.queue_redraw()
 

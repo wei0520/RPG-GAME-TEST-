@@ -108,7 +108,9 @@ func advance() -> bool:
 			return false
 		quest_notice = "接取%s　·　%s" % [quests.definitions[id].kind, id]
 	if line.has("贈禮"):
-		journal.grant_once(npc.id, event, index, line["贈禮"])
+		if not journal.grant_once(npc.id, event, index, line["贈禮"]):
+			quest_notice = "背包空間不足，整理後再來領取贈禮。"
+			return false
 	if index + 1 == _lines.size():
 		journal.complete(npc.id, event, _reward)
 		return false

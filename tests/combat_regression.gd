@@ -70,6 +70,14 @@ func _expect_near(actual: float, expected: float, label: String) -> void:
 
 
 func _test_move_cost_formula() -> void:
+	var agile := _encounter(1.0, Encounter.Weapon.BOW)
+	_expect_near(agile.dodge_chance(), .45, "Starting dodge")
+	agile.agility += Encounter.effective_investment(30)
+	_expect_near(agile.dodge_chance(), .59562, "Agility affects dodge")
+	agile.dodge_unbalanced = true
+	_expect_near(agile.dodge_chance(), .54562, "Unbalanced penalty")
+	agile.agility = 51
+	_expect_near(agile.dodge_chance(), .575, "Half bonus while unbalanced")
 	_expect_near(Encounter.new(Encounter.Weapon.GREATSWORD).player_move_cost_per_unit(), 30.0, "Greatsword movement cost")
 	_expect_near(Encounter.new(Encounter.Weapon.BOW).player_move_cost_per_unit(), 25.0, "Basic bow movement cost")
 	_expect_near(Encounter.new(Encounter.Weapon.STAFF).player_move_cost_per_unit(), 25.0, "Basic staff movement cost")

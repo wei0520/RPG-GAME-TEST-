@@ -37,9 +37,14 @@ static func attack_damage(skill: Skills.Attack, panel: float, distance: float, c
 enum DodgeResult { FAILED, EVADED, COUNTER }
 
 
+static func dodge_chance(agility: float, unbalanced: bool) -> float:
+	var extra := maxf(0.0, agility - Rules.STARTING_ATTRIBUTE)
+	var base := Rules.UNBALANCED_DODGE_CHANCE if unbalanced else Rules.DODGE_CHANCE
+	return base + Rules.DODGE_BONUS_LIMIT * extra / (Rules.DODGE_HALF_BONUS + extra)
+
+
 # 閃避失敗不抽反擊。成功後依這一次敵方招式的反擊率再抽一次。
-static func roll_dodge(unbalanced: bool, incoming: Skills.MonsterAttack, rng: RandomNumberGenerator) -> DodgeResult:
-	var chance := Rules.UNBALANCED_DODGE_CHANCE if unbalanced else Rules.DODGE_CHANCE
+static func roll_dodge(chance: float, incoming: Skills.MonsterAttack, rng: RandomNumberGenerator) -> DodgeResult:
 	if rng.randf() >= chance:
 		return DodgeResult.FAILED
 	return DodgeResult.COUNTER if rng.randf() < incoming.counter_chance else DodgeResult.EVADED
