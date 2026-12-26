@@ -73,8 +73,29 @@ func _feet_shadow() -> void:
 	shade.draw_rect(Rect2(-39,-8,12,2),Color("2e170bbd"))
 	shade.draw_rect(Rect2(-23,-10,12,2),Color("2e170bbd"))
 
+var face: Sprite2D
+
+func converse(active: bool) -> void:
+	if not face:
+		face = Sprite2D.new()
+		# 保留原稿兩列眼睛，只將單點反光換成暖灰色。
+		var front := preload("res://NPC/003_班伯特/正面.png").get_image()
+		for x in [11,18]:
+			front.set_pixel(x,13,Color("bd9990"))
+		face.texture = ImageTexture.create_from_image(front)
+		face.region_enabled = true
+		face.region_rect = Rect2(0,0,31,23)
+		face.centered = false
+		face.position = Vector2(11,19) - ORIGIN
+		add_child(face)
+	face.visible = active
+	lighting.set_shader_parameter("talking",active)
+	if active:
+		smith.frame = 11
+	_sync()
+
 func _sync() -> void:
-	if is_visible_in_tree():
+	if is_visible_in_tree() and not (face and face.visible):
 		smith.play()
 	else:
 		smith.pause()

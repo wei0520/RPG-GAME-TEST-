@@ -166,9 +166,16 @@ func _run() -> void:
 	_walk_to(House.GATE_STEP, House.HALL)
 	_check(not room._outside and room._active, "走到門邊也不會自動結束序章")
 	_press_e()
+	_check(not room._crossing and room._doors["大門"].locked and room._notice.text=="大門上鎖了。","接任務前大門上鎖")
+	var gear := room.people.loadout
+	_check(gear.quests.accept(gear.quests.KNIVES,gear),"接取主線")
+	_check(not room._doors["大門"].locked and not room._doors[House.KITCHEN].locked,"同步解鎖兩扇門")
+	_press_e()
 	_press_e()
 	_check(room._crossing and not room._active, "大門轉場期間連按不會重複觸發")
-	await create_timer(1.75).timeout
+	var deadline := Time.get_ticks_msec()+5000
+	while room._crossing and Time.get_ticks_msec()<deadline:
+		await process_frame
 	_check(room._outside and room._active and room._yard.visible and not room._cabin.visible, "大門前往外庭")
 	room.queue_free()
 	await create_timer(.75).timeout

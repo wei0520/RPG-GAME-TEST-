@@ -717,7 +717,7 @@ func _focus_change(source: int, target: int) -> void:
 
 func _item_kind(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
-		if item.item_id == Gear.Icons.KNIVES: return "任務道具"
+		if item.item_id in [Gear.Icons.KNIVES,Gear.Icons.CLEAN_KNIVES]: return "任務道具"
 		return Copy.FOOD if item.item_id == Gear.Icons.BREAD else Copy.ITEM
 	return Copy.RING if item.slot == Gear.Slot.RING_ONE else Gear.SLOT_NAMES[item.slot]
 
@@ -725,7 +725,7 @@ func _item_kind(item: Gear.Item) -> String:
 func _item_stats(item: Gear.Item) -> String:
 	if item.slot == Gear.Slot.BAG_ONLY:
 		if item.item_id == Gear.Icons.CLEAN_KNIVES: return "刀刃平整，木柄上鉚著兩顆銅釘。"
-		if item.item_id == Gear.Icons.KNIVES: return "刀刃上缺了幾個口。\n替院長帶去鐵匠鋪更換。"
+		if item.item_id == Gear.Icons.KNIVES: return "刀刃上缺了幾個口。\n替院長帶去鐵匠鋪磨利。"
 		var count := "數量　%d" % item.amount
 		if item.item_id == Gear.Icons.BREAD:
 			return "品質　普通\n飽食度恢復　＋%d\n食用時間　%s 秒\n%s" % [

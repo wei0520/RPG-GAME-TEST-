@@ -96,6 +96,9 @@ const KNIFE_POS := House.PANTRY.position + House.BOARD_CENTER
 var _tracker := preload("res://任務追蹤.gd").new()
 var _journal := preload("res://任務本.gd").new()
 var _notice := Label.new()
+var _dizzy := preload("res://序章暈眩.gd").new()
+var _unlocks := Label.new()
+var _unlock_time := -1.0
 var _fade: Tween
 var _bag := Bag.new()
 var _bag_hint := preload("res://共用/背包提示.gd").new()
@@ -139,7 +142,7 @@ func _ready() -> void:
 		if section == House.KITCHEN:
 			_closed_doors.append(door)
 			_rooms[section].hide()
-	var gate := Door.new(House.GATE, false, true)
+	var gate := Door.new(House.GATE, false, true, true)
 	gate.name = "大門"
 	_doors[gate.name] = gate
 	_cabin.add_child(gate)
@@ -159,6 +162,8 @@ func _ready() -> void:
 	_quilt.material = _rooms[House.BEDROOM].material
 	_quilt.draw.connect(Wing.draw_quilt.bind(_quilt))
 	_cabin.add_child(_quilt)
+	add_child(_dizzy)
+	_dizzy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bag_hint.name = "BagHint"
 	add_child(_bag_hint)
 	_bag_hint.pressed.connect(_open_bag)
@@ -208,6 +213,17 @@ func _ready() -> void:
 	paper.border_color = Color("#786548")
 	paper.border_width_bottom = 1
 	_notice.add_theme_stylebox_override("normal",paper)
+	add_child(_unlocks)
+	_unlocks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_unlocks.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_unlocks.offset_left = -125
+	_unlocks.offset_right = 125
+	_unlocks.offset_top = 114
+	_unlocks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlocks.add_theme_font_size_override("font_size",17)
+	_unlocks.add_theme_color_override("font_color",Color("#ead9bb"))
+	_unlocks.add_theme_stylebox_override("normal",paper)
+	_unlocks.hide()
 	_notice.hide()
 	add_child(_journal)
 	_journal.closed.connect(_resume_exploration)
@@ -244,6 +260,11 @@ func _exit_tree() -> void:
 
 func _cross_gate() -> void:
 	if _crossing or not _active:
+		return
+	if not _outside and _doors["大門"].locked:
+		_waypoints.clear()
+		_doors["大門"].rattle()
+		_notify("大門上鎖了。")
 		return
 	_crossing = true
 	_waypoints.clear()
@@ -328,7 +349,14 @@ func _swap_area() -> void:
 func _refresh_offers(_id := "", _state := "") -> void:
 	var west := _doors[House.KITCHEN]
 	var entry: Dictionary = people.loadout.quests.entries.get(Quest.KNIVES,{})
-	if west.locked and entry.get("state","") in ["進行中","已完成"]:
+	var allowed: bool = entry.get("state","") in ["進行中","已完成"]
+	var gate := _doors["大門"]
+	if gate.locked and allowed:
+		gate.locked = false
+		gate.queue_redraw()
+		if _id == Quest.KNIVES and _state == "接取":
+			_unlock_time = 0.
+	if west.locked and allowed:
 		west.locked = false
 		west.open_requested = true
 		_closed_doors.erase(west)
@@ -341,6 +369,9 @@ func _refresh_offers(_id := "", _state := "") -> void:
 
 func set_active(enabled: bool) -> void:
 	_active = enabled
+	if not enabled:
+		_dizzy.interrupt()
+		_unlocks.hide()
 	_refresh_offers()
 	_tracker.set_exploring(enabled)
 	_bag_hint.set_exploring(enabled)
@@ -400,7 +431,30 @@ func greet_after_waking(player_name: String) -> void:
 		_resume_exploration()
 
 
+const SmithFlow = preload("res://NPC/003_班伯特/店鋪對話.gd")
+var _smith_scene: Control
+
+func _talk_smith() -> void:
+	if not _active or not _outside or not _yard.at_forge(_player): return
+	_waypoints.clear()
+	_arrival = Arrival.FLOOR
+	_gait.rest(Vector2.UP)
+	set_active(false)
+	var smith = _yard.layout.get_node("鐵匠鋪前街/鐵匠鋪/班伯特")
+	smith.converse(true)
+	if not _smith_scene:
+		_smith_scene = preload("res://NPC/003_班伯特/磨刀演出.gd").new()
+		add_child(_smith_scene)
+		move_child(_smith_scene,_dialogue.get_index())
+		_smith_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var flow = SmithFlow.start(people,_hero)
+	flow.cue.connect(_smith_scene.play.bind(_dialogue))
+	_dialogue.show_dialogue(flow)
+
 func _after_talk() -> void:
+	if _dialogue._flow is SmithFlow:
+		_smith_scene.stop(_dialogue)
+		_yard.layout.get_node("鐵匠鋪前街/鐵匠鋪/班伯特").converse(false)
 	var flow = _dialogue._flow
 	_resume_exploration()
 	if flow.quest_notice != "": _notify(flow.quest_notice)
@@ -572,6 +626,7 @@ func _draw() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _dizzy.visible: return
 	if not is_visible_in_tree() or not Controls.key_press(event):
 		return
 	if _bag.visible:
@@ -599,6 +654,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _open_bag() -> void:
+	if _dizzy.visible: return
 	if not _active or (not _seated and _dismount < 1.0):
 		return
 	_waypoints.clear()
@@ -617,12 +673,17 @@ func _close_bag() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _dizzy.visible: return
 	if not _active or not (Controls.primary(event)):
 		return
 	if _cabin.scale.x <= 0.0 or (not _seated and _dismount < 1.0):
 		return
 	if _outside:
 		var yard_point: Vector2 = _yard.transform.affine_inverse() * event.position
+		if _yard.hits_forge(yard_point) and _yard.at_forge(_player):
+			_talk_smith()
+			accept_event()
+			return
 		if _yard.hits_sign(yard_point) and _yard.near_sign(_player) and _yard.sign_for(yard_point) == _yard.sign_for(_player):
 			_read_sign()
 			accept_event()
@@ -697,6 +758,7 @@ func _read_sign() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if _dizzy.visible: return
 	if not _active or not Controls.key_press(event):
 		return
 	if not Controls.matches(event, &"interact") or (not _seated and _dismount < 1.0):
@@ -705,6 +767,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if _yard.at_door(_player):
 			get_viewport().set_input_as_handled()
 			_cross_gate()
+		elif _yard.at_forge(_player):
+			get_viewport().set_input_as_handled()
+			_talk_smith()
 		elif _yard.near_sign(_player):
 			get_viewport().set_input_as_handled()
 			_read_sign()
@@ -782,6 +847,25 @@ func _process(delta: float) -> void:
 
 
 func _move_step(direction: Vector2, delta: float, distance: float) -> void:
+	if _unlock_time >= 0.:
+		_unlock_time += delta
+		var t := _unlock_time
+		_unlocks.text = "廚房已解鎖" if t < 1.85 else "孤兒院大門已解鎖"
+		var phase := fmod(t,1.85)
+		_unlocks.modulate.a = smoothstep(0.,.2,phase)*(1.-smoothstep(1.55,1.85,phase))
+		_unlocks.visible = t < 3.7
+		if t >= 3.7: _unlock_time = -1.
+	else:
+		var returning: bool = _outside and _player.distance_to(_yard.landing) < 175. and people.loadout.quests.entries.get(Quest.KNIVES,{}).get("state","") == "已完成"
+		var was_dizzy := _dizzy.visible
+		_dizzy.tick(delta,returning)
+		if _dizzy.visible:
+			direction = Vector2.ZERO
+			if not was_dizzy:
+				_waypoints.clear()
+				_arrival = Arrival.FLOOR
+				_gait.rest(_gait.facing)
+				_actor.queue_redraw()
 	var previous := _player
 	if direction != Vector2.ZERO:
 		if not _waypoints.is_empty():
@@ -993,7 +1077,7 @@ func _draw_traveler() -> void:
 			elif _yard.at_shop(_player):
 				_draw_hint(_yard.shop_door - Vector2(0,88),Copy.Room.SMITHY)
 			elif _yard.at_forge(_player):
-				_draw_hint(_player - Vector2(0,44),Copy.Room.FORGE)
+				_draw_hint(_player - Vector2(0,44),Controls.hint(Copy.Room.FORGE))
 			elif _yard.at_edge(_player):
 				_draw_hint(_player - Vector2(0,37),Copy.Room.SOUTH_END)
 		return
@@ -1058,7 +1142,7 @@ func _draw_interaction_hints() -> void:
 	var prompt := ""
 	var hint_door: Door
 	if _near_gate():
-		prompt = Controls.hint(Copy.Room.LEAVE)
+		prompt = Copy.Room.LOCKED if _doors["大門"].locked else Controls.hint(Copy.Room.LEAVE)
 	else:
 		for door in _closed_doors:
 			if door.in_reach(_player):

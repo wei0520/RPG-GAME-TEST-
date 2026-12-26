@@ -1,8 +1,10 @@
 shader_type canvas_item;
+uniform bool talking = false;
 uniform bool impact = false;
 
 void fragment() {
 	vec2 p = floor(mod(UV / TEXTURE_PIXEL_SIZE, vec2(72.,80.)));
+	if (talking && p.y < 41. && p.x < 41.) { discard; }
 	vec3 c = COLOR.rgb;
 	float dark = 1. - smoothstep(.15,.27,max(c.r,max(c.g,c.b)));
 	c = mix(c,vec3(.231,.147,.115),dark*.84);

@@ -290,7 +290,10 @@ func _gui_input(event: InputEvent) -> void:
 			_advance()
 
 
+var advance_locked := false
+
 func _advance() -> void:
+	if advance_locked: return
 	if _gift.visible:
 		_gift.confirm()
 	elif is_processing():

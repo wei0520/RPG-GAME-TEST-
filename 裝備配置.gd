@@ -116,7 +116,7 @@ func receive_gifts(items: Dictionary) -> bool:
 			return false
 		var item := Item.new(Icons.TITLES[id], Slot.BAG_ONLY)
 		item.item_id = id
-		if id == Icons.KNIVES:
+		if id in [Icons.KNIVES, Icons.CLEAN_KNIVES]:
 			item.can_sell = false
 			item.can_drop = false
 			item.can_equip = false
@@ -348,3 +348,21 @@ func _fits(item: Item, cell: int) -> bool:
 	if not item.can_equip: return false
 	return item.slot == cell \
 		or (item.slot == Slot.RING_ONE and cell == Slot.RING_TWO)
+
+func _old_knife() -> Item:
+	if quests.at_step(quests.KNIVES,1):
+		for cell in range(BAG_START,_items.size()):
+			var item := _items[cell]
+			if item != null and item.item_id == Icons.KNIVES and item.amount == 1:
+				return item
+	return null
+
+func has_old_knife() -> bool:
+	return _old_knife() != null
+
+func sharpen_knife() -> bool:
+	var item := _old_knife()
+	if item == null: return false
+	item.item_id = Icons.CLEAN_KNIVES
+	item.title = Icons.TITLES[item.item_id]
+	return quests.finish(quests.KNIVES)
