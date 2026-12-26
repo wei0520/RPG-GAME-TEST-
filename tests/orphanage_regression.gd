@@ -30,6 +30,8 @@ func _run() -> void:
 	game.free()
 	room.size = Vector2(1280, 720)
 	root.add_child(room)
+	# 動線測試需要不中斷的路徑，暈眩另以 WalkRoom 驗證。
+	room._dizzy.countdown = INF
 	room.sit_up(2.0)
 	room.people.remember("001", "惡夢", "坦白")
 	room.set_active(true)
@@ -446,6 +448,17 @@ func _check_walk_speed() -> void:
 	walker._dismount = 1.0
 	walker._walk_released = true
 	var start := Vector2(910, 565)
+	walker._player = start
+	walker.input = Vector2.RIGHT
+	walker._waypoints.append(start + Vector2(50, 0))
+	walker._dizzy.countdown = .01
+	walker._process(.1)
+	_check(walker._dizzy.visible and walker._waypoints.is_empty(), "暈眩取消點地路線")
+	walker._process(2.4)
+	_check(walker._player == start, "暈眩時按住方向也不能移動")
+	walker._process(.25)
+	_check(not walker._dizzy.visible and walker._player.x > start.x, "暈眩結束後恢復移動")
+	walker._dizzy.countdown = INF
 	var gear := walker.people.loadout
 	gear.life.started = true
 	gear.receive_gifts({"bread": 6})
