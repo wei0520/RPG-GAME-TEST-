@@ -31,6 +31,11 @@ func interrupt() -> void:
 		elapsed = 0
 		countdown = rng.randf_range(22,38)
 
+func focus_pulse(level: float, phase: float) -> void:
+	ink.set_shader_parameter("strength",level)
+	ink.set_shader_parameter("sway",sin(phase)*level)
+	ink.set_shader_parameter("drift",sin(phase-.85)*level)
+
 func tick(delta: float, returning: bool) -> void:
 	if ended: return
 	if returning:
@@ -46,10 +51,9 @@ func tick(delta: float, returning: bool) -> void:
 	elapsed += delta
 	var t := elapsed
 	# 兩次緩慢收暗，中心保留視野，不改鏡頭與點擊座標。
-	var pulse := smoothstep(0.,.48,t)*(1.-smoothstep(.48,1.14,t))
-	pulse += .64*smoothstep(.94,1.48,t)*(1.-smoothstep(1.48,2.5,t))
+	var pulse := smoothstep(0.,.48,t)*(1.-smoothstep(.48,1.55,t))
+	pulse += .68*smoothstep(.86,1.54,t)*(1.-smoothstep(1.54,2.58,t))
 	var level := pulse * minf(.88+.06*(count-1),1.)
-	ink.set_shader_parameter("strength",level)
-	ink.set_shader_parameter("sway",sin(t*3.2)*level*10.)
+	focus_pulse(level,t*3.55)
 	thought.modulate.a = smoothstep(.28,.62,t)*(1.-smoothstep(1.8,2.6,t))
 	if t >= 2.6: interrupt()

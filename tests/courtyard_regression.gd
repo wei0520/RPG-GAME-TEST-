@@ -32,6 +32,8 @@ func _run() -> void:
 	room.theme = Room.Ui.build()
 	root.add_child(room)
 	room.size = Vector2(1280,720)
+	# 長距離路網測試不觸發隨機停步，初遇的暈眩另測。
+	room._dizzy.countdown = INF
 	room._seated = false
 	room._dismount = 1.0
 	room._player = Room.House.GATE_STEP
@@ -108,6 +110,18 @@ func _run() -> void:
 
 
 func _check_layout(yard: Yard) -> void:
+	# 按約每幀 3 單位穿過可遮擋區，透明度不能在邊界一幀跳變。
+	for key in ["岩壁1","灌木2","溪石34","木牌"]:
+		var prop := yard.layout.get_node("下坡村道/" + key) as Yard.Prop
+		var point := prop.transform * prop.cover.get_center() - Vector2(0,14)
+		var previous_alpha := 1.0
+		var lowest := 1.0
+		for x in range(-420,421,3):
+			prop.follow(point + Vector2(x,0))
+			_check(absf(prop.modulate.a - previous_alpha) < .05, key + "沿路平滑遮擋")
+			previous_alpha = prop.modulate.a
+			lowest = minf(lowest,previous_alpha)
+		_check(lowest < .95 and is_equal_approx(previous_alpha,1.),key + "離開後恢復")
 	var forms := {}
 	for plant in yard.layout.find_children("老樹*", "Node2D", true, false):
 		if not plant is TreeShape:
@@ -348,6 +362,11 @@ func _check_smithy(yard: Yard) -> void:
 	yard.camera(Vector2(1280,720),behind,1.6)
 	yard.follow(behind)
 	_check(shop.get_node("外觀").z_index == 1, "屋後角色不被屋頂擋住")
+	for part in ["班伯特","鐵砧前景","爐火與炊煙"]:
+		_check(shop.get_node(part).z_index == 1, part + "仍在外牆前方")
+	yard.follow(yard.forge_at)
+	for part in ["外觀","班伯特","鐵砧前景","爐火與炊煙"]:
+		_check(shop.get_node(part).z_index == 0, part + "回復一般層次")
 	yard.camera(Vector2(1280,720),yard.entrance(),1.6)
 	_check(not shop.is_visible_in_tree(), "回到外庭不繪製鐵匠鋪")
 

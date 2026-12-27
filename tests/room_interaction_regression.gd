@@ -170,7 +170,7 @@ func _check_shared_moods(room: Room) -> void:
 	animation._process(.11)
 	chat._finish_line()
 	chat._advance()
-	_check(chat._portrait.texture == portrait and changes == ["難過"], "同一情緒換句不重新觸發場景動作")
+	_check(chat._portrait.texture == portrait and changes == ["擔憂"], "同一情緒換句不重新觸發場景動作")
 	_check(animation._blink > .99, "眨眼中換句不會把眼睛突然打開")
 	for i in 2:
 		chat._finish_line()
@@ -187,7 +187,7 @@ func _check_shared_moods(room: Room) -> void:
 	_check(chat._speaker.text == "" and not chat._portrait.visible and chat._body.text == "……", "獨立的無署名停頓")
 	chat._finish_line()
 	chat._advance()
-	_check(changes == ["難過", "安撫", "擔憂", "安撫", "", "平常"], "對話僅在情緒轉折時切換立繪")
+	_check(changes == ["擔憂", "安撫", "擔憂", "安撫", "", "平常"], "對話僅在情緒轉折時切換立繪")
 	chat._close()
 
 

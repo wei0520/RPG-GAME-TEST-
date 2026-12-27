@@ -209,8 +209,8 @@ modulate = Color(0.92,0.92,0.892,1)
 
 [node name="溪石34" parent="." instance=ExtResource("p6")]
 position = Vector2(747, 1359)
-scale = Vector2(1.05, 1.05)
-modulate = Color(0.97,0.97,0.941,1)
+scale = Vector2(-0.86, 0.95)
+modulate = Color(0.88,0.89,0.87,1)
 
 [node name="小石35" parent="." instance=ExtResource("p7")]
 position = Vector2(366, 1170)
@@ -400,6 +400,9 @@ modulate = Color(0.94,0.94,0.912,1)
 position = Vector2(935, 2185)
 scale = Vector2(0.27, 0.27)
 modulate = Color(0.95,0.95,0.921,1)
+
+[node name="初遇路口" type="Marker2D" parent="."]
+position = Vector2(1030, 1425)
 
 [node name="木牌" type="Node2D" parent="."]
 position = Vector2(952,1131)

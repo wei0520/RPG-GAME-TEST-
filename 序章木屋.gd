@@ -432,6 +432,9 @@ func greet_after_waking(player_name: String) -> void:
 
 
 const SmithFlow = preload("res://NPC/003_班伯特/店鋪對話.gd")
+const EncounterScene = preload("res://NPC/004_神祕斗篷人/初遇.gd")
+var _encounter: Node
+var _leaving_forge := false
 var _smith_scene: Control
 
 func _talk_smith() -> void:
@@ -452,7 +455,9 @@ func _talk_smith() -> void:
 	_dialogue.show_dialogue(flow)
 
 func _after_talk() -> void:
+	if _encounter: return
 	if _dialogue._flow is SmithFlow:
+		_leaving_forge = not people.completed("004","消失") and EncounterScene.ready_to_meet(people.loadout)
 		_smith_scene.stop(_dialogue)
 		_yard.layout.get_node("鐵匠鋪前街/鐵匠鋪/班伯特").converse(false)
 	var flow = _dialogue._flow
@@ -689,6 +694,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		var path := _yard.click_route(_player, yard_point)
+		# 點選北面的院門時，沿村道路口回程，避免自動尋路穿草地略過初遇。
+		if _leaving_forge and not path.is_empty() and _player.y > _yard.hood_crossing.y and path[-1].distance_to(_yard.landing) < 90.:
+			var via := _yard.grid.route(_player, _yard.hood_crossing)
+			if not via.is_empty(): path = via
 		if not path.is_empty():
 			_waypoints = path
 			_actor.queue_redraw()
@@ -856,9 +865,15 @@ func _move_step(direction: Vector2, delta: float, distance: float) -> void:
 		_unlocks.visible = t < 3.7
 		if t >= 3.7: _unlock_time = -1.
 	else:
-		var returning: bool = _outside and _player.distance_to(_yard.landing) < 175. and people.loadout.quests.entries.get(Quest.KNIVES,{}).get("state","") == "已完成"
+		if _outside and _leaving_forge and EncounterScene.at_crossing(_yard, _player):
+			_leaving_forge = false
+			if EncounterScene.ready_to_meet(people.loadout):
+				_encounter = EncounterScene.new()
+				add_child(_encounter)
+				_encounter.play(self)
+				return
 		var was_dizzy := _dizzy.visible
-		_dizzy.tick(delta,returning)
+		if not _leaving_forge: _dizzy.tick(delta,false)
 		if _dizzy.visible:
 			direction = Vector2.ZERO
 			if not was_dizzy:

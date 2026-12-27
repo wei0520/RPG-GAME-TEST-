@@ -31,22 +31,28 @@ func _make_mesh(trail: Line2D) -> ArrayMesh:
 	for pt in trail.points:
 		line.add_point(pt)
 	var random := RandomNumberGenerator.new()
-	random.seed = 82764 if count == 355 else 82764 + count
+	random.seed = hash(Vector3i(roundi(trail.points[0].x),roundi(trail.points[0].y),count))
+	var cluster := 0.
+	var flank := 1.
 	for i in count:
-		var s := random.randf()*line.get_baked_length()
+		# 讓石屑聚在同一側的路肩，中央留出踩實的泥地。
+		if i % 5 == 0:
+			cluster = random.randf() * line.get_baked_length()
+			flank = -1. if random.randf() < .5 else 1.
+		var s := clampf(cluster + random.randf_range(-37.,37.),0.,line.get_baked_length())
 		var basis := line.sample_baked_with_rotation(s)
-		var side := -1 if i%2==0 else 1
-		var offset := random.randf_range(.23,.45) if i%5 else random.randf_range(.025,.24)
+		var side := flank if i%5 != 4 else -flank
+		var offset := random.randf_range(.29,.49) if i%9 else random.randf_range(.095,.28)
 		var pos := basis.origin + basis.y*trail.width*offset*side
 		var size := random.randf_range(1.4,4.5)
-		if i%11==0:
-			size *= 2.7
-		var shade := Color("8d806d").lerp(Color("d1bfa3"),random.randf())
-		if pos.y < 1015: continue
-		batch.basis = Transform2D(random.randf_range(-.48,.48),Vector2(size,size*.66),0,pos)
+		if random.randf() < .062:
+			size *= 1.9
+		var shade := Color("8d806d").lerp(Color("bcac92"),random.randf())
+		if pos.y < 1015 or random.randf() < .19: continue
+		batch.basis = Transform2D(random.randf_range(-.48,.48),Vector2(size,size*random.randf_range(.48,.83)),0,pos.round())
 		batch.polygon([Vector2(-1,.16),Vector2(-.54,-.55),Vector2(.68,-.6),Vector2(1.55,.1),Vector2(1,.86),Vector2(-.66,1)],Color("31291e75"))
 		batch.polygon([Vector2(-1,0),Vector2(-.54,-.8),Vector2(.45,-1),Vector2(1,0),Vector2(.85,.53),Vector2(-.81,.59)],shade)
-		batch.stroke(Vector2(-.75,-.48),Vector2(.26,-.78),shade.lightened(.21),.31)
+		batch.stroke(Vector2(-.75,-.48),Vector2(.26,-.78),shade.lightened(.13),.31)
 	# 石縫旁的短草以小簇分布，保留大段踩實的裸土。
 	for i in int(line.get_baked_length()/89.):
 		var basis := line.sample_baked_with_rotation(random.randf()*line.get_baked_length())

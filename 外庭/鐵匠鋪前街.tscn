@@ -69,6 +69,7 @@ script = ExtResource("prop")
 building = ExtResource("plan")
 cover = Rect2(-298,-321,667,330)
 fade_radius = 96.0
+facade_layers = Array[NodePath]([NodePath("爐火與炊煙"), NodePath("班伯特"), NodePath("鐵砧前景")])
 
 [node name="窗下暗影" type="Polygon2D" parent="鐵匠鋪"]
 material = SubResource("shade")

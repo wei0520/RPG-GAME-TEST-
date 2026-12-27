@@ -8,7 +8,7 @@ void vertex() {
 
 void fragment() {
 	// 取樣實物砂礫的明暗，壓成暖灰階。紋理不跟著路徑拉伸。
-	vec2 p = floor(ground*0.8)*1.25;
+	vec2 p = floor(ground*.5)*2.+1.;
 	float soil = texture(TEXTURE, p/528.).g;
 	float fines = texture(TEXTURE, (p.yx+121.)/173.).g;
 	float side = abs(UV.y*2.-1.);
@@ -24,12 +24,12 @@ void fragment() {
 	float erode = texture(TEXTURE,(floor(p/6.)+vec2(70.))/221.).r;
 	float wear = d + (erode-.51)*.84 + (fines-.40)*.77 + (soil-.4)*.5;
 	float cover = (1.-smoothstep(.52, .97,wear))*(1.-smoothstep(.86,1.,side));
-	float track_dist = abs(side-.31+(bank-.43)*.32);
+	float track_dist = abs(side-.31+(bank-.43)*.32+(rut-.4)*.14);
 	float tracks = (1.-smoothstep(.025,.115,track_dist))*smoothstep(.29,.54,rut);
 	if (clearing) { tracks = 0.; }
-	float tone = floor(clamp(.55+(soil-.36)*1.23+(fines-.41)*.43-.2*d-tracks*.105+(erode-.52)*.51+(bank-.42)*.37,0.,1.)*9.)/9.;
+	float tone = floor(clamp(.55+(soil-.36)*1.23+(fines-.41)*.24-.2*d-tracks*.105+(erode-.52)*.51+(bank-.42)*.37,0.,1.)*9.)/9.;
 	vec3 dust = mix(vec3(.33,.295,.248),vec3(.88,.79,.65),tone);
-	dust *= .96+.04*sin(p.x*.014+p.y*.02);
+	dust *= .92+.10*smoothstep(.29,.55,rut+.16*(bank-.42));
 	dust = mix(dust,vec3(.37,.345,.262),smoothstep(.44,.86,d)*.45);
 	COLOR = vec4(dust,cover*.95);
 }

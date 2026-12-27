@@ -35,6 +35,8 @@ void fragment(){
 	grass *= mix(vec3(.77,.86,.91),vec3(1.),smoothstep(-.14,-.01,patch));
 	grass *= mix(vec3(1.),vec3(1.15,1.075,.94),smoothstep(.02,.16,patch));
 	float lum = dot(grass,vec3(.26,.61,.13));
-	grass += (floor(lum*23.+.5)/23.-lum)*.55;
+	// 收斂細碎草點，大塊草色依地貌分布，不做逐幀噪點。
+	grass += (floor(lum*17.+.5)/17.-lum)*.66;
+	grass *= mix(vec3(.95,.97,.96),vec3(1.045,1.025,.98),smoothstep(-.065,.085,patch));
 	COLOR = vec4(grass,1.);
 }

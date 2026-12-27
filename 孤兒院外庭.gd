@@ -21,6 +21,7 @@ var steps: Vector2
 var sign_at: Vector2
 var path_end: Vector2
 var fork_at: Vector2
+var hood_crossing: Vector2
 var bridge_sign: Vector2
 var well_at: Vector2
 var shop_door: Vector2
@@ -99,6 +100,7 @@ func rebuild_paths(background := false) -> void:
 		grid._build_paths(420.0)
 	landing = _anchor("孤兒院/門口") * UNIT
 	steps = _anchor("石階/階口") * UNIT
+	hood_crossing = _anchor("下坡村道/初遇路口") * UNIT
 	sign_at = layout.to_local(_hill.get_node("木牌").global_position) * UNIT
 	bridge_sign = layout.to_local(_east.get_node("木牌").global_position) * UNIT
 	fork_at = layout.to_local(_square.get_node("木牌").global_position) * UNIT
@@ -258,13 +260,13 @@ func camera(viewport: Vector2, focus: Vector2, zoom: float) -> void:
 	var top := -position.y / zoom / UNIT
 	var left := -position.x / zoom / UNIT
 	var right := (viewport.x-position.x) / zoom / UNIT
-	_farm.visible = right > WEST and left < 1120 and bottom >= 620 and top < 3900
+	_farm.visible = right > WEST and left < 1360 and bottom >= 380 and top < 4050
 	_visible_area = Rect2(left-65,top-80,right-left+130,bottom-top+160)
 	_air.visible = _visible_area.intersects(AIR_BOUNDS)
-	_hill.visible = right > -350 and bottom >= 680.0 and top < 2760.0
-	_square.visible = right > -350 and bottom >= 2100.0
-	_street.visible = bottom >= 3600.0
-	_east.visible = (bottom >= 1610 and right > 800) or (bottom >= 810 and right > 1672)
+	_hill.visible = right > -560 and bottom >= 360.0 and top < 3070.0
+	_square.visible = right > -560 and bottom >= 1770.0
+	_street.visible = bottom >= 3380.0
+	_east.visible = (bottom >= 1350 and right > 560) or (bottom >= 540 and right > 1420)
 
 
 func follow(at: Vector2) -> void:

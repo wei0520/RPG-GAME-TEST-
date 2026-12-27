@@ -7,7 +7,7 @@ const Motion = preload("res://NPC/001_崔絲/場景動作.gd")
 const COMMON_MOODS := ["平常", "難過", "安撫", "擔憂", "開心", "生氣"]
 const PORTRAIT_SIZE := Vector2(160, 192)
 const BLINK_ROWS := 3
-const MAIN_MOODS := ["", "難過", "難過", "安撫", "擔憂"]
+const MAIN_MOODS := ["", "擔憂", "擔憂", "安撫", "擔憂"]
 
 var failures := 0
 
@@ -33,7 +33,7 @@ func _initialize() -> void:
 		_check(scene.expression() == MAIN_MOODS[i + 1], "床邊的表情與台詞一致")
 		if i == 0:
 			_check(scene.words(scene.line) == "小霧！你還好嗎？", "帶入取名與全形標點")
-			_check(scene.picture() == Triss.portraits["難過"], "難過")
+			_check(scene.picture() == Triss.portraits["擔憂"], "醒來時擔憂")
 	_check(scene.picture() == Triss.portraits["擔憂"], "擔憂")
 	_check(scene.options().size() == 1, "僅保留坦白")
 	if scene.options().is_empty():
