@@ -9,6 +9,11 @@ const CliffShape = preload("res://外庭/岩層.gd")
 const Smith = preload("res://NPC/003_班伯特/打鐵.gd")
 const BuildingInk = preload("res://外庭/建築筆觸.gdshaderinc")
 const LAYOUT := "res://外庭/外庭配置.tscn"
+const HEDGES := [
+	preload("res://素材/村莊/地表/高灌叢.png"),
+	preload("res://素材/村莊/地表/低黃荊.png"),
+	preload("res://素材/村莊/地表/野莓叢.png"),
+]
 const UNIT := .68
 const WEST := -2688.0
 const EXTENT := Vector2(3456,5376) * UNIT
@@ -60,6 +65,9 @@ func build(scene: PackedScene, background_paths := false) -> void:
 	_street = layout.get_node("鐵匠鋪前街")
 	_farm = layout.get_node("西北農田")
 	_east = layout.get_node("東村溪岸")
+	# 區塊各有自己的排序，所有地面先繪，避免相鄰區塊的路蓋住樹冠。
+	layout.y_sort_enabled = true
+	_vary_verges()
 	rebuild_paths(background_paths)
 	_make_grass()
 	var light := ColorRect.new()
@@ -243,6 +251,15 @@ func at_east_end(at: Vector2) -> bool:
 	return at.x > 3208*UNIT and absf(at.y-3025*UNIT) < 92
 
 
+# 以螢幕上的實際像素換算。介於兩倍數之間的視窗保留視野，避免把村道放得過大。
+func walk_zoom(desired: float) -> float:
+	var pixels := desired * UNIT * get_viewport().get_screen_transform().get_scale().x
+	var nearest := maxf(1., roundf(pixels))
+	if absf(nearest - pixels) > pixels * .22:
+		return desired
+	return desired * nearest / pixels
+
+
 func camera(viewport: Vector2, focus: Vector2, zoom: float) -> void:
 	zoom = maxf(zoom, maxf(viewport.x/EXTENT.x, viewport.y/EXTENT.y))
 	var half := viewport * .5 / zoom
@@ -253,7 +270,10 @@ func camera(viewport: Vector2, focus: Vector2, zoom: float) -> void:
 	var lower := half
 	var west_open := smoothstep(690,1010,focus.y/UNIT) * (1.0-smoothstep(3360,3920,focus.y/UNIT))
 	lower.x += WEST * UNIT * west_open
-	position = (viewport * .5 - focus.clamp(lower, limit) * zoom).round()
+	# 將鏡頭對齊實體畫素，避免在非整數視窗倍率下，細線隨移動忽粗忽細。
+	var screen := get_viewport().get_screen_transform()
+	var origin := viewport * .5 - focus.clamp(lower, limit) * zoom
+	position = screen.affine_inverse() * (screen * origin).round()
 	_grass.set_shader_parameter("village_origin", layout.global_position)
 	# 同一張連續地圖。走近坡頂再顯示下坡場景，離開後只保留路網與物件狀態。
 	var bottom := (viewport.y-position.y) / zoom / UNIT
@@ -286,15 +306,67 @@ func _process(delta: float) -> void:
 		_air.queue_redraw()
 
 # 一次建立三角形草叢，風只推動每片葉尖。
+func _vary_verges() -> void:
+	# 位置取樣只在建村時執行。大灌木及岩石固定腳底，僅調整繪圖子節點。
+	var rng := RandomNumberGenerator.new()
+	for region in [layout, _hill, _square, _street, _east, _farm]:
+		for prop in region.get_children():
+			if not prop is Node2D: continue
+			var kind: String = prop.scene_file_path.get_file()
+			if kind not in ["灌木.tscn","岩壁.tscn","苔岩.tscn","芒草.tscn","溪石.tscn","小石.tscn","雛菊.tscn","野花.tscn"]: continue
+			var pos: Vector2 = prop.position.round()
+			rng.seed = hash(pos)
+			var shade := prop.get_node_or_null("落影") as Polygon2D
+			if shade:
+				shade.modulate.a = rng.randf_range(.65,1.)
+				# 以圖稿像素對齊陰影，岩面大小由圖集決定。
+				shade.scale = Vector2.ONE / prop.scale.abs()
+				if kind in ["岩壁.tscn", "苔岩.tscn"]:
+					shade.position = Vector2(0, -6) * shade.scale
+					var extent: Vector2 = prop.cover.size * prop.scale.abs()
+					var w := roundf(extent.x * .51)
+					var h := clampf(roundf(extent.y * .22), 10., 34.)
+					shade.polygon = PackedVector2Array([Vector2(-w,-h), Vector2(w,-h), Vector2(w,h), Vector2(-w,h)])
+			if kind == "灌木.tscn":
+				var art := prop.get_node("外觀") as Sprite2D
+				var variety := posmod(hash(pos), HEDGES.size())
+				if region == _street:
+					match prop.name:
+						&"灌木3", &"灌木7": variety = 0
+						&"灌木5", &"灌木9": variety = 1
+						&"灌木4", &"灌木8": variety = 2
+				art.texture = HEDGES[variety]
+				art.scale = Vector2.ONE / prop.scale.abs()
+				art.position = Vector2(-110, -113) * art.scale
+				prop.cover = Rect2(art.position, art.texture.get_size() * art.scale)
+				if shade:
+					shade.position.y = -3. * shade.scale.y
+					shade.modulate.a = .95
+			elif kind == "芒草.tscn" and prop.footprints.is_empty():
+				var sparse := sin(pos.x*.012+pos.y*.008) + cos(pos.x*.005-pos.y*.014) > .72
+				prop.position += Vector2(rng.randi_range(-17,17),rng.randi_range(-11,11))
+				prop.rotation += rng.randf_range(-.13,.13)
+				prop.scale *= Vector2(-1. if rng.randf()<.45 else 1.,rng.randf_range(.79,1.19)) * (.61 if sparse else 1.)
+			elif kind in ["溪石.tscn","小石.tscn","雛菊.tscn","野花.tscn"]:
+				# 每列三款透明底圖。位置決定款式，鏡頭移出再回來時保持不變。
+				var sprig := prop.get_node("草間石頭" if kind in ["小石.tscn","溪石.tscn"] else "花叢") as Sprite2D
+				var cell := sprig.region_rect
+				cell.position.x = rng.randi_range(0, 2) * cell.size.x
+				sprig.region_rect = cell
+				sprig.flip_h = rng.randf() < .5
+				sprig.scale = Vector2.ONE / prop.scale.abs()
+				var anchor := Vector2(-56,-61) if kind == "溪石.tscn" else Vector2(-40,-50)
+				sprig.position = anchor * sprig.scale
+
 func _make_grass() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4241
 	var points := PackedVector2Array()
 	var tones := PackedColorArray()
 	var tex := PackedVector2Array()
-	for patch: Vector3 in [Vector3(387,481,52),Vector3(735,546,40),Vector3(664,713,63),
-			Vector3(558,759,73),Vector3(921,761,55),Vector3(1022,675,59),
-			Vector3(1136,547,35),Vector3(1074,414,23),Vector3(948,550,41),
+	for patch: Vector3 in [Vector3(387,481,52),Vector3(694,546,23),Vector3(664,713,42),
+			Vector3(558,759,73),Vector3(983,761,27),Vector3(1022,675,59),
+			Vector3(1136,547,35),Vector3(1074,414,23),Vector3(982,550,24),
 			Vector3(271,693,55),Vector3(1517,702,68),Vector3(1409,564,36),
 			Vector3(412,391,63),Vector3(1470,393,75),Vector3(102,765,61),
 			Vector3(499,1102,192),Vector3(1081,1118,105),Vector3(723,1216,67),
@@ -317,16 +389,23 @@ func _make_grass() -> void:
 			Vector3(-620,1398,90),Vector3(-1015,1594,108),Vector3(-828,2450,80),
 			Vector3(-1643,2118,40),Vector3(-1369,1897,43),Vector3(-420,2736,60),
 			Vector3(-2215,2460,125),Vector3(-1860,2434,84),Vector3(-1680,2659,95),
-			Vector3(-1130,2750,75),Vector3(-898,2994,83),Vector3(-117,2914,55)]:
+			Vector3(-1130,2750,75),Vector3(-898,2994,83),Vector3(-117,2914,55),
+			# 草長在樹根、側牆與籬笆內緣，避開晾衣和進門的動線。
+			Vector3(157,734,48),Vector3(226,715,26),Vector3(50,790,43),
+			Vector3(1136,566,29),Vector3(1242,575,32),Vector3(1611,621,26),
+			Vector3(1417,791,108),Vector3(1481,781,65),Vector3(628,796,61)]:
+		# 同一片草共享長勢，延續周圍的高低，避免每根草都各自隨機跳動。
+		var growth := smoothstep(-.55,.85,sin(patch.x*.012+patch.y*.008)+.55*cos(patch.y*.021))
+		var blade_height := lerpf(.87,1.52,growth)
 		for i in 14:
 			var base := Vector2(patch.x + rng.randf_range(-patch.z,patch.z),patch.y+rng.randf_range(-11,11))
 			for blade in 5:
 				var p := base + Vector2(rng.randf_range(-7,7),0)
-				var tip := p + Vector2(rng.randf_range(-7,9),-rng.randf_range(5,18))
+				var tip := p + Vector2(rng.randf_range(-7,9),-rng.randf_range(5,18)*blade_height)
 				points.append_array([p,p+Vector2(2.4,0),tip])
 				tex.append_array([Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN])
 				var ink := Color("938d5c").lerp(Color("efe1ab"),rng.randf())
-				tones.append_array([Color("55543d66"),Color("55543d66"),Color(ink,.46)])
+				tones.append_array([Color("55543d66"),Color("55543d66"),Color(ink,.46+.09*growth)])
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = points

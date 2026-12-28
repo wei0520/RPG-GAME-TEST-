@@ -68,6 +68,7 @@ func _run() -> void:
 	_check_layout(yard)
 	_check_houses(yard)
 	_check_smithy(yard)
+	_check_pixel_art(yard)
 	_check_slope(room, key)
 	var grid := yard.grid
 	var before := Vector2(532,470) * Yard.UNIT
@@ -347,8 +348,83 @@ func _check_houses(yard: Yard) -> void:
 	_check(Room.House.PANTRY.end.x < Room.House.GATE.position.x and home.get_node("煙囪").position.x < 0, "孤兒院西側廚房對應煙囪")
 
 
+func _check_pixel_art(yard: Yard) -> void:
+	_check(yard.layout.y_sort_enabled, "各區的地面不能覆蓋鄰區的樹冠")
+	var measured := {}
+	var shadows := 0
+	var kinds := ["老樹.tscn", "岩壁.tscn", "苔岩.tscn", "灌木.tscn", "溪石.tscn", "小石.tscn", "長椅.tscn", "雨水桶.tscn"]
+	var landmarks := [&"西屋", &"東屋", &"水井", &"井畔老樹", &"石階", &"坡石"]
+	var to_grid := yard.layout.global_transform.affine_inverse()
+	for group: Node2D in [yard.layout, yard._hill, yard._square, yard._street, yard._east, yard._farm]:
+		for prop in group.get_children():
+			var kind := prop.scene_file_path.get_file()
+			if kind in kinds or prop.name in landmarks or prop.name in [&"鐵匠鋪", &"農舍", &"雜貨店"]:
+				for layer in prop.get_children():
+					if not layer is Polygon2D or layer.name not in [&"落影", &"樹影", &"投影", &"貼地影", &"窗下暗影", &"屋影", &"牆腳"]:
+						continue
+					var grid := to_grid * (layer as Polygon2D).global_transform
+					var label := String(layer.get_path())
+					_check(grid.x.abs().is_equal_approx(Vector2.RIGHT) and grid.y.abs().is_equal_approx(Vector2.DOWN), label + " 影子格距")
+					_check(grid.origin.distance_to(grid.origin.round()) < .002, label + " 影子起點")
+					if layer.texture:
+						_check(layer.material != null and layer.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, label + " 投影取樣")
+					shadows += 1
+			if kind not in kinds and prop.name not in landmarks:
+				continue
+			var detail := String(prop.get_path())
+			var part := "外觀"
+			if kind in ["溪石.tscn", "小石.tscn"]:
+				part = "草間石頭"
+			elif prop.name == &"石階":
+				part = "踏面"
+			var art := prop.get_node(part) as Node2D
+			var local := to_grid * art.global_transform
+			var span := Vector2.ONE
+			var size := Vector2(local.x.length(), local.y.length())
+			if art is Polygon2D:
+				var quad := art as Polygon2D
+				span = (quad.uv[2] - quad.uv[0]).abs()
+				size = local.basis_xform(quad.polygon[2] - quad.polygon[0]).abs()
+			_check(size.is_equal_approx(span), "%s 的格距不符 %s / %s" % [detail, size, span])
+			_check(is_zero_approx(local.x.y) and is_zero_approx(local.y.x), detail + " 偏離像素軸")
+			_check(art.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, detail + " 需要最近鄰取樣")
+			var key := String(prop.name) if prop.name in landmarks else kind
+			measured[key] = measured.get(key, 0) + 1
+	for entry in kinds + landmarks:
+		_check(measured.has(String(entry)), "未驗收 " + String(entry))
+	_check(shadows > 0, "未找到投影")
+	print("shadow grid: ", shadows)
+	print("pixel grid: ", measured)
+
+
 func _check_smithy(yard: Yard) -> void:
 	var shop := yard.layout.get_node("鐵匠鋪前街/鐵匠鋪") as Yard.Prop
+	var facade := shop.get_node("外觀") as Polygon2D
+	var anvil := shop.get_node("鐵砧前景") as Polygon2D
+	for layer: Polygon2D in [facade, anvil]:
+		_check(layer.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "鐵匠鋪保留像素取樣")
+		_check(layer.polygon[2] - layer.polygon[0] == layer.texture.get_size(), "原圖與場景格線等大")
+	_check(anvil.position == Vector2.ZERO and anvil.material == facade.material, "砧台與爐火共用落槌座標")
+	var street := shop.get_parent()
+	var paving := street.get_node("鋪前石徑") as Sprite2D
+	_check(paving.position == shop.position + shop.building.entrance and paving.material != null, "地面受光與門檻定位一致")
+	var elm := street.get_node("老樹4/外觀") as Polygon2D
+	var span := elm.global_transform.basis_xform(elm.polygon[2] - elm.polygon[0]).abs()
+	var local_size := span / yard.layout.global_transform.get_scale().abs()
+	_check(local_size.is_equal_approx(elm.texture.get_size()), "榆樹與建築像素等大")
+	var hedges := {}
+	for plant in street.find_children("灌木*", "Node2D", false, false):
+		var ink := plant.get_node("外觀") as Sprite2D
+		hedges[ink.texture] = true
+		_check(ink.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "前街灌木保留像素取樣")
+	_check(hedges.size() >= 3, "前街有高低不同的灌木")
+	var panel_scale := yard.get_viewport().get_screen_transform().get_scale().x
+	for expected: float in [1., 2., 3.]:
+		var wanted := (expected + .09) / (panel_scale * Yard.UNIT)
+		var actual := yard.walk_zoom(wanted) * panel_scale * Yard.UNIT
+		_check(is_equal_approx(actual, expected), "外庭步行倍率對齊螢幕像素")
+	var middle := 1.45 / (panel_scale * Yard.UNIT)
+	_check(is_equal_approx(yard.walk_zoom(middle), middle), "非標準視窗維持可見範圍")
 	var plan := shop.building
 	var house := plan.indoor_sections(2.0)[0]
 	var shed := plan.covered_sections(2.0)[0]
@@ -413,11 +489,24 @@ func _check_farm(room: Room) -> void:
 func _check_routes(yard: Yard) -> void:
 	var roads := 0
 	var probes := 0
+	var crowns: Array[Rect2] = []
+	var targets := [yard.forge_at, yard.landing, yard.sign_at, yard.fork_at, yard.bridge_sign,
+			yard.shop_door, yard.farm_door, yard.store_door, yard.hood_crossing, yard.well_at]
+	for tree in yard._occluders:
+		if tree is TreeShape:
+			var area: Rect2 = (yard.global_transform.affine_inverse() * tree.global_transform) * tree.cover
+			crowns.append(area)
+			_check(tree.fade_radius > 0. and tree.has_node("外觀"), "%s 保留玩家周圍的樹冠淡化" % tree.name)
+			for anchor: Vector2 in targets:
+				_check(not area.has_point(anchor), "%s 樹冠遮住互動點 %s" % [tree.name,anchor])
+	var under_canopy := 0
 	for region in yard.layout.get_children():
 		for line in region.get_children():
 			if not line is Line2D or line.points.size() < 3:
 				continue
 			roads += 1
+			if line.has_node("碎石"):
+				_check(line.width_curve != null and is_equal_approx(line.width_curve.sample(0.),1.) and is_equal_approx(line.width_curve.sample(1.),1.), "%s 路口銜接" % line.name)
 			var trail := Curve2D.new()
 			for p in line.points:
 				trail.add_point(yard.to_local(line.to_global(p)))
@@ -426,6 +515,10 @@ func _check_routes(yard: Yard) -> void:
 				var p := trail.sample_baked(along)
 				if not yard.grid.walkable.grow(-18).has_point(p):
 					continue
+				for area in crowns:
+					if area.has_point(p):
+						under_canopy += 1
+						break
 				var n := trail.sample_baked_with_rotation(along).y*18.
 				_check(yard.grid.clear_path(p-n,p+n), "%s 路肩受阻 %s" % [line.name,p/Yard.UNIT])
 				probes += 1
@@ -435,6 +528,7 @@ func _check_routes(yard: Yard) -> void:
 		var p := yard.bridge + Vector2(dx,0)
 		_check(yard.grid.clear_path(p-Vector2(0,18),p+Vector2(0,18)), "橋面淨寬不足")
 		probes += 1
+	print("canopy bounds: ",under_canopy," / trees: ",crowns.size())
 	print("village roads: ",roads," + bridge, samples: ",probes)
 	_check(roads >= 12 and probes > 2000, "涵蓋村莊各區道路")
 	for viewport: Vector2 in [Vector2(1280,720),Vector2(1920,810),Vector2(1024,768)]:

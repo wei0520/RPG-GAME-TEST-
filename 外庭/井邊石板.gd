@@ -1,7 +1,6 @@
 @tool
 extends Node2D
 
-const GRAIN := preload("res://素材/村莊/碎石泥地.jpg")
 
 # 井邊踩實的兩圈石板，外圈留幾處裸土。
 func _draw() -> void:
@@ -26,13 +25,13 @@ func _draw() -> void:
 				Vector2.from_angle(b)*(r+7),Vector2.from_angle(b)*(edge-8),
 				Vector2.from_angle(b-.05)*edge,Vector2.from_angle(a+.04)*(edge-2),
 				Vector2.from_angle(a)*(edge-10), Vector2.from_angle(a)*(r+7)])
-			var tone := Color("807569").lerp(Color("ada395"),rng.randf())
+			var tone := Color("837969").lerp(Color("b8a88c"), rng.randi_range(0, 4) * .25)
 			draw_colored_polygon(Transform2D(0,Vector2(1,3))*face,Color("342d2566"))
 			draw_colored_polygon(face,tone)
-			var uv := PackedVector2Array()
-			for v in face:
-				uv.append(Vector2(.5,.5) + v/352.0)
-			draw_colored_polygon(face,Color(1.14,1.22,1.35,.40),uv,GRAIN)
+			# 踏面只留短小的石紋和邊角缺口。
+			if i % 4 == 0:
+				var mid := face[4].lerp(face[5], .55)
+				draw_line(mid, mid.lerp(face[1], .32), tone.darkened(.20), 2.)
 			draw_polyline(face,Color("574d4155"),1.5)
 			for j in face.size():
 				var p := face[j]
@@ -41,4 +40,4 @@ func _draw() -> void:
 					draw_line(p,q,tone.lightened(.16),2.0)
 			for j in 6:
 				var pos := Vector2.from_angle(rng.randf_range(a+.06,b-.06))*rng.randf_range(r+7,edge-9)
-				draw_circle(pos,rng.randf_range(.7,1.7),Color("463e3438"))
+				draw_rect(Rect2(pos.round(), Vector2(rng.randi_range(2,5), 2)), Color("463e3438"))

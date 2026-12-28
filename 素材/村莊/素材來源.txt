@@ -1,3 +1,19 @@
+村莊現用像素圖稿
+
+以下 24 張 PNG 由專案內的 Node.js 腳本按像素格繪製。色盤、屋頂、石塊、木構、樹形和地表圖樣均定義在程式裡。繪圖時按部件重設亂數種子，保留已定稿的鐵匠鋪和地表起始值。遊戲直接載入輸出的 PNG。
+
+「工具/村莊像素/建築.cjs」繪製爐前資料夾的石屋與爐棚、鐵砧與木墩、工棚石徑，以及地表資料夾的井邊長椅、雨水桶。孤兒院外庭與農田也共用這兩件家具。
+「工具/村莊像素/孤兒院.cjs」沿用建築的色盤、石砌與瓦片，繪製孤兒院、院前踏石。
+「工具/村莊像素/井畔.cjs」沿用建築的色盤與繪圖函式，繪製地表資料夾的西屋、東屋、井畔水井、坡道石階、階旁碎岩、崖壁、苔岩、溪石。
+「工具/村莊像素/地表.cjs」繪製地表資料夾的坡草、夯土、岔路榆樹、野莓叢、低黃荊、高灌叢、路旁花石。
+「工具/村莊像素/村樹.cjs」使用地表色盤，繪製地表資料夾的井畔老橡樹與村道樹冠（山杉、橡樹、斜生樺樹、垂柳，各三種尺寸）。
+
+重繪方式
+在 Godot 專案根目錄使用 Node.js 24 執行下列指令。最後一個參數是獨立輸出目錄，省略時會建立暫存目錄。核對圖稿後再複製到對應資料夾。
+node 工具/村莊像素/重繪.cjs ../村莊圖稿檢查
+
+其他素材與舊版出處
+
 下坡村道
 
 「碎石泥地.jpg」
@@ -7,19 +23,19 @@ https://polyhaven.com/license
 CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/
 原始下載　https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravelly_sand/gravelly_sand_diff_1k.jpg
 SHA256　BC1624594CE807F04EAA023F6F9DF93FFEFD20904570CD46CA302B954EF80EEC
-檔案未改動。Godot 以低飽和色盤取樣並融合路邊草色。
+原始下載檔保留作來源記錄。現行村道改用夯土與坡草圖塊。
 
-「岩坡草木.png」
+「岩坡草木.png」現用於芒草與溪岸草叢。
 內建 ImageGen 依本作全村配置概念圖繪製。透明圖集包含岩塊、岩壁、灌木與草花。
 One original transparent PNG sprite sheet for the countryside in my 2D game. The attached village concept is a STYLE reference ONLY: sample the grey boulders, grassy shore and plants by the stream. Draw JUST FOUR isolated modular landscape cutouts arranged as a precise 2 x 2 grid, landscape aspect ratio 3:2. Each sprite is centered in its own equal quadrant with a clear invisible gutter at the halfway point both horizontally and vertically. Absolutely transparent background. No text, no gridlines or squares. All four props are viewed looking slightly downward at the front in the same near-orthographic front-facing 3/4 top-down game perspective as reference. Hand-clustered fine pixel art, illustrative and very restrained grey, slate, straw and olive. Sunlight from upper left, deep grey shadows on right, a few broken pale highlights. Distinct asymmetric organic silhouettes. TOP LEFT: a low horizontal bank of 5 or 6 large rugged slate-grey rocky outcrops with moss and scattered small dry grasses, like the crag immediately to the right of stairs in reference. TOP RIGHT: a different higher exposed slanted granite ledge of 3 large crags, broad broken angular planes and crevices, a fringe of weathered golden grasses draping partly over from the top. BOTTOM LEFT: a single group of layered very dark leafy windblown broadleaf shrubs, grey olive, uneven and lit only at the upper left. BOTTOM RIGHT: a single tuft of mixed long slender straw-tipped meadow grasses and a few small muted ivory daisies, roughly triangular tuft, airy. No tree trunks, no buildings, no water, no roads, no scenery, no dirt islands, no horizontal ground surrounding the objects. Keep the bottoms irregular and close cropped around the bases of each asset. Must be possible to separate with a single vertical and single horizontal cut down the middle.
 
-第三階段　井畔圖集
+第三階段舊稿　井畔圖集（已由腳本繪製的井畔圖稿取代）
 工具　內建 ImageGen（透明背景）
 參考　全村配置概念圖.png
 輸出　素材/村莊/井畔圖集.png
 Create ONE square transparent PNG game asset atlas for this original game. Use my village image as STYLE and DESIGN REFERENCE only. Exactly four individual isolated full sprites on a 2x2 invisible grid; center each asset in its own equal square quadrant with transparent margins on all sides and clear empty gutters at center vertical and center horizontal. Front facing, slightly elevated 3/4 orthographic RPG perspective exactly as reference, all roofs horizontal left to right, NOT isometric. Beautiful fine pixel-cluster art, slightly weathered old rural European village, low saturation warm smoke grays, peat browns and olive, clear irregular highlights and grey cool shadows, sunlight upper left. TOP LEFT: only the village WELL from the center of my reference, enlarged to occupy most of its cell. Low round dry stone grey masonry, dark visibly open elliptical well mouth, two robust upright wooden supports and a horizontal crank winding a single rope disappearing into the opening, small sloping wood shingle roof, one small well bucket on the ground on right. No apron or surrounding paving. TOP RIGHT: only a small rustic single story cottage like the one to the right of the well, pale ivory limewashed wall with dark beams, old straw brown shingle roof, chimney no smoke, one closed wooden door left and a diamond leaded glass window right, tiny doorstep; no surroundings. BOTTOM LEFT: only a different tiny cottage like left of well in reference, muted slate grey tiled roof, chimney, one closed door on right with restrained sparse ivy around the door, a window on left, stone foundation, short doorstep, no surroundings. BOTTOM RIGHT: one mature asymmetrical gnarled wide oak tree, as next to the village well with beautiful trunk and huge spreading crown of broken sage-olive and dark grey leaf clusters, strokes of warm light on upper surfaces and irregular gaps between branches, roots visible, no ground around it. Absolutely transparent outside all four sprites and in all gaps. No ground shadows, no landscaping, NO floors, NO roads, no extra objects, no people, no text or borders. Each whole sprite fully inside assigned cell, NO overlap.
 
-第四階段　鐵匠鋪
+第四階段舊稿　鐵匠鋪（已由爐前圖稿取代）
 工具　內建 ImageGen（透明背景）
 參考　全村配置概念圖.png 左下角
 輸出　素材/村莊/鐵匠鋪.png
@@ -42,5 +58,5 @@ SHA256　ADBCAAE1F1445D5B49797C71EA2C3F43CCAF7B109F933A427F0D0993D1DBBC51
 「雜貨店.png」內建 ImageGen，透明背景。參考全村配置概念圖與鐵匠鋪格局。
 Create ONE isolated village general store building sprite for my original 2D game, a transparent RGBA PNG cutout on empty transparent canvas, landscape aspect 3:2. This is the lower RIGHT general store in the first image, depicted in the SAME precise style and scale as the blacksmith asset in image 2. Redraw only this single store in detail. Straight front orthographic elevation seen from slightly above, parallel horizontal roof ridge, no side wall visible. With a small connected lower lean-to room on the LEFT (a quarter of the total width) stepped back behind main facade by a few pixels. Rural old plaster and blackened oak frame, slate grey roof with very few ochre lichen clusters, ONE small chimney on right, folds of an old sun-bleached vertically striped sage green and faded linen canvas awning above closed vertical plank door in middle of main facade. One modest small diamond mullioned dark window on the left wing, one larger window with a simple wooden sill on right of the door. Small hanging unlit iron lantern on door post. To one side, just two simple packing crates and one burlap sack. A wooden barrel to the left. No wares on display. A small hanging wooden sign at RIGHT with a single simple painted dark woven basket pictogram. Quiet and modest. Human irregular hand made construction, crisp pixel clusters, few carefully placed edges, restrained desaturated earth tones, a few golden strokes of light on left facing edges. No extra ornament, no perfect symmetry or shiny details. Match the low saturation, light and textures of these supplied game references. Transparent margin on every side. No writing, no lettering, no road, no ground, no grass, no border, no exterior shadow, no smoke, no people, no animals, no sky. NO blacksmith items or forge. The sprite has to sit on a horizontal ground line, same perspective as reference 2.
 
-「農舍.png」內建 ImageGen，透明背景。參照全村配置概念圖和雜貨店格局。麥穗、葉菜、豆架與耕地由 Godot 繪製，土壤沿用碎石泥地。
+「農舍.png」內建 ImageGen，透明背景。參照全村配置概念圖和雜貨店格局。麥穗、葉菜、豆架與耕地由 Godot 繪製。
 A single isolated farmhouse sprite, transparent RGBA PNG, landscape 3:2. Recreate the small thatch farmhouse in the TOP LEFT of the first supplied village concept, with the detailed precise pixel artistry and scale of the single shop building shown in the second image. ONLY the farmhouse, no text or diagrams. Facing directly forward 2D RPG orthographic view from slightly above, parallel horizontal roof ridge and horizontal foundation, no side wall visible. A modest one-story country cottage in worn cream lime plaster over dark timber frame, narrow mossy stone base, a broad thick roof of aged ash-brown straw thatch with irregular soft cut edges in layers, one squat grey stone chimney toward the left, gently worn closed plank door in the center of the house, one small dark leaded window on either side. Attach a clearly smaller open-sided lean-to with sloping weathered plank roof on the LEFT, full of neatly stacked split firewood. A single wooden rain barrel and a simple wooden rake leaning at far right. Just a few small ivy leaves climbing one corner. Lived-in irregular detail, careful hand placed pixel clusters, restrained desaturated straw, grey, faded olive and earth tones. No glow. No tiles, no awning, no sign or shop goods. Cut out the complete sprite with transparent margins, sitting on one horizontal line. No people, animals, trees, sky, fields, ground, grass, smoke, paths, cast shadow, UI, writing, border or any other objects.

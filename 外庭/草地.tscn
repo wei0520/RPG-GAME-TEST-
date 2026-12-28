@@ -1,7 +1,7 @@
 [gd_scene format=4]
 
 [ext_resource type="Shader" path="res://外庭/草地.gdshader" id="1_vkeik"]
-[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="2_86tpy"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/坡草.png" id="2_86tpy"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_q7jwr"]
 resource_local_to_scene = true

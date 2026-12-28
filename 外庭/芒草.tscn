@@ -13,8 +13,9 @@ script = ExtResource("prop")
 
 [node name="落影" type="Polygon2D" parent="."]
 material = SubResource("soft")
-color = Color(0.095,0.087,0.053,0.42)
-polygon = PackedVector2Array(-380,-116,401,-116,401,70,-380,70)
+position = Vector2(0,-6)
+color = Color(0.10,0.09,0.075,0.18)
+polygon = PackedVector2Array(-104,-13,104,-13,104,13,-104,13)
 
 [node name="外觀" type="Sprite2D" parent="."]
 texture_filter = 2

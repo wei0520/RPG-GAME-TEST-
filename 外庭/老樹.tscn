@@ -1,11 +1,15 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://外庭/樹形.gd" id="script"]
-[ext_resource type="Texture2D" path="res://素材/村莊/井畔圖集.png" id="square"]
-[ext_resource type="Texture2D" path="res://素材/孤兒院/庭院老樹.png" id="ink"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/村道樹冠.png" id="ink"]
 [ext_resource type="Shader" path="res://外庭/葉簇.gdshader" id="canopy"]
 
 [ext_resource type="Shader" path="res://外庭/老樹落影.gdshader" id="cast"]
+
+[ext_resource type="Shader" path="res://外庭/草木陰影.gdshader" id="foot_ink"]
+
+[sub_resource type="ShaderMaterial" id="shade"]
+shader = ExtResource("foot_ink")
 
 [sub_resource type="ShaderMaterial" id="sun"]
 shader = ExtResource("cast")
@@ -16,14 +20,15 @@ shader = ExtResource("canopy")
 
 [node name="老樹" type="Node2D"]
 script = ExtResource("script")
-square_atlas = ExtResource("square")
 footprints = Array[Rect2]([Rect2(-35, -37, 68, 42), Rect2(-53, -20, 100, 20)])
 cover = Rect2(-192,-395,404,393)
 fade_radius = 89.0
 
 [node name="貼地影" type="Polygon2D" parent="."]
-color = Color(0.09, 0.08, 0.07, 0.25)
-polygon = PackedVector2Array(63.00, -7.00, 60.96, -3.64, 54.96, -0.50, 45.43, 2.19, 33.00, 4.26, 18.53, 5.56, 3.00, 6.00, -12.53, 5.56, -27.00, 4.26, -39.43, 2.19, -48.96, -0.50, -54.96, -3.64, -57.00, -7.00, -54.96, -10.36, -48.96, -13.50, -39.43, -16.19, -27.00, -18.26, -12.53, -19.56, 3.00, -20.00, 18.53, -19.56, 33.00, -18.26, 45.43, -16.19, 54.96, -13.50, 60.96, -10.36)
+material = SubResource("shade")
+position = Vector2(0,-4)
+color = Color(0.10,0.09,0.075,0.24)
+polygon = PackedVector2Array(-87,-17,87,-17,87,17,-87,17)
 
 [node name="樹影" type="Polygon2D" parent="."]
 material = SubResource("sun")
@@ -33,7 +38,7 @@ polygon = PackedVector2Array(123,-214,544,-214,233,12,-178,12)
 uv = PackedVector2Array(0,0,1254,0,1254,1254,0,1254)
 
 [node name="外觀" type="Polygon2D" parent="."]
-texture_filter = 2
+texture_filter = 1
 material = SubResource("fade")
 texture = ExtResource("ink")
 polygon = PackedVector2Array(-172,-373,222,-373,222,21,-172,21)

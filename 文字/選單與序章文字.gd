@@ -56,7 +56,8 @@ class Room:
 	const STORE := "雜貨店・暫未開放"
 	const SOUTH_END := "村外的道路暫未開放。"
 	const SMITHY := "鐵匠鋪・暫未開放"
-	const FORGE := "與班伯特交談"
+	const FORGE := "[{interact}] 與班伯特交談"
+	const WELL := "水井"
 	const EAST := "木欄擋住了去路。"
 	const YARD_ERROR := "外庭載入失敗，請再試一次。"
 

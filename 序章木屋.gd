@@ -568,7 +568,8 @@ func _place_camera(shot: Vector3) -> void:
 	var follow := smoothstep(0.0, 1.0, _dismount)
 	var zoom := unit * lerpf(lerpf(1.0, WALK_ZOOM, follow), TALK_ZOOM, shot.z)
 	if _outside:
-		_yard.camera(size, _focus, zoom)
+		var walk := _yard.walk_zoom(unit * WALK_ZOOM)
+		_yard.camera(size, _focus, lerpf(walk, unit * TALK_ZOOM, shot.z))
 		return
 	var base := HOME_CENTER.lerp(_focus, follow)
 	var offset := Vector2(shot.x, shot.y) * zoom
@@ -1088,11 +1089,14 @@ func _draw_traveler() -> void:
 			elif _player.x > 1578 * Yard.UNIT and _player.y < 900 * Yard.UNIT:
 				_draw_hint(_player - Vector2(28,37), Copy.Room.EAST)
 			elif _yard.near_sign(_player):
-				_draw_hint(_yard.sign_for(_player) - Vector2(0,85),Controls.hint(Copy.Room.READ_SIGN))
+				var post := _yard.sign_for(_player)
+				_draw_hint(Vector2(post.x,minf(post.y-85,_player.y-44)),Controls.hint(Copy.Room.READ_SIGN))
+			elif _player.distance_to(_yard.well_at) < 65.:
+				_draw_hint(_yard.well_at-Vector2(0,144),Copy.Room.WELL)
 			elif _yard.at_shop(_player):
 				_draw_hint(_yard.shop_door - Vector2(0,88),Copy.Room.SMITHY)
 			elif _yard.at_forge(_player):
-				_draw_hint(_player - Vector2(0,44),Controls.hint(Copy.Room.FORGE))
+				_draw_hint(_player + Vector2(0,33),Controls.hint(Copy.Room.FORGE))
 			elif _yard.at_edge(_player):
 				_draw_hint(_player - Vector2(0,37),Copy.Room.SOUTH_END)
 		return

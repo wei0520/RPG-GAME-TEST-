@@ -8,7 +8,11 @@ enum Crossing { HILL, WELL, BRIDGE }
 
 func _draw() -> void:
 	# 以木板下端為原點。木橋以橋拱指路，提籃與雜貨店的招牌呼應。
-	draw_colored_polygon([Vector2(-9,1),Vector2(5,5),Vector2(79,-35),Vector2(65,-36)],Color("28251e6a"))
+	# 逐行對齊地面格距，柱腳稍寬，影尖在草邊收掉。
+	for row in range(36):
+		var left := row * 2 - 7 + (1 if row % 7 < 2 else 0)
+		var width := 14 - (row >> 3) - maxi(0, row - 32) * 2
+		draw_rect(Rect2(left, -row, width, 1), Color("28251e59"))
 	draw_rect(Rect2(-8,-98,16,98),Color("2d2721"))
 	draw_rect(Rect2(-6,-100,11,98),Color("674e38"))
 	draw_rect(Rect2(-6,-98,3,91),Color("a68a5e"))

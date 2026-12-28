@@ -10,6 +10,9 @@ shader = ExtResource("edge")
 shader_parameter/span = Vector2(81, 119)
 shader_parameter/widths = Vector4(0, 1, 27, 45)
 
+[sub_resource type="ShaderMaterial" id="masonry"]
+shader = ExtResource("edge")
+
 [node name="西牆" type="Node2D"]
 script = ExtResource("script")
 footprints = Array[Rect2]([Rect2(-59, -412, 89, 417), Rect2(-59, -412, 62, 462)])
@@ -24,6 +27,8 @@ region_rect = Rect2(0, 355, 81, 119)
 region_filter_clip_enabled = true
 
 [node name="外觀" type="Polygon2D" parent="."]
+material = SubResource("masonry")
+texture_filter = 1
 texture = ExtResource("ink")
 polygon = PackedVector2Array(-59, 10, 3, -88, 30, -90, 30, -49, -59, 120)
 uv = PackedVector2Array(0, 422, 62, 324, 89, 322, 89, 363, 0, 532)

@@ -1,25 +1,19 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://外庭/庭院物件.gd" id="script"]
-[ext_resource type="Texture2D" path="res://素材/孤兒院/外庭晨景.png" id="ink"]
-
-[ext_resource type="Shader" path="res://外庭/草邊.gdshader" id="edge"]
-
-[sub_resource type="ShaderMaterial" id="edge0"]
-shader = ExtResource("edge")
-shader_parameter/span = Vector2(137, 107)
-shader_parameter/widths = Vector4(43, 16, 7, 28)
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/雨水桶.png" id="ink"]
 
 [node name="雨水桶" type="Node2D"]
 script = ExtResource("script")
 footprints = Array[Rect2]([Rect2(-22, -28, 47, 31)])
 cover = Rect2(-33, -85, 66, 86)
 
-[node name="桶邊" type="Sprite2D" parent="."]
-material = SubResource("edge0")
-position = Vector2(-116, -65)
+[node name="貼地影" type="Polygon2D" parent="."]
+color = Color(0.09, 0.08, 0.07, 0.34)
+polygon = PackedVector2Array(-23,-5,-18,-5,-18,-8,20,-8,20,-6,25,-6,25,-1,22,-1,22,2,16,2,16,4,9,4,9,3,-6,3,-6,4,-16,4,-16,2,-20,2,-20,-1,-23,-1)
+
+[node name="外觀" type="Sprite2D" parent="."]
+texture_filter = 1
 texture = ExtResource("ink")
 centered = false
-region_enabled = true
-region_rect = Rect2(1018, 357, 137, 107)
-region_filter_clip_enabled = true
+offset = Vector2(-24, -56)

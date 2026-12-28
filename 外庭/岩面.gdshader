@@ -1,6 +1,7 @@
 shader_type canvas_item;
 uniform float spacing = 2.;
 uniform float weather = 0.;
+uniform float fracture = 0.;
 varying vec2 rock;
 varying vec4 dye;
 void vertex() {
@@ -33,17 +34,20 @@ void fragment() {
 	// 在兩種岩面各選一片較大的石板。裂縫沿石理折轉，留下中斷的亮邊。
 	bool high = src.x>768.;
 	vec2 q = src - (high ? vec2(1147.,297.) : vec2(433.,255.));
-	if (weather>.18 && q.y>0. && q.y<66. && abs(q.x)<50.) {
+	// 讓裂縫起點與折角各有偏移，輪廓外不補線。
+	q.x += fracture*12.;
+	if (weather>.18 && q.y>0. && q.y<66. && abs(q.x)<68.) {
 		float shift = min(q.y,21.)*.56 - clamp(q.y-21.,0.,8.)*.84 + max(q.y-29.,0.)*.38;
-		float seam = q.x+(weather>.65 ? -shift : shift)+speck*1.7;
+		float seam = q.x+(q.y-26.)*fracture+clamp(q.y-38.,0.,12.)*fracture*.72+(weather>.65 ? -shift : shift)+speck*1.7;
 		float w = 2.8 - q.y*.032 + .5*layer;
-		if (q.y<32. || q.y>39.) {
+		if (q.y<32.+fracture*18. || q.y>39.+fracture*18.) {
 			tile.rgb *= 1.-.42*(1.-smoothstep(w,w+1.,abs(seam)));
 			tile.rgb += vec3(.085)*(1.-smoothstep(.3,1.6,abs(seam-w-1.)));
 		}
 	}
 	light = dot(tile.rgb,vec3(.27,.59,.14));
 	tile.rgb += (floor(light*12.+.5)/12.-light)*.87;
-	tile.a = smoothstep(.16,.77,tile.a+(.5-speck)*.22);
+	float ledge = fract(52.982*fract(dot(floor(chip*.44),vec2(.06711,.00584))+weather));
+	tile.a = smoothstep(.16,.77,tile.a+(.5-speck)*.28+(.5-ledge)*.32);
 	COLOR = mix(COLOR,tile*dye,.93);
 }

@@ -9,18 +9,31 @@
 [ext_resource type="PackedScene" path="res://外庭/小石.tscn" id="p7"]
 [ext_resource type="PackedScene" path="res://外庭/雛菊.tscn" id="p8"]
 [ext_resource type="PackedScene" path="res://外庭/野花.tscn" id="p9"]
-[ext_resource type="Texture2D" path="res://素材/村莊/碎石泥地.jpg" id="soil"]
-[ext_resource type="Texture2D" path="res://素材/村莊/鐵匠鋪.png" id="ink"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/岔路榆樹.png" id="elm"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/夯土.png" id="soil"]
+[ext_resource type="Texture2D" path="res://素材/村莊/爐前/石屋與爐棚.png" id="ink"]
+[ext_resource type="Texture2D" path="res://素材/村莊/爐前/鐵砧與木墩.png" id="anvil"]
 [ext_resource type="Shader" path="res://外庭/泥路.gdshader" id="road"]
 [ext_resource type="Shader" path="res://外庭/鍛爐.gdshader" id="fire"]
 [ext_resource type="Shader" path="res://外庭/草木陰影.gdshader" id="shadow"]
 [ext_resource type="Script" path="res://外庭/路邊碎石.gd" id="chip"]
+[ext_resource type="Texture2D" path="res://素材/村莊/爐前/工棚石徑.png" id="paving_ink"]
 [ext_resource type="Script" path="res://外庭/鋪前石徑.gd" id="paving"]
 [ext_resource type="Script" path="res://外庭/爐煙.gd" id="smoke"]
 [ext_resource type="Script" path="res://NPC/003_班伯特/打鐵.gd" id="smith"]
 [ext_resource type="Script" path="res://外庭/街邊短籬.gd" id="fence"]
 [ext_resource type="Script" path="res://外庭/庭院物件.gd" id="prop"]
 [ext_resource type="Resource" path="res://外庭/鐵匠鋪格局.tres" id="plan"]
+
+[ext_resource type="Shader" path="res://外庭/爐前光影.gdshader" id="glow"]
+
+[ext_resource type="Shader" path="res://外庭/老樹落影.gdshader" id="cast_ink"]
+
+[sub_resource type="ShaderMaterial" id="oak_cast"]
+shader = ExtResource("cast_ink")
+
+[sub_resource type="ShaderMaterial" id="reflected"]
+shader = ExtResource("glow")
 
 [sub_resource type="ShaderMaterial" id="dust"]
 shader = ExtResource("road")
@@ -60,7 +73,11 @@ texture_repeat = 2
 polygon = PackedVector2Array(30,4400,890,4400,890,4830,30,4830)
 uv = PackedVector2Array(0,0,1024,0,1024,1024,0,1024)
 
-[node name="鋪前石徑" type="Node2D" parent="."]
+[node name="鋪前石徑" type="Sprite2D" parent="."]
+material = SubResource("reflected")
+texture_filter = 1
+texture = ExtResource("paving_ink")
+centered = false
 script = ExtResource("paving")
 
 [node name="鐵匠鋪" type="Node2D" parent="."]
@@ -73,22 +90,24 @@ facade_layers = Array[NodePath]([NodePath("爐火與炊煙"), NodePath("班伯�
 
 [node name="窗下暗影" type="Polygon2D" parent="鐵匠鋪"]
 material = SubResource("shade")
-scale = Vector2(1.01,0.85)
-color = Color(0.06,0.055,0.05,0.74)
-polygon = PackedVector2Array(-380,-116,401,-116,401,70,-380,70)
+position = Vector2(0,-8)
+color = Color(0.10,0.09,0.075,0.20)
+polygon = PackedVector2Array(-321,-22,321,-22,321,22,-321,22)
 
 [node name="投影" type="Polygon2D" parent="鐵匠鋪"]
+material = SubResource("oak_cast")
 color = Color(0.12,0.12,0.15,0.33)
+texture_filter = 1
 texture = ExtResource("ink")
 polygon = PackedVector2Array(-152,-152,493,-152,244,29,-401,29)
-uv = PackedVector2Array(0,0,1536,0,1536,1024,0,1024)
+uv = PackedVector2Array(0,0,704,0,704,384,0,384)
 
 [node name="外觀" type="Polygon2D" parent="鐵匠鋪"]
-texture_filter = 2
+texture_filter = 1
 material = SubResource("forge")
 texture = ExtResource("ink")
-polygon = PackedVector2Array(-302.4,-361.2,342.72,-361.2,342.72,68.88,-302.4,68.88)
-uv = PackedVector2Array(0,0,1536,0,1536,1024,0,1024)
+polygon = PackedVector2Array(-320,-336,384,-336,384,48,-320,48)
+uv = PackedVector2Array(0,0,704,0,704,384,0,384)
 
 [node name="煙囪" type="Marker2D" parent="鐵匠鋪"]
 position = Vector2(142,-303)
@@ -108,17 +127,18 @@ scale = Vector2(1.3, 1.3)
 script = ExtResource("smith")
 
 [node name="鐵砧前景" type="Polygon2D" parent="鐵匠鋪"]
-position = Vector2(0, 22)
-texture_filter = 2
+texture_filter = 1
 material = SubResource("forge")
-texture = ExtResource("ink")
-polygon = PackedVector2Array(89, -58.4, 110, -58.4, 112, -60.4, 166, -60.4, 166, -3, 95, -3, 95, -29, 108, -29, 110, -34, 118, -36, 118, -43, 114, -48, 100, -52, 89, -56)
-uv = PackedVector2Array(931.9048, 720.9524, 981.9048, 720.9524, 986.6667, 716.1905, 1115.2381, 716.1905, 1115.2381, 852.8571, 946.1905, 852.8571, 946.1905, 790.9524, 977.1429, 790.9524, 981.9048, 779.0476, 1000.9524, 774.2857, 1000.9524, 757.619, 991.4286, 745.7143, 958.0952, 736.1905, 931.9048, 726.6667)
+texture = ExtResource("anvil")
+polygon = PackedVector2Array(82,-42,182,-42,182,30,82,30)
+uv = PackedVector2Array(0,0,100,0,100,72,0,72)
+
 
 [node name="木欄1" type="Node2D" parent="."]
 position = Vector2(485,4911)
 scale = Vector2(0.91,0.91)
 script = ExtResource("fence")
+style = 1
 footprints = Array[Rect2]([Rect2(-130,-9,261,18)])
 cover = Rect2(-132,-67,264,67)
 
@@ -133,6 +153,7 @@ cover = Rect2(-132,-67,264,67)
 position = Vector2(108,4564)
 scale = Vector2(0.65,0.65)
 script = ExtResource("fence")
+style = 2
 footprints = Array[Rect2]([Rect2(-130,-9,261,18)])
 cover = Rect2(-132,-67,264,67)
 
@@ -144,7 +165,7 @@ modulate = Color(0.86,0.86,0.84,1)
 
 [node name="老樹2" parent="." instance=ExtResource("p1")]
 position = Vector2(1279, 4259)
-form = 4
+form = 3
 scale = Vector2(-1.18, 1.18)
 modulate = Color(0.89,0.89,0.87,1)
 
@@ -156,6 +177,7 @@ modulate = Color(0.92,0.92,0.91,1)
 
 [node name="老樹4" parent="." instance=ExtResource("p1")]
 position = Vector2(33, 5028)
+elm = ExtResource("elm")
 form = 3
 scale = Vector2(-1.08, 1.08)
 modulate = Color(0.96,0.96,0.94,1)

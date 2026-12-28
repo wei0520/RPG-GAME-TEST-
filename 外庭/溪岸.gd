@@ -9,7 +9,8 @@ var _highlights: ArrayMesh
 var _clumps: Array[Transform2D] = []
 var _regions: Array[Rect2] = []
 var _tints: Array[Color] = []
-const ROCKS := preload("res://素材/村莊/岩坡草木.png")
+const GRASS := preload("res://素材/村莊/岩坡草木.png")
+const ROCKS := preload("res://素材/村莊/地表/溪石.png")
 const BED := preload("res://素材/村莊/河床碎石.jpg")
 const BRIDGE_HALF := 175.0
 const RAIL := 61.0
@@ -86,7 +87,10 @@ func _draw() -> void:
 	for i in _clumps.size():
 		draw_set_transform_matrix(_clumps[i])
 		var rect := _regions[i]
-		draw_texture_rect_region(ROCKS,Rect2(-384,-406,768,rect.size.y),rect,_tints[i])
+		if rect.size.x == 112:
+			draw_texture_rect_region(ROCKS, Rect2(-56,-61,112,78), rect, _tints[i])
+		else:
+			draw_texture_rect_region(GRASS,Rect2(-384,-406,768,rect.size.y),rect,_tints[i])
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -117,11 +121,13 @@ func _build_banks() -> void:
 			if rng.randf() < .53:
 				continue
 			var grass := rng.randf() < .67
-			var rect := Rect2(768,512,768,512) if grass else Rect2(0,0,768,500)
+			var rect := Rect2(768,512,768,512) if grass else Rect2(posmod(hash(y),3)*112,0,112,78)
 			var tint := rng.randf_range(.7,.96)
 			var s := rng.randf_range(.12,.24)
 			var x := shore + side*rng.randf_range(14,47)
-			_clumps.append(Transform2D(rng.randf_range(-.11,.11),Vector2(s*side,s),0,Vector2(x,y)))
+			var tilt := rng.randf_range(-.11,.11)
+			var factor := Vector2(s*side,s) if grass else Vector2(side,1)
+			_clumps.append(Transform2D(tilt if grass else 0.,factor,0,Vector2(x,y).round()))
 			_regions.append(rect)
 			_tints.append(Color(tint,tint,tint))
 	_stone_mesh = stone.build()

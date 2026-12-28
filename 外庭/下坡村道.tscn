@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" path="res://外庭/小石.tscn" id="p7"]
 [ext_resource type="PackedScene" path="res://外庭/雛菊.tscn" id="p8"]
 [ext_resource type="PackedScene" path="res://外庭/野花.tscn" id="p9"]
-[ext_resource type="Texture2D" path="res://素材/村莊/碎石泥地.jpg" id="soil"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/夯土.png" id="soil"]
 [ext_resource type="Shader" path="res://外庭/泥路.gdshader" id="road"]
 [ext_resource type="Script" path="res://外庭/路邊碎石.gd" id="chip"]
 [ext_resource type="Script" path="res://外庭/指路木牌.gd" id="post"]
@@ -137,7 +137,7 @@ modulate = Color(0.68,0.68,0.660,1)
 
 [node name="老樹20" parent="." instance=ExtResource("p1")]
 position = Vector2(1488, 1617)
-form = 4
+form = 1
 scale = Vector2(1.11, 1.11)
 modulate = Color(0.89,0.89,0.863,1)
 

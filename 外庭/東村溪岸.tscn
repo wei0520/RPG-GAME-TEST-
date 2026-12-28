@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" path="res://外庭/小石.tscn" id="p7"]
 [ext_resource type="PackedScene" path="res://外庭/雛菊.tscn" id="p8"]
 [ext_resource type="PackedScene" path="res://外庭/野花.tscn" id="p9"]
-[ext_resource type="Texture2D" path="res://素材/村莊/碎石泥地.jpg" id="soil"]
+[ext_resource type="Texture2D" path="res://素材/村莊/地表/夯土.png" id="soil"]
 [ext_resource type="Texture2D" path="res://素材/村莊/雜貨店.png" id="store"]
 [ext_resource type="Texture2D" path="res://素材/村莊/河床碎石.jpg" id="bed"]
 [ext_resource type="Shader" path="res://外庭/泥路.gdshader" id="road"]
@@ -24,6 +24,11 @@
 [ext_resource type="Script" path="res://外庭/木橋.gd" id="bridge"]
 [ext_resource type="Resource" path="res://外庭/雜貨店格局.tres" id="plan"]
 
+[ext_resource type="Shader" path="res://外庭/老樹落影.gdshader" id="cast_ink"]
+
+[sub_resource type="ShaderMaterial" id="oak_cast"]
+shader = ExtResource("cast_ink")
+
 [sub_resource type="ShaderMaterial" id="dust"]
 shader = ExtResource("road")
 
@@ -37,7 +42,7 @@ shader = ExtResource("shadow")
 [sub_resource type="ShaderMaterial" id="store"]
 resource_local_to_scene = true
 shader = ExtResource("fade")
-shader_parameter/masonry_pitch = 4.0
+shader_parameter/masonry_pitch = 2.4
 
 [sub_resource type="ShaderMaterial" id="current"]
 shader = ExtResource("water")
@@ -122,12 +127,14 @@ fade_radius = 92.0
 
 [node name="牆腳" type="Polygon2D" parent="雜貨店"]
 material = SubResource("shade")
-scale = Vector2(0.88,0.78)
-color = Color(0.06,0.055,0.05,0.65)
-polygon = PackedVector2Array(-380,-116,401,-116,401,70,-380,70)
+position = Vector2(0,-8)
+color = Color(0.10,0.09,0.075,0.20)
+polygon = PackedVector2Array(-254,-20,254,-20,254,20,-254,20)
 
 [node name="屋影" type="Polygon2D" parent="雜貨店"]
+material = SubResource("oak_cast")
 color = Color(0.12,0.12,0.15,0.33)
+texture_filter = 1
 texture = ExtResource("store")
 polygon = PackedVector2Array(-105,-157,535,-157,294,26,-346,26)
 uv = PackedVector2Array(0,0,1536,0,1536,1024,0,1024)
@@ -209,7 +216,7 @@ modulate = Color(0.87,0.87,0.86,1)
 
 [node name="老樹7" parent="." instance=ExtResource("p1")]
 position = Vector2(2761, 3730)
-form = 1
+form = 4
 scale = Vector2(0.94, 0.94)
 modulate = Color(0.91,0.91,0.90,1)
 
