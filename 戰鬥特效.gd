@@ -8,7 +8,7 @@ const Arena = preload("res://戰場座標與路徑.gd")
 const Encounter = preload("res://戰鬥與讀條.gd")
 const AMBER := Color("#eeeeee")
 const BRASS := Color("#878787")
-const GOLD := Color("#fafafa")
+const BRIGHT := Color("#fafafa")
 const PALE := Color("#ffffff")
 const MOSS := Color("#e6e6e6")
 const MOSS_EDGE := Color("#a0a0a0")
@@ -53,12 +53,12 @@ static func draw_effect(canvas: CanvasItem, event: Dictionary, bounds: Rect2, fo
 			text_tint = AMBER
 		"counter":
 			_counter(canvas, landing, heading, age, bounds)
-			text_tint = GOLD
+			text_tint = BRIGHT
 		"bow_shot", "snipe", "magic_bolt", "bow_miss", "snipe_miss", "magic_miss", "player_miss":
 			var magic := kind.begins_with("magic")
 			var sniper := kind.begins_with("snipe")
 			var flight := .15 if magic else (.09 if sniper else .12)
-			text_tint = MAGIC if magic else PALE if sniper else GOLD
+			text_tint = MAGIC if magic else PALE if sniper else BRIGHT
 			readout_age = age - flight
 			_ranged(canvas, origin, landing, age, flight, text_tint, magic, sniper, damage > 0.0, bounds)
 		"guard":
@@ -175,12 +175,12 @@ static func _counter(canvas: CanvasItem, at: Vector2, direction: Vector2, age: f
 		var flare := smoothstep(0.0, .15, age)
 		var center := at + direction * flare * 7.0
 		_segment(canvas, center - edge * 37.0, center + edge * 34.0, _tint(BRASS, weight * .46), 9.2, bounds)
-		_segment(canvas, center - edge * 35.0, center + edge * 32.0, _tint(GOLD, weight), 3.0, bounds)
+		_segment(canvas, center - edge * 35.0, center + edge * 32.0, _tint(BRIGHT, weight), 3.0, bounds)
 		_segment(canvas, center - across * 17.0, center + across * 19.0, _tint(PALE, weight * .87), 1.8, bounds)
 		_arc(canvas, at, 13.0 + 36.0 * flare, angle - 1.84, angle + 1.00,
-			_tint(GOLD, weight * .67), 2.0, bounds, 20)
-	_hit_flash(canvas, at, angle, age, 1.12, GOLD, bounds)
-	_sparks(canvas, at, angle, age, 8, 82.0, GOLD, bounds)
+			_tint(BRIGHT, weight * .67), 2.0, bounds, 20)
+	_hit_flash(canvas, at, angle, age, 1.12, BRIGHT, bounds)
+	_sparks(canvas, at, angle, age, 8, 82.0, BRIGHT, bounds)
 
 
 static func _guard(canvas: CanvasItem, at: Vector2, angle: float, age: float, bounds: Rect2, blocked: bool) -> void:

@@ -13,3 +13,16 @@
 - [戰鬥資料與擴充方式](工程交接.md#調整怪物與技能)說明怪物規格、玩家技能、行動與傷害計算的分工。
 - [試玩操作](試玩操作.md)整理鍵鼠操作、武器招式和林地委託。
 - [工程交接](工程交接.md)說明各程式檔案的用途，以及如何從 GitHub 的主分支匯出新版 Windows 試玩檔。
+
+## 執行測試
+
+在專案目錄執行下面的指令，會依序跑完 `tests/` 內全部 `*_regression.gd`，結束碼 0 代表全數通過。Windows 請把 `godot` 換成 Godot 4.7.2 主控台版執行檔的路徑。
+
+```
+godot --headless --path . --script res://tests/run_all.gd
+godot --headless --path . --script res://tests/run_all.gd -- quest smith
+```
+
+第二行在 `--` 後面加關鍵字，只跑檔名含有該字的測試。每支測試各用獨立程序，單項卡住 120 秒會被終止並標為失敗，完整日誌放在系統快取資料夾的 `rpg-regression-logs`。新增測試時檔名取 `xxx_regression.gd`，失敗時用 `quit(1)` 結束即可被收進來。
+
+推送到 GitHub 時，`.github/workflows/tests.yml` 會自動跑同一組測試。程式風格檢查用 `gdlint`，設定放在 `.gdlintrc`。

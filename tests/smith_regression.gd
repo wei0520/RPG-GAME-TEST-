@@ -1,7 +1,18 @@
 extends SceneTree
 const Room = preload("res://序章木屋.gd")
 const Gear = preload("res://裝備配置.gd")
+var failures := 0
+
+
 func _initialize(): run.call_deferred()
+
+
+func _check(ok: bool, detail: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(detail)
+
+
 func run():
 	Engine.time_scale = 3.0
 	var room := Room.new()
@@ -17,7 +28,7 @@ func run():
 	var key := InputEventKey.new()
 	key.keycode = KEY_E
 	key.pressed = true
-	assert(gear.quests.accept(id,gear))
+	_check(gear.quests.accept(id,gear), "smith_regression.gd:20")
 	room._unhandled_key_input(key)
 	while room._crossing: await process_frame
 	var yard := room._yard
@@ -27,57 +38,57 @@ func run():
 	yard.follow(room._player)
 	var chat := room._dialogue
 	room._unhandled_key_input(key)
-	assert(chat.visible and chat._flow.options().size()==5)
+	_check(chat.visible and chat._flow.options().size()==5, "smith_regression.gd:30")
 	chat._choose(1)
-	assert(chat._flow.event=="購買")
+	_check(chat._flow.event=="購買", "smith_regression.gd:32")
 	chat._close()
 	room._talk_smith()
 	chat._choose(4)
-	assert(room._active)
+	_check(room._active, "smith_regression.gd:36")
 
 	room._talk_smith()
-	assert(chat._flow.options().size()==5)
+	_check(chat._flow.options().size()==5, "smith_regression.gd:39")
 	chat._choose(0)
-	assert(chat._flow.event=="缺刀")
+	_check(chat._flow.event=="缺刀", "smith_regression.gd:41")
 	chat._close()
-	assert(gear.receive_gifts({Gear.Icons.KNIVES:1}) and gear.quests.advance(id,0))
+	_check(gear.receive_gifts({Gear.Icons.KNIVES:1}) and gear.quests.advance(id,0), "smith_regression.gd:43")
 	for slot in range(gear.bag_capacity()-1):
 		gear.store(Gear.Item.new("測試裝備",Gear.Slot.HEAD))
-	assert(gear.bag_used()==gear.bag_capacity())
+	_check(gear.bag_used()==gear.bag_capacity(), "smith_regression.gd:46")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	click.position = yard.transform*(yard.forge_at-Vector2(0,80))
 	room._gui_input(click)
-	assert(chat.visible)
+	_check(chat.visible, "smith_regression.gd:52")
 	chat._finish_line()
 	chat._advance()
-	assert(chat._choices.visible)
+	_check(chat._choices.visible, "smith_regression.gd:55")
 	chat._choose(0)
 	for i in 4: chat._next_line()
-	assert(chat.advance_locked and gear.has_old_knife())
+	_check(chat.advance_locked and gear.has_old_knife(), "smith_regression.gd:58")
 	chat._close()
-	assert(gear.has_old_knife() and room._active)
+	_check(gear.has_old_knife() and room._active, "smith_regression.gd:60")
 	room._talk_smith()
 	chat._choose(0)
 	for i in 4: chat._next_line()
 	await create_timer(2.4).timeout
-	assert(not chat.advance_locked)
+	_check(not chat.advance_locked, "smith_regression.gd:65")
 	chat._next_line()
 	await create_timer(.8).timeout
 	chat._next_line()
-	assert(gear.quests.entries[id].state=="已完成" and not gear.has_old_knife())
-	assert(gear.item_at(Gear.BAG_START).item_id==Gear.Icons.CLEAN_KNIVES)
-	assert(not gear.sharpen_knife())
-	assert(gear.bag_used()==gear.bag_capacity() and gear.silver==0)
-	assert(not gear.item_at(Gear.BAG_START).can_drop)
-	assert(not room._tracker.visible)
+	_check(gear.quests.entries[id].state=="已完成" and not gear.has_old_knife(), "smith_regression.gd:69")
+	_check(gear.item_at(Gear.BAG_START).item_id==Gear.Icons.CLEAN_KNIVES, "smith_regression.gd:70")
+	_check(not gear.sharpen_knife(), "smith_regression.gd:71")
+	_check(gear.bag_used()==gear.bag_capacity() and gear.silver==0, "smith_regression.gd:72")
+	_check(not gear.item_at(Gear.BAG_START).can_drop, "smith_regression.gd:73")
+	_check(not room._tracker.visible, "smith_regression.gd:74")
 	chat._next_line()
 	chat._next_line()
 	room._talk_smith()
-	assert(chat._flow.options().size()==4)
+	_check(chat._flow.options().size()==4, "smith_regression.gd:78")
 	chat._close()
 	room.queue_free()
 	await create_timer(1).timeout
-	print("smith OK")
-	quit()
+	print("Smith regression: %d failed" % failures)
+	quit(1 if failures else 0)
