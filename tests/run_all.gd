@@ -66,7 +66,7 @@ func _run(test_name: String, log_dir: String) -> Dictionary:
 	var log_path := log_dir.path_join(test_name.get_basename() + ".log")
 	DirAccess.remove_absolute(log_path)
 	var args := PackedStringArray([
-		"--headless", "--quiet", "--path", ProjectSettings.globalize_path("res://"),
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
 		"--script", TEST_DIR.path_join(test_name), "--log-file", log_path])
 	var begin := Time.get_ticks_msec()
 	var pid := OS.create_process(OS.get_executable_path(), args)
@@ -84,6 +84,13 @@ func _run(test_name: String, log_dir: String) -> Dictionary:
 	result.seconds = (Time.get_ticks_msec() - begin) / 1000.0
 	if timed_out:
 		result.note = "（逾時 %d 秒，已終止）" % int(TIMEOUT_SECONDS)
+		# 即使子程序尚未輸出，CI 仍有可識別的逾時紀錄。
+		var mode := FileAccess.READ_WRITE if FileAccess.file_exists(log_path) else FileAccess.WRITE
+		var log_file := FileAccess.open(log_path, mode)
+		if log_file:
+			log_file.seek_end()
+			log_file.store_line("\n%s %s" % [test_name, result.note])
+			log_file.close()
 		return result
 	var code := OS.get_process_exit_code(pid)
 	result.ok = code == 0
